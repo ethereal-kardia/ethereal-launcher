@@ -1,0 +1,37 @@
+package jp.kirin.tsubame
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+class MainActivity : ComponentActivity() {
+    private val appsState = mutableStateOf<List<AppEntry>>(emptyList())
+    private var homeResetState by mutableStateOf(0)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            TsubameApp(
+                apps = appsState.value,
+                homeReset = homeResetState,
+                activity = this
+            )
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        appsState.value = AppRepository.load(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        homeResetState++
+    }
+}

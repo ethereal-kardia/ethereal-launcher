@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- ツバメ: 中央の翼2枚 -->
+    <path
+        android:fillColor="#E8F7FF"
+        android:pathData="M54,54 L30,40 L38,56 L54,66 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,54 L78,40 L70,56 L54,66 Z" />
+    <path
+        android:fillColor="#9FD8EA"
+        android:pathData="M54,66 L50,76 L58,76 Z" />
+</vector>
