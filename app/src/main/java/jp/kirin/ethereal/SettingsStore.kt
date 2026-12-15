@@ -11,6 +11,7 @@ object SettingsStore {
     private const val KEY_GRID_COLUMNS = "grid_columns"
     private const val KEY_DRAWER_COLUMNS = "drawer_columns"
     private const val KEY_CLOCK_VISIBLE = "clock_visible"
+    private const val KEY_LABELS_VISIBLE = "labels_visible"
 
     fun gridColumns(ctx: Context): Int {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
@@ -47,6 +48,18 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_CLOCK_VISIBLE, visible)
+            .apply()
+    }
+
+    fun labelsVisible(ctx: Context): Boolean {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getBoolean(KEY_LABELS_VISIBLE, true)
+    }
+
+    fun setLabelsVisible(ctx: Context, visible: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_LABELS_VISIBLE, visible)
             .apply()
     }
 }

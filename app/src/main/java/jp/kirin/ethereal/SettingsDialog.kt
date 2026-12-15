@@ -25,9 +25,11 @@ fun SettingsDialog(
     columns: Int,
     drawerColumns: Int,
     clockVisible: Boolean,
+    labelsVisible: Boolean,
     onColumnsChange: (Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
     onClockVisibleChange: (Boolean) -> Unit,
+    onLabelsVisibleChange: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -73,6 +75,19 @@ fun SettingsDialog(
                     Switch(
                         checked = clockVisible,
                         onCheckedChange = onClockVisibleChange
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("アプリ名を表示", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = labelsVisible,
+                        onCheckedChange = onLabelsVisibleChange
                     )
                 }
             }

@@ -94,6 +94,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
     var columns by remember { mutableIntStateOf(SettingsStore.gridColumns(activity)) }
     var drawerColumns by remember { mutableIntStateOf(SettingsStore.drawerColumns(activity)) }
     var clockVisible by remember { mutableStateOf(SettingsStore.clockVisible(activity)) }
+    var labelsVisible by remember { mutableStateOf(SettingsStore.labelsVisible(activity)) }
 
     // 設定Activityの結果待ち: OKならビュー追加、キャンセルならID破棄
     val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -201,7 +202,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
             hiddenCount = hidden.size,
             onManageHidden = { hiddenDialogOpen = true },
             onOpenSettings = { settingsOpen = true },
-            columns = drawerColumns
+            columns = drawerColumns,
+            labelsVisible = labelsVisible
         ) else HomeContent(
             apps = visibleApps,
             ctx = activity,
@@ -209,6 +211,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
             onLongPress = { selected = it },
             columns = columns,
             clockVisible = clockVisible,
+            labelsVisible = labelsVisible,
             onOpenMenu = { homeMenuOpen = true },
             widgetViews = widgetViews,
             widgetManager = widgetManager,
@@ -297,9 +300,11 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
             columns = columns,
             drawerColumns = drawerColumns,
             clockVisible = clockVisible,
+            labelsVisible = labelsVisible,
             onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it) },
             onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
             onClockVisibleChange = { clockVisible = it; SettingsStore.setClockVisible(activity, it) },
+            onLabelsVisibleChange = { labelsVisible = it; SettingsStore.setLabelsVisible(activity, it) },
             onDismiss = { settingsOpen = false }
         )
     }
@@ -344,6 +349,7 @@ fun HomeContent(
     onOpenMenu: () -> Unit,
     columns: Int,
     clockVisible: Boolean,
+    labelsVisible: Boolean,
     widgetViews: List<AppWidgetHostView>,
     widgetManager: WidgetHostManager,
     onAddWidget: () -> Unit,
@@ -451,7 +457,7 @@ fun HomeContent(
             Text("アプリを検索", color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp))
         }
         Box(Modifier.fillMaxWidth().weight(1f).combinedClickable(onClick = {}, onLongClick = onOpenMenu)) {
-            AppGrid(apps, onLongPress, onLaunch = { AppRepository.launch(ctx, it) }, columns = columns, modifier = Modifier.fillMaxSize().navigationBarsPadding())
+            AppGrid(apps, onLongPress, onLaunch = { AppRepository.launch(ctx, it) }, columns = columns, labelsVisible = labelsVisible, modifier = Modifier.fillMaxSize().navigationBarsPadding())
             // ドロワーを開くボタン（右下・スワイプに気づかなくても押せる）
             IconButton(
                 onClick = onOpenDrawer,
@@ -469,7 +475,7 @@ fun HomeContent(
 }
 
 @Composable
-fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, ctx: Context, hiddenCount: Int, onManageHidden: () -> Unit, onOpenSettings: () -> Unit, columns: Int) {
+fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, ctx: Context, hiddenCount: Int, onManageHidden: () -> Unit, onOpenSettings: () -> Unit, columns: Int, labelsVisible: Boolean) {
     Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding()) {
         val focusRequester = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
@@ -499,7 +505,7 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
                 Text("見つからなかった", color = Color.White)
             }
         } else {
-            AppGrid(filtered, onLongPress, onLaunch = { AppRepository.launch(ctx, it); onClose() }, columns = columns, modifier = Modifier.fillMaxWidth().weight(1f))
+            AppGrid(filtered, onLongPress, onLaunch = { AppRepository.launch(ctx, it); onClose() }, columns = columns, labelsVisible = labelsVisible, modifier = Modifier.fillMaxWidth().weight(1f))
         }
         // フッター: 非表示アプリの管理 / 設定
         Row(
@@ -517,7 +523,7 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
 }
 
 @Composable
-fun AppGrid(apps: List<AppEntry>, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry) -> Unit, modifier: Modifier = Modifier, columns: Int = 4) {
+fun AppGrid(apps: List<AppEntry>, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry) -> Unit, modifier: Modifier = Modifier, columns: Int = 4, labelsVisible: Boolean = true) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         modifier = modifier,
@@ -525,14 +531,14 @@ fun AppGrid(apps: List<AppEntry>, onLongPress: (AppEntry) -> Unit, onLaunch: (Ap
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(apps, key = { it.component.flattenToString() + "/" + it.label }) { app ->
-            AppCell(app, onLongPress, onLaunch)
+            AppCell(app, onLongPress, onLaunch, showLabel = labelsVisible)
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AppCell(app: AppEntry, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry) -> Unit) {
+fun AppCell(app: AppEntry, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry) -> Unit, showLabel: Boolean = true) {
     Column(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
@@ -541,7 +547,9 @@ fun AppCell(app: AppEntry, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry)
     ) {
         val bmp = remember(app.icon) { app.icon.toBitmap(128, 128).asImageBitmap() }
         Image(bitmap = bmp, contentDescription = app.label, modifier = Modifier.size(52.dp))
-        Text(app.label, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+        if (showLabel) {
+            Text(app.label, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+        }
     }
 }
 
