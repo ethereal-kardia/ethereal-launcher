@@ -483,8 +483,11 @@ fun HomeContent(
                 }
             }
         }
-        TextButton(onClick = onAddWidget) {
-            Text("＋ ウィジェットを追加", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
+        // ウィジェットが無いときだけ追加ボタンを出す（あるときはホーム長押しメニューから追加）
+        if (widgetViews.isEmpty()) {
+            TextButton(onClick = onAddWidget) {
+                Text("＋ ウィジェットを追加", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
+            }
         }
         Row(
             Modifier.fillMaxWidth()
