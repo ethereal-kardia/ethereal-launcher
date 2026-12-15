@@ -80,7 +80,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetManager: WidgetHostManager) {
+fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity: Context, widgetManager: WidgetHostManager) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<AppEntry?>(null) }
@@ -176,12 +176,14 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
     var updateBusy by remember { mutableStateOf(false) }
     var updateMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
+    LaunchedEffect(resumeTick) {
         val ver = runCatching {
             activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
         }.getOrDefault("")
         updateInfo = withContext(Dispatchers.IO) { UpdateChecker.checkUpdate(ver) }
             ?.takeIf { it.version != SettingsStore.dismissedUpdateVersion(activity) }
+        // すでに最新版へ更新済みなら残留バナーを消す
+        if (updateInfo == null) updateMsg = null
     }
 
     LaunchedEffect(homeReset) {

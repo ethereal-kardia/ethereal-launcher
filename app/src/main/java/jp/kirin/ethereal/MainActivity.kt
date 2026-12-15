@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private val appsState = mutableStateOf<List<AppEntry>>(emptyList())
     private var homeResetState by mutableStateOf(0)
+    private var resumeTickState by mutableStateOf(0)
     private lateinit var widgetManager: WidgetHostManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
             EtherealApp(
                 apps = appsState.value,
                 homeReset = homeResetState,
+                resumeTick = resumeTickState,
                 activity = this,
                 widgetManager = widgetManager
             )
@@ -41,6 +43,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumeTickState++
         // アプリ一覧の取得は重いのでIOスレッドで行い、完了後にCompose状態へ反映
         lifecycleScope.launch {
             val list = withContext(Dispatchers.IO) { AppRepository.load(this@MainActivity) }

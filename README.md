@@ -31,6 +31,8 @@
 - `app/src/main/java/jp/kirin/ethereal/LauncherUi.kt` — Compose UI（Home / Drawer / AppGrid / AppCell / AppDialog / ウィジェット領域）
 - `app/src/main/java/jp/kirin/ethereal/AppRepository.kt` — ランチャー対象アプリの列挙・起動・アプリ情報・アンインストール
 - `app/src/main/java/jp/kirin/ethereal/WidgetHostManager.kt` — AppWidgetHost ラッパー（割当・bind・設定・ビュー生成・永続化）
+- `app/src/main/java/jp/kirin/ethereal/SettingsStore.kt` / `SettingsDialog.kt` — 設定の永続化（列数・時計/ラベル表示・更新通知の既読）と設定ダイアログ
+- `app/src/main/java/jp/kirin/ethereal/HomeMenu.kt` — ホーム長押しメニュー
 
 ## ビルド
 
