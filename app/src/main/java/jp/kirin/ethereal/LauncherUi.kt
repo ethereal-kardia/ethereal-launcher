@@ -1284,7 +1284,33 @@ fun AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(app.label) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                val shortcuts by produceState(initialValue = emptyList<AppShortcut>(), app.component.packageName) {
+                    value = withContext(Dispatchers.IO) {
+                        ShortcutsHelper.shortcuts(ctx, app.component.packageName)
+                    }
+                }
+                if (shortcuts.isNotEmpty()) {
+                    Text("ショートカット", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.Gray)
+                    shortcuts.forEach { sc ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable {
+                                    ShortcutsHelper.launch(ctx, app.component.packageName, sc.id)
+                                    onDismiss()
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val bmp = remember(sc.id) { sc.icon?.let { runCatching { it.toBitmap(64, 64).asImageBitmap() }.getOrNull() } }
+                            if (bmp != null) {
+                                Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(28.dp).padding(end = 4.dp))
+                            }
+                            Text(sc.label, fontSize = 14.sp)
+                        }
+                    }
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                }
                 TextButton(onClick = { AppRepository.openAppInfo(ctx, app); onDismiss() }) {
                     Text("アプリ情報")
                 }
