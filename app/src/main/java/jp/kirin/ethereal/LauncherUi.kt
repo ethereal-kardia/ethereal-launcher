@@ -30,9 +30,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -391,7 +393,21 @@ fun HomeContent(
             Icon(Icons.Default.Search, contentDescription = null, tint = Color.White)
             Text("アプリを検索", color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp))
         }
-        AppGrid(apps, onLongPress, onLaunch = { AppRepository.launch(ctx, it) }, modifier = Modifier.weight(1f).navigationBarsPadding())
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            AppGrid(apps, onLongPress, onLaunch = { AppRepository.launch(ctx, it) }, modifier = Modifier.fillMaxSize().navigationBarsPadding())
+            // ドロワーを開くボタン（右下・スワイプに気づかなくても押せる）
+            IconButton(
+                onClick = onOpenDrawer,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(16.dp)
+                    .size(52.dp)
+                    .background(Color.White.copy(alpha = 0.22f), CircleShape)
+            ) {
+                Icon(Icons.Default.Apps, contentDescription = "アプリ一覧", tint = Color.White, modifier = Modifier.size(28.dp))
+            }
+        }
     }
 }
 
