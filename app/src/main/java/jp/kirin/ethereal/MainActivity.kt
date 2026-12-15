@@ -17,7 +17,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            TsubameApp(
+            EtherealApp(
                 apps = appsState.value,
                 homeReset = homeResetState,
                 activity = this

@@ -61,7 +61,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 @Composable
-fun TsubameApp(apps: List<AppEntry>, homeReset: Int, activity: Context) {
+fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<AppEntry?>(null) }

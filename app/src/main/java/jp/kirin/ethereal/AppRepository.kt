@@ -20,7 +20,7 @@ data class AppEntry(
 )
 
 object AppRepository {
-    /** MAIN/LAUNCHER な全アプリを取得。自アプリ(jp.kirin.tsubame)は除外。label を Collator(Locale.JAPAN) で昇順ソート */
+    /** MAIN/LAUNCHER な全アプリを取得。自アプリ(jp.kirin.ethereal)は除外。label を Collator(Locale.JAPAN) で昇順ソート */
     fun load(context: Context): List<AppEntry> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
