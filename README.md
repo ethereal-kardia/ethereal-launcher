@@ -7,15 +7,19 @@
 - 壁紙を透かす透過ホーム。上部に時計（HH:mm / 40sp）と日付
 - アプリグリッド（4列・ラベル日本語ソート）
 - 検索バー / ヘッダー上スワイプ / 右下のドロワーボタン（■4点アイコン）でドロワーを開く。ドロワーは検索欄オートフォーカス＋ラベル部分一致フィルタ
-- アイコン長押しで「アプリ情報」「アンインストール」「ホームに固定/外す」「非表示にする」
-- ホーム固定アプリ: 1つ以上固定するとホームは固定アプリだけを表示（空なら全アプリ）
+- アイコン長押しで「アプリ情報」「アンインストール」「ホームに追加/外す」「フォルダへ移動」「非表示にする」
+- 初期ホームは空。ドロワーでアプリを長押し→「ホームに追加」で使うアプリだけを配置
+- ホーム/ドロワーともにアプリのフォルダ分けに対応（フォルダ内のアプリを起動・編集・リネーム・削除）
 - ドロワー上部に「最近使ったアプリ」横スクロール行（最大12件、起動のたびに更新）
-- 非表示アプリ: ドロワー下部「非表示のアプリ (N)」から管理・復帰
-- AppWidgetHost によるウィジェット表示（ホーム上部に縦積み、「＋ ウィジェットを追加」で自前ピッカー、右上×で削除）
+- ドロワー下部「レイアウト編集」ボタンで選択モードに入り、複数アプリを選んでフォルダ作成
+- 非表示アプリ: ドロワー下部「非表示のアプリ (N)」から全アプリをチェックボックスで選択（検索付き）・「すべて戻す」
+- AppWidgetHost によるウィジェット表示（ホーム上部に縦積み、プレビュー付きピッカー、右下ハンドルでサイズ変更、×で削除）
+- ウィジェット左右の余白を設定ダイアログで 0/8/16/24dp から選択
+- ホームで2本指ピンチ→メニュー→設定画面
 - 自動アップデート: 起動時に GitHub Releases を確認し、新バージョンがあればホーム上部に通知 → 「更新」でダウンロード→インストーラ起動（×で閉じたバージョンは再表示しない）
 - HOMEボタン再押下でドロワー/検索/ダイアログをリセット（Backキーは開いているレイヤーを閉じる）
-- 設定ダイアログ（ドロワー下部「設定」）: ホーム列数・ドロワー列数（4/5/6）・時計の表示ON/OFF・アプリ名の表示ON/OFF・アイコンの大きさ（小/中/大）
-- ホームの空き領域を長押しでメニュー（設定 / ウィジェットを追加 / 非表示のアプリ）
+- 設定ダイアログ（ドロワー下部「設定」）: ホーム列数・ドロワー列数（4/5/6）・時計の表示ON/OFF・アプリ名の表示ON/OFF・アイコンの大きさ（小/中/大）・ウィジェットの余白
+- ホームの空き領域を長押しでメニュー（設定 / ウィジェットを追加 / ホームにフォルダを作成 / 非表示のアプリを選択）
 
 ## 権限
 
@@ -30,10 +34,13 @@
 ## 構成
 
 - `app/src/main/java/jp/kirin/ethereal/MainActivity.kt` — Activity、ライフサイクル、WidgetHostManagerの所有
-- `app/src/main/java/jp/kirin/ethereal/LauncherUi.kt` — Compose UI（Home / Drawer / AppGrid / AppCell / AppDialog / ウィジェット領域）
+- `app/src/main/java/jp/kirin/ethereal/LauncherUi.kt` — Compose UI（Home / Drawer / LauncherGrid / AppCell / FolderCell / AppDialog / ウィジェット領域・リサイズ）
+- `app/src/main/java/jp/kirin/ethereal/DialogComponents.kt` — 汎用ダイアログ（テキスト入力、アプリ複数選択、フォルダ管理、非表示アプリ選択）
+- `app/src/main/java/jp/kirin/ethereal/Folders.kt` — フォルダ永続化（ドロワー/ホームのscope別）
+- `app/src/main/java/jp/kirin/ethereal/WidgetPreview.kt` — ウィジェット提供元のプレビュー生成
 - `app/src/main/java/jp/kirin/ethereal/AppRepository.kt` — ランチャー対象アプリの列挙・起動・アプリ情報・アンインストール
-- `app/src/main/java/jp/kirin/ethereal/WidgetHostManager.kt` — AppWidgetHost ラッパー（割当・bind・設定・ビュー生成・永続化）
-- `app/src/main/java/jp/kirin/ethereal/SettingsStore.kt` / `SettingsDialog.kt` — 設定の永続化（列数・時計/ラベル表示・更新通知の既読）と設定ダイアログ
+- `app/src/main/java/jp/kirin/ethereal/WidgetHostManager.kt` — AppWidgetHost ラッパー（割当・bind・設定・ビュー生成・サイズ永続化）
+- `app/src/main/java/jp/kirin/ethereal/SettingsStore.kt` / `SettingsDialog.kt` — 設定の永続化（列数・時計/ラベル表示・アイコンサイズ・ウィジェット余白・更新通知の既読）と設定ダイアログ
 - `app/src/main/java/jp/kirin/ethereal/HomeMenu.kt` — ホーム長押しメニュー
 
 ## ビルド
@@ -66,5 +73,5 @@ adb shell appwidget grantbind --package jp.kirin.ethereal --user 0
 
 - 配布APKは release 署名 + R8/リソース圧縮（v0.10.0〜）。APKは約2MB
 - v0.9.0以前は毎回異なる debug 鍵で署名されていたため、v0.10.0 は上書きインストール不可（一度アンインストールが必要）。v0.10.0 以降は固定鍵なので上書き更新できる
-- ウィジェットは固定高さ・縦積みでリサイズ不可
+- ウィジェットは縦積み。右下ハンドルで幅・高さを変更、余白は設定から（自由な座標配置は未対応）
 - MIUI でサードパーティランチャーを既定にすると、タスクキューの長押しメニューが効かなくなる（OS側の既知挙動）
