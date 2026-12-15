@@ -306,6 +306,14 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     if (hiddenApps.isEmpty()) Text("なし")
+                    if (hiddenApps.isNotEmpty()) {
+                        TextButton(onClick = {
+                            hiddenApps.forEach { AppVisibility.setHidden(activity, it.component.flattenToString(), false) }
+                            refreshTick++
+                        }) {
+                            Text("すべて戻す")
+                        }
+                    }
                     hiddenApps.forEach { app ->
                         val key = app.component.flattenToString()
                         TextButton(onClick = {
