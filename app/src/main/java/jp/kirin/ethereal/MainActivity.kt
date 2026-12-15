@@ -1,4 +1,4 @@
-package jp.kirin.tsubame
+package jp.kirin.ethereal
 
 import android.content.Intent
 import android.os.Bundle

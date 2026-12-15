@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "tsubame"
+rootProject.name = "ethereal"
 include(":app")

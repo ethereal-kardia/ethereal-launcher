@@ -9,7 +9,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Tsubame">
+        android:theme="@style/Theme.Ethereal">
 
         <activity
             android:name=".MainActivity"
@@ -19,7 +19,7 @@
             android:excludeFromRecents="true"
             android:resizeableActivity="true"
             android:taskAffinity=""
-            android:theme="@style/Theme.Tsubame">
+            android:theme="@style/Theme.Ethereal">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />

@@ -5,12 +5,12 @@ plugins {
 }
 
 android {
-    namespace = "jp.kirin.tsubame"
+    namespace = "jp.kirin.ethereal"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "jp.kirin.tsubame"
+        applicationId = "jp.kirin.ethereal"
         minSdk = 28
         targetSdk = 36
         versionCode = 1
