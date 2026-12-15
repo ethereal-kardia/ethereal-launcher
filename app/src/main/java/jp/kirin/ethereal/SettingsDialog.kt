@@ -26,10 +26,12 @@ fun SettingsDialog(
     drawerColumns: Int,
     clockVisible: Boolean,
     labelsVisible: Boolean,
+    iconScale: Int,
     onColumnsChange: (Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
     onClockVisibleChange: (Boolean) -> Unit,
     onLabelsVisibleChange: (Boolean) -> Unit,
+    onIconScaleChange: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -75,6 +77,28 @@ fun SettingsDialog(
                     Switch(
                         checked = clockVisible,
                         onCheckedChange = onClockVisibleChange
+                    )
+                }
+
+                Text("アイコンの大きさ", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ColumnChoice(
+                        label = "小",
+                        selected = iconScale == 0,
+                        onClick = { onIconScaleChange(0) }
+                    )
+                    ColumnChoice(
+                        label = "中",
+                        selected = iconScale == 1,
+                        onClick = { onIconScaleChange(1) }
+                    )
+                    ColumnChoice(
+                        label = "大",
+                        selected = iconScale == 2,
+                        onClick = { onIconScaleChange(2) }
                     )
                 }
 

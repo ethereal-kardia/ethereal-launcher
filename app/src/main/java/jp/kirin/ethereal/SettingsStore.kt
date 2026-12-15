@@ -13,6 +13,7 @@ object SettingsStore {
     private const val KEY_CLOCK_VISIBLE = "clock_visible"
     private const val KEY_LABELS_VISIBLE = "labels_visible"
     private const val KEY_DISMISSED_UPDATE = "dismissed_update_version"
+    private const val KEY_ICON_SCALE = "icon_scale"
 
     fun gridColumns(ctx: Context): Int {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
@@ -74,6 +75,20 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_DISMISSED_UPDATE, version)
+            .apply()
+    }
+
+    /** アイコンサイズ 0=小 / 1=中 / 2=大 */
+    fun iconScale(ctx: Context): Int {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getInt(KEY_ICON_SCALE, 1)
+            .coerceIn(0, 2)
+    }
+
+    fun setIconScale(ctx: Context, scale: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_ICON_SCALE, scale.coerceIn(0, 2))
             .apply()
     }
 }
