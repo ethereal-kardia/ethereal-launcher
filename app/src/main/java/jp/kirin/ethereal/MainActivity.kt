@@ -12,17 +12,27 @@ import androidx.compose.runtime.setValue
 class MainActivity : ComponentActivity() {
     private val appsState = mutableStateOf<List<AppEntry>>(emptyList())
     private var homeResetState by mutableStateOf(0)
+    private lateinit var widgetManager: WidgetHostManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        widgetManager = WidgetHostManager(this)
+        widgetManager.start()
+        widgetManager.restore()
         enableEdgeToEdge()
         setContent {
             EtherealApp(
                 apps = appsState.value,
                 homeReset = homeResetState,
-                activity = this
+                activity = this,
+                widgetManager = widgetManager
             )
         }
+    }
+
+    override fun onDestroy() {
+        widgetManager.stop()
+        super.onDestroy()
     }
 
     override fun onResume() {

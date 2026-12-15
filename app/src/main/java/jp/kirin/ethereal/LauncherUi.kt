@@ -1,6 +1,11 @@
 package jp.kirin.ethereal
 
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.view.ViewGroup
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,6 +19,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +28,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -35,6 +44,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -54,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -61,10 +73,68 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 @Composable
-fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context) {
+fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetManager: WidgetHostManager) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<AppEntry?>(null) }
+    var widgetTick by remember { mutableIntStateOf(0) }
+    // widgetTick が変わるたびにホストビュー一覧を取り直す
+    val widgetViews = remember(widgetTick) { widgetManager.views() }
+    var pickerOpen by remember { mutableStateOf(false) }
+    var pendingId by remember { mutableStateOf(-1) }
+
+    // 設定Activityの結果待ち: OKならビュー追加、キャンセルならID破棄
+    val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val id = pendingId
+        pendingId = -1
+        if (id >= 0) {
+            if (res.resultCode == android.app.Activity.RESULT_OK) {
+                widgetManager.addView(id)
+                widgetTick++
+            } else {
+                widgetManager.discard(id)
+            }
+        }
+    }
+
+    // ウィジェットbind許可ダイアログの結果待ち
+    val bindLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val id = pendingId
+        if (id >= 0) {
+            if (res.resultCode != android.app.Activity.RESULT_OK) {
+                widgetManager.discard(id)
+                pendingId = -1
+            } else {
+                val ci = widgetManager.configureIntent(id)
+                if (ci != null) {
+                    configureLauncher.launch(ci)
+                } else {
+                    widgetManager.addView(id)
+                    widgetTick++
+                    pendingId = -1
+                }
+            }
+        }
+    }
+
+    // 提供元を選んだ後のバインド〜追加フロー
+    fun startBind(info: AppWidgetProviderInfo) {
+        val id = widgetManager.allocate()
+        if (widgetManager.tryBind(id, info)) {
+            val ci = widgetManager.configureIntent(id)
+            if (ci != null) {
+                pendingId = id
+                configureLauncher.launch(ci)
+            } else {
+                widgetManager.addView(id)
+                widgetTick++
+            }
+        } else {
+            // 許可ダイアログ(ACTION_APPWIDGET_BIND)を出す
+            pendingId = id
+            bindLauncher.launch(widgetManager.bindIntent(id, info))
+        }
+    }
 
     LaunchedEffect(homeReset) {
         if (homeReset > 0) {
@@ -86,15 +156,60 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context) {
             apps = apps,
             ctx = activity,
             onOpenDrawer = { drawerOpen = true },
-            onLongPress = { selected = it }
+            onLongPress = { selected = it },
+            widgetViews = widgetViews,
+            widgetManager = widgetManager,
+            onAddWidget = { pickerOpen = true },
+            onRemoveWidget = { id ->
+                widgetManager.remove(id)
+                widgetTick++
+            }
         )
     }
 
     selected?.let { AppDialog(app = it, onDismiss = { selected = null }, ctx = activity) }
+
+    if (pickerOpen) {
+        val pm = activity.packageManager
+        val providers = widgetManager.providers().sortedBy { it.loadLabel(pm).toString() }
+        AlertDialog(
+            onDismissRequest = { pickerOpen = false },
+            title = { Text("ウィジェットを追加") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    if (providers.isEmpty()) Text("ウィジェットが見つからなかった")
+                    providers.forEach { info ->
+                        TextButton(onClick = {
+                            pickerOpen = false
+                            startBind(info)
+                        }) {
+                            Text(
+                                info.loadLabel(pm).toString() + "  (" + info.provider.packageName + ")",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pickerOpen = false }) { Text("キャンセル") }
+            }
+        )
+    }
 }
 
 @Composable
-fun HomeContent(apps: List<AppEntry>, ctx: Context, onOpenDrawer: () -> Unit, onLongPress: (AppEntry) -> Unit) {
+fun HomeContent(
+    apps: List<AppEntry>,
+    ctx: Context,
+    onOpenDrawer: () -> Unit,
+    onLongPress: (AppEntry) -> Unit,
+    widgetViews: List<AppWidgetHostView>,
+    widgetManager: WidgetHostManager,
+    onAddWidget: () -> Unit,
+    onRemoveWidget: (Int) -> Unit
+) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(
             Modifier.fillMaxWidth()
@@ -127,6 +242,30 @@ fun HomeContent(apps: List<AppEntry>, ctx: Context, onOpenDrawer: () -> Unit, on
             }
             Text(time, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White)
             Text(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White)
+        }
+        // ウィジェット領域（ホストビューをそのまま埋め込む）
+        widgetViews.forEach { hv ->
+            key(hv.appWidgetId) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                    AndroidView(
+                        factory = { _ ->
+                            // Composeの再利用時に親が残っていることがあるので外してから渡す
+                            (hv.parent as? ViewGroup)?.removeView(hv)
+                            hv
+                        },
+                        modifier = Modifier.fillMaxWidth().height(widgetManager.heightDp(hv.appWidgetId).dp)
+                    )
+                    IconButton(
+                        onClick = { onRemoveWidget(hv.appWidgetId) },
+                        modifier = Modifier.align(Alignment.TopEnd).size(28.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "ウィジェットを削除", tint = Color.White)
+                    }
+                }
+            }
+        }
+        TextButton(onClick = onAddWidget) {
+            Text("＋ ウィジェットを追加", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
         }
         Row(
             Modifier.fillMaxWidth()
