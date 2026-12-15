@@ -1,0 +1,52 @@
+package jp.kirin.ethereal
+
+import android.content.Context
+
+object SettingsStore {
+    const val MIN_COLUMNS = 3
+    const val MAX_COLUMNS = 6
+    const val DEFAULT_COLUMNS = 4
+    const val DEFAULT_DRAWER_COLUMNS = 4
+
+    private const val KEY_GRID_COLUMNS = "grid_columns"
+    private const val KEY_DRAWER_COLUMNS = "drawer_columns"
+    private const val KEY_CLOCK_VISIBLE = "clock_visible"
+
+    fun gridColumns(ctx: Context): Int {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getInt(KEY_GRID_COLUMNS, DEFAULT_COLUMNS)
+            .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+    }
+
+    fun setGridColumns(ctx: Context, n: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_GRID_COLUMNS, n.coerceIn(MIN_COLUMNS, MAX_COLUMNS))
+            .apply()
+    }
+
+    fun drawerColumns(ctx: Context): Int {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getInt(KEY_DRAWER_COLUMNS, DEFAULT_DRAWER_COLUMNS)
+            .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+    }
+
+    fun setDrawerColumns(ctx: Context, n: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_DRAWER_COLUMNS, n.coerceIn(MIN_COLUMNS, MAX_COLUMNS))
+            .apply()
+    }
+
+    fun clockVisible(ctx: Context): Boolean {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getBoolean(KEY_CLOCK_VISIBLE, true)
+    }
+
+    fun setClockVisible(ctx: Context, visible: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_CLOCK_VISIBLE, visible)
+            .apply()
+    }
+}

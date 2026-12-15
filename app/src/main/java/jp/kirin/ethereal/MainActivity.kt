@@ -2,12 +2,16 @@ package jp.kirin.ethereal
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val appsState = mutableStateOf<List<AppEntry>>(emptyList())
@@ -37,7 +41,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        appsState.value = AppRepository.load(this)
+        // アプリ一覧の取得は重いのでIOスレッドで行い、完了後にCompose状態へ反映
+        lifecycleScope.launch {
+            val list = withContext(Dispatchers.IO) { AppRepository.load(this@MainActivity) }
+            appsState.value = list
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

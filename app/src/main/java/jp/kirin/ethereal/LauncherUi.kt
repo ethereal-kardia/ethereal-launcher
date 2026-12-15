@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -88,6 +89,11 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
     val widgetViews = remember(widgetTick) { widgetManager.views() }
     var pickerOpen by remember { mutableStateOf(false) }
     var pendingId by remember { mutableStateOf(-1) }
+    // 設定（SettingsStore に永続化）
+    var settingsOpen by remember { mutableStateOf(false) }
+    var columns by remember { mutableIntStateOf(SettingsStore.gridColumns(activity)) }
+    var drawerColumns by remember { mutableIntStateOf(SettingsStore.drawerColumns(activity)) }
+    var clockVisible by remember { mutableStateOf(SettingsStore.clockVisible(activity)) }
 
     // 設定Activityの結果待ち: OKならビュー追加、キャンセルならID破棄
     val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -148,6 +154,20 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
     val visibleApps = remember(apps, hidden) { apps.filter { !hidden.contains(it.component.flattenToString()) } }
     var hiddenDialogOpen by remember { mutableStateOf(false) }
 
+    // Backキー: 一番上のレイヤーから順に閉じる（ドロワーを開いたままアプリから出ないように）
+    BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || selected != null || drawerOpen) {
+        when {
+            settingsOpen -> settingsOpen = false
+            pickerOpen -> pickerOpen = false
+            hiddenDialogOpen -> hiddenDialogOpen = false
+            selected != null -> selected = null
+            else -> {
+                drawerOpen = false
+                query = ""
+            }
+        }
+    }
+
     // 自動アップデート: 起動時に GitHub Releases を確認
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var updateBusy by remember { mutableStateOf(false) }
@@ -177,12 +197,16 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
             onLongPress = { selected = it },
             ctx = activity,
             hiddenCount = hidden.size,
-            onManageHidden = { hiddenDialogOpen = true }
+            onManageHidden = { hiddenDialogOpen = true },
+            onOpenSettings = { settingsOpen = true },
+            columns = drawerColumns
         ) else HomeContent(
             apps = visibleApps,
             ctx = activity,
             onOpenDrawer = { drawerOpen = true },
             onLongPress = { selected = it },
+            columns = columns,
+            clockVisible = clockVisible,
             widgetViews = widgetViews,
             widgetManager = widgetManager,
             onAddWidget = { pickerOpen = true },
@@ -256,6 +280,18 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
         )
     }
 
+    if (settingsOpen) {
+        SettingsDialog(
+            columns = columns,
+            drawerColumns = drawerColumns,
+            clockVisible = clockVisible,
+            onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it) },
+            onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
+            onClockVisibleChange = { clockVisible = it; SettingsStore.setClockVisible(activity, it) },
+            onDismiss = { settingsOpen = false }
+        )
+    }
+
     if (pickerOpen) {
         val pm = activity.packageManager
         val providers = widgetManager.providers().sortedBy { it.loadLabel(pm).toString() }
@@ -292,6 +328,8 @@ fun HomeContent(
     ctx: Context,
     onOpenDrawer: () -> Unit,
     onLongPress: (AppEntry) -> Unit,
+    columns: Int,
+    clockVisible: Boolean,
     widgetViews: List<AppWidgetHostView>,
     widgetManager: WidgetHostManager,
     onAddWidget: () -> Unit,
@@ -328,6 +366,7 @@ fun HomeContent(
         }
         Column(
             Modifier.fillMaxWidth()
+                .heightIn(min = 60.dp)
                 .pointerInput(Unit) {
                     // ヘッダー上の上スワイプでドロワーを開く
                     var total = 0f
@@ -351,12 +390,16 @@ fun HomeContent(
         ) {
             val time by produceState(initialValue = "") {
                 while (true) {
-                    value = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                    delay(10000)
+                    val now = Date()
+                    value = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+                    // 次の分境界で更新（1秒ごとの再コンポーズを避ける）
+                    delay(60_000L - (now.time % 60_000L))
                 }
             }
-            Text(time, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White)
-            Text(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White)
+            if (clockVisible) {
+                Text(time, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White)
+                Text(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White)
+            }
         }
         // ウィジェット領域（ホストビューをそのまま埋め込む）
         widgetViews.forEach { hv ->
@@ -394,7 +437,7 @@ fun HomeContent(
             Text("アプリを検索", color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp))
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            AppGrid(apps, onLongPress, onLaunch = { AppRepository.launch(ctx, it) }, modifier = Modifier.fillMaxSize().navigationBarsPadding())
+            AppGrid(apps, onLongPress, onLaunch = { AppRepository.launch(ctx, it) }, columns = columns, modifier = Modifier.fillMaxSize().navigationBarsPadding())
             // ドロワーを開くボタン（右下・スワイプに気づかなくても押せる）
             IconButton(
                 onClick = onOpenDrawer,
@@ -412,7 +455,7 @@ fun HomeContent(
 }
 
 @Composable
-fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, ctx: Context, hiddenCount: Int, onManageHidden: () -> Unit) {
+fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, ctx: Context, hiddenCount: Int, onManageHidden: () -> Unit, onOpenSettings: () -> Unit, columns: Int) {
     Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding()) {
         val focusRequester = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
@@ -442,19 +485,27 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
                 Text("見つからなかった", color = Color.White)
             }
         } else {
-            AppGrid(filtered, onLongPress, onLaunch = { AppRepository.launch(ctx, it); onClose() }, modifier = Modifier.fillMaxWidth().weight(1f))
+            AppGrid(filtered, onLongPress, onLaunch = { AppRepository.launch(ctx, it); onClose() }, columns = columns, modifier = Modifier.fillMaxWidth().weight(1f))
         }
-        // 非表示アプリの管理への入口
-        TextButton(onClick = onManageHidden, modifier = Modifier.navigationBarsPadding()) {
-            Text("非表示のアプリ ($hiddenCount)", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+        // フッター: 非表示アプリの管理 / 設定
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onManageHidden) {
+                Text("非表示のアプリ ($hiddenCount)", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+            }
+            TextButton(onClick = onOpenSettings) {
+                Text("設定", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+            }
         }
     }
 }
 
 @Composable
-fun AppGrid(apps: List<AppEntry>, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry) -> Unit, modifier: Modifier = Modifier) {
+fun AppGrid(apps: List<AppEntry>, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry) -> Unit, modifier: Modifier = Modifier, columns: Int = 4) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(4),
+        columns = GridCells.Fixed(columns),
         modifier = modifier,
         contentPadding = PaddingValues(8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
