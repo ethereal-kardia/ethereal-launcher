@@ -10,6 +10,8 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import kotlin.math.max
 
+data class WidgetGrid(val col: Int, val row: Int, val spanX: Int, val spanY: Int)
+
 class WidgetHostManager(private val context: Context) {
     private val manager = AppWidgetManager.getInstance(context)
     private val host = AppWidgetHost(context, HOST_ID)
@@ -101,7 +103,7 @@ class WidgetHostManager(private val context: Context) {
         try {
             host.deleteAppWidgetId(id)
         } catch (e: Exception) {}
-        prefs.edit().remove(sizeKey(id)).apply()
+        prefs.edit().remove(sizeKey(id)).remove(gridKey(id)).apply()
         save()
     }
 
@@ -111,11 +113,42 @@ class WidgetHostManager(private val context: Context) {
         try {
             host.deleteAppWidgetId(id)
         } catch (e: Exception) {}
-        prefs.edit().remove(sizeKey(id)).apply()
+        prefs.edit().remove(sizeKey(id)).remove(gridKey(id)).apply()
         save()
     }
 
     private fun sizeKey(id: Int) = "size_$id"
+    private fun gridKey(id: Int) = "grid_$id"
+
+    /** グリッド配置（未設定なら null） */
+    fun gridRect(id: Int): WidgetGrid? {
+        val raw = prefs.getString(gridKey(id), null) ?: return null
+        val p = raw.split(",")
+        if (p.size != 4) return null
+        val c = p[0].toIntOrNull() ?: return null
+        val r = p[1].toIntOrNull() ?: return null
+        val sx = p[2].toIntOrNull() ?: return null
+        val sy = p[3].toIntOrNull() ?: return null
+        return WidgetGrid(c, r, sx, sy)
+    }
+
+    fun setGridRect(id: Int, g: WidgetGrid) {
+        prefs.edit().putString(gridKey(id), "${g.col},${g.row},${g.spanX},${g.spanY}").apply()
+    }
+
+    /** 提供元の最小サイズ(dp) */
+    fun infoMinSizeDp(id: Int): Pair<Int, Int> {
+        val info = manager.getAppWidgetInfo(id) ?: return Pair(100, 100)
+        val d = context.resources.displayMetrics.density
+        return Pair((info.minWidth / d).toInt(), (info.minHeight / d).toInt())
+    }
+
+    /** レイアウト上の実サイズをウィジェットへ通知 */
+    fun updateWidgetOptions(id: Int, widthDp: Int, heightDp: Int) {
+        val opts = options(widthDp.coerceAtLeast(40), heightDp.coerceAtLeast(20))
+        manager.updateAppWidgetOptions(id, opts)
+        hostViews.firstOrNull { it.appWidgetId == id }?.updateAppWidgetOptions(opts)
+    }
 
     fun screenWidthDp(): Int = context.resources.configuration.screenWidthDp.let { if (it <= 0) 360 else it }
 

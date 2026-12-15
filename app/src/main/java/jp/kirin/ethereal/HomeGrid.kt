@@ -1,0 +1,336 @@
+package jp.kirin.ethereal
+
+import android.appwidget.AppWidgetHostView
+import android.content.Context
+import android.view.ViewGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * ホームのグリッドキャンバス。アイコン・フォルダ・ウィジェットを同じマス目上に配置する。
+ * ウィジェットは左上ハンドルで移動、右下ハンドルでスパン単位のリサイズ。位置はWidgetHostManagerに永続化。
+ * アプリ/フォルダはウィジェットが占有していないマスへ行優先で自動整列する。
+ */
+@Composable
+fun HomeGrid(
+    entries: List<GridItem>,
+    appsByKey: Map<String, AppEntry>,
+    ctx: Context,
+    columns: Int,
+    rowsMin: Int,
+    labelsVisible: Boolean,
+    scale: Int,
+    widgetPadding: Int,
+    widgetViews: List<AppWidgetHostView>,
+    widgetManager: WidgetHostManager,
+    onAppClick: (AppEntry) -> Unit,
+    onAppLongPress: (AppEntry) -> Unit,
+    onFolderClick: (String, AppFolder) -> Unit,
+    onRemoveWidget: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val s = scale.coerceIn(0, 4)
+    val iconDp = listOf(36, 44, 52, 62, 72)[s]
+    val cellHdp = (iconDp + 42).toFloat()
+    val density = LocalDensity.current.density
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val cellWdp = max(1f, ((maxWidth - 16.dp) / columns).value)
+        val cellWpx = cellWdp * density
+        val cellHpx = cellHdp * density
+        val dragRects = remember(widgetViews) { mutableStateMapOf<Int, WidgetGrid>() }
+        // pointerInput のコルーチンから最新の配置を読むための共有マップ（状態ではない）
+        val latestRects = remember(widgetViews) { mutableMapOf<Int, WidgetGrid>() }
+        val latestColumns = remember(widgetViews) { intArrayOf(columns) }
+        latestColumns[0] = columns
+
+        val effective = LinkedHashMap<Int, WidgetGrid>()
+        val occupied = HashSet<Long>()
+
+        fun inBounds(r: WidgetGrid): Boolean =
+            r.col >= 0 && r.row >= 0 && r.spanX >= 1 && r.spanY >= 1 && r.col + r.spanX <= columns
+
+        fun overlapsAny(r: WidgetGrid, ignoreId: Int): Boolean =
+            effective.any { (id, o) ->
+                id != ignoreId &&
+                    r.col < o.col + o.spanX && r.col + r.spanX > o.col &&
+                    r.row < o.row + o.spanY && r.row + r.spanY > o.row
+            }
+
+        fun fitsFree(r: WidgetGrid): Boolean = inBounds(r) && !overlapsAny(r, -1)
+
+        fun mark(r: WidgetGrid) {
+            for (rr in r.row until r.row + r.spanY) {
+                for (cc in r.col until r.col + r.spanX) {
+                    occupied.add(rr * 1000L + cc)
+                }
+            }
+        }
+
+        fun findFree(sx: Int, sy: Int): WidgetGrid {
+            var row = 0
+            while (row < 500) {
+                for (col in 0..(columns - sx)) {
+                    val cand = WidgetGrid(col, row, sx, sy)
+                    if (fitsFree(cand)) return cand
+                }
+                row++
+            }
+            return WidgetGrid(0, row, sx, sy)
+        }
+
+        // ウィジェットの配置を決める（ドラッグ中 → 保存値 → 自動配置）
+        widgetViews.forEach { hv ->
+            val id = hv.appWidgetId
+            val minDp = widgetManager.infoMinSizeDp(id)
+            val defSX = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns)
+            val defSY = ceil(minDp.second / cellHdp).toInt().coerceIn(1, 8)
+            val dragged = dragRects[id]
+            val base = dragged ?: widgetManager.gridRect(id)
+            val rect: WidgetGrid = if (base != null) {
+                val sx = base.spanX.coerceIn(1, columns)
+                val sy = base.spanY.coerceIn(1, 16)
+                val c = base.col.coerceIn(0, (columns - sx).coerceAtLeast(0))
+                val fixed = WidgetGrid(c, base.row.coerceAtLeast(0), sx, sy)
+                if (dragged != null || fitsFree(fixed)) fixed else findFree(defSX, defSY)
+            } else {
+                findFree(defSX, defSY)
+            }
+            effective[id] = rect
+            mark(rect)
+        }
+
+        // アプリ/フォルダはウィジェットの無いマスへ行優先で詰める
+        val placements = ArrayList<Pair<GridItem, IntArray>>()
+        var maxRow = rowsMin - 1
+        entries.forEach { item ->
+            var pr = 0
+            var pc = 0
+            var found = false
+            while (!found && pr < 500) {
+                for (c in 0 until columns) {
+                    if (!occupied.contains(pr * 1000L + c)) {
+                        pc = c
+                        found = true
+                        break
+                    }
+                }
+                if (!found) pr++
+            }
+            occupied.add(pr * 1000L + pc)
+            placements.add(item to intArrayOf(pc, pr))
+            if (pr > maxRow) maxRow = pr
+        }
+        effective.forEach { (_, r) ->
+            if (r.row + r.spanY - 1 > maxRow) maxRow = r.row + r.spanY - 1
+        }
+        val totalRows = (maxRow + 1).coerceAtLeast(1)
+        val canvasHeight = (cellHdp * totalRows + 8f).dp
+
+        latestRects.clear()
+        latestRects.putAll(effective)
+
+        // ウィジェットへ実サイズを通知（リサイズ時に再通知）
+        val layoutKey = effective.entries.joinToString(";") {
+            "${it.key}:${it.value.col},${it.value.row},${it.value.spanX},${it.value.spanY}"
+        } + "|" + columns + "|" + s
+        LaunchedEffect(layoutKey) {
+            effective.forEach { (id, r) ->
+                val w = (r.spanX * cellWdp - widgetPadding * 2).toInt().coerceAtLeast(40)
+                val h = (r.spanY * cellHdp - 4).toInt().coerceAtLeast(20)
+                widgetManager.updateWidgetOptions(id, w, h)
+            }
+        }
+
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(canvasHeight)) {
+                // アプリ・フォルダ
+                placements.forEach { (item, pos) ->
+                    val col = pos[0]
+                    val row = pos[1]
+                    Box(
+                        Modifier.offset(x = 8.dp + (cellWdp * col).dp, y = (cellHdp * row).dp)
+                            .width(cellWdp.dp).height(cellHdp.dp),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        when (item) {
+                            is GridItem.AppItem -> AppCell(
+                                item.app,
+                                onLongPress = onAppLongPress,
+                                onLaunch = onAppClick,
+                                showLabel = labelsVisible,
+                                scale = s,
+                                maxIconDp = (cellWdp - 8).toInt()
+                            )
+                            is GridItem.FolderItem -> FolderCell(
+                                folder = item.folder,
+                                appsByKey = appsByKey,
+                                onOpen = { onFolderClick(item.scope, item.folder) },
+                                showLabel = labelsVisible,
+                                scale = s,
+                                maxIconDp = (cellWdp - 12).toInt()
+                            )
+                        }
+                    }
+                }
+                // ウィジェット
+                widgetViews.forEach { hv ->
+                    val id = hv.appWidgetId
+                    val r = effective[id] ?: return@forEach
+                    key(id) {
+                        Box(
+                            Modifier.offset(x = (8 + cellWdp * r.col).dp, y = (cellHdp * r.row).dp)
+                                .width((cellWdp * r.spanX).dp)
+                                .height((cellHdp * r.spanY).dp)
+                        ) {
+                            Box(
+                                Modifier.fillMaxSize().padding(horizontal = widgetPadding.dp, vertical = 2.dp)
+                            ) {
+                                AndroidView(
+                                    factory = { _ ->
+                                        (hv.parent as? ViewGroup)?.removeView(hv)
+                                        hv
+                                    },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            // 移動ハンドル（左上）
+                            Box(
+                                Modifier.align(Alignment.TopStart).size(26.dp)
+                                    .background(Color.White.copy(alpha = 0.30f), RoundedCornerShape(8.dp))
+                                    .pointerInput(id, cellWpx, cellHpx) {
+                                        var start: WidgetGrid? = null
+                                        var accX = 0f
+                                        var accY = 0f
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                start = dragRects[id] ?: latestRects[id]
+                                                accX = 0f
+                                                accY = 0f
+                                            },
+                                            onDrag = { change, drag ->
+                                                val st = start ?: return@detectDragGestures
+                                                change.consume()
+                                                accX += drag.x
+                                                accY += drag.y
+                                                val cols = latestColumns[0]
+                                                val nc = (st.col + (accX / cellWpx).roundToInt())
+                                                    .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
+                                                val nr = (st.row + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
+                                                dragRects[id] = st.copy(col = nc, row = nr)
+                                            },
+                                            onDragEnd = {
+                                                val st = start
+                                                val cur = dragRects[id]
+                                                if (st != null && cur != null) {
+                                                    val conflict = latestRects.any { (oid, o) ->
+                                                        oid != id &&
+                                                            cur.col < o.col + o.spanX && cur.col + cur.spanX > o.col &&
+                                                            cur.row < o.row + o.spanY && cur.row + cur.spanY > o.row
+                                                    }
+                                                    if (conflict) dragRects[id] = st else widgetManager.setGridRect(id, cur)
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                val st = start
+                                                if (st != null) dragRects[id] = st
+                                            }
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.DragIndicator, contentDescription = "移動", tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                            // 削除（右上）
+                            IconButton(
+                                onClick = { onRemoveWidget(id) },
+                                modifier = Modifier.align(Alignment.TopEnd).size(26.dp)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "ウィジェットを削除", tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                            // リサイズハンドル（右下）
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).size(26.dp)
+                                    .background(Color.White.copy(alpha = 0.30f), RoundedCornerShape(8.dp))
+                                    .pointerInput(id, cellWpx, cellHpx) {
+                                        var start: WidgetGrid? = null
+                                        var accX = 0f
+                                        var accY = 0f
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                start = dragRects[id] ?: latestRects[id]
+                                                accX = 0f
+                                                accY = 0f
+                                            },
+                                            onDrag = { change, drag ->
+                                                val st = start ?: return@detectDragGestures
+                                                change.consume()
+                                                accX += drag.x
+                                                accY += drag.y
+                                                val cols = latestColumns[0]
+                                                val nsx = (st.spanX + (accX / cellWpx).roundToInt())
+                                                    .coerceIn(1, (cols - st.col).coerceAtLeast(1))
+                                                val nsy = (st.spanY + (accY / cellHpx).roundToInt()).coerceIn(1, 16)
+                                                val cand = st.copy(spanX = nsx, spanY = nsy)
+                                                val conflict = latestRects.any { (oid, o) ->
+                                                    oid != id &&
+                                                        cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
+                                                        cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
+                                                }
+                                                if (!conflict) dragRects[id] = cand
+                                            },
+                                            onDragEnd = {
+                                                val cur = dragRects[id]
+                                                val st = start
+                                                if (cur != null && cur != st) widgetManager.setGridRect(id, cur)
+                                            },
+                                            onDragCancel = {
+                                                val st = start
+                                                if (st != null) dragRects[id] = st
+                                            }
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.OpenInFull, contentDescription = "サイズ変更", tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

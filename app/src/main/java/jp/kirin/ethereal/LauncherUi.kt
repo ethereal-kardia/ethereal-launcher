@@ -119,6 +119,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var labelsVisible by remember { mutableStateOf(SettingsStore.labelsVisible(activity)) }
     var iconScale by remember { mutableIntStateOf(SettingsStore.iconScale(activity)) }
     var widgetPadding by remember { mutableIntStateOf(SettingsStore.widgetPadding(activity)) }
+    var gridRows by remember { mutableIntStateOf(SettingsStore.gridRows(activity)) }
+    var searchVisible by remember { mutableStateOf(SettingsStore.searchVisible(activity)) }
 
     // 設定Activityの結果待ち: OKならビュー追加、キャンセルならID破棄
     val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -301,10 +303,20 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onOpenDrawer = { drawerOpen = true },
             onLongPress = { selected = SelectedApp(it, "home") },
             columns = columns,
+            rows = gridRows,
             clockVisible = clockVisible,
+            searchVisible = searchVisible,
             labelsVisible = labelsVisible,
             iconScale = iconScale,
             widgetPadding = widgetPadding,
+            onHideClock = {
+                clockVisible = false
+                SettingsStore.setClockVisible(activity, false)
+            },
+            onHideSearch = {
+                searchVisible = false
+                SettingsStore.setSearchVisible(activity, false)
+            },
             // ピンチでメニュー（設定ボタンあり）を開く
             onPinch = { if (!settingsOpen) homeMenuOpen = true },
             onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id },
@@ -316,7 +328,6 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 widgetManager.remove(id)
                 widgetTick++
             },
-            onResizeWidget = { id, w, h -> widgetManager.setSize(id, w, h) },
             updateVersion = updateInfo?.version,
             updateBusy = updateBusy,
             updateMsg = updateMsg,
@@ -404,14 +415,18 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     if (settingsOpen) {
         SettingsDialog(
             columns = columns,
+            gridRows = gridRows,
             drawerColumns = drawerColumns,
             clockVisible = clockVisible,
+            searchVisible = searchVisible,
             labelsVisible = labelsVisible,
             iconScale = iconScale,
             widgetPadding = widgetPadding,
             onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it) },
+            onGridRowsChange = { gridRows = it; SettingsStore.setGridRows(activity, it) },
             onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
             onClockVisibleChange = { clockVisible = it; SettingsStore.setClockVisible(activity, it) },
+            onSearchVisibleChange = { searchVisible = it; SettingsStore.setSearchVisible(activity, it) },
             onLabelsVisibleChange = { labelsVisible = it; SettingsStore.setLabelsVisible(activity, it) },
             onIconScaleChange = { iconScale = it; SettingsStore.setIconScale(activity, it) },
             onWidgetPaddingChange = { widgetPadding = it; SettingsStore.setWidgetPadding(activity, it) },
@@ -588,27 +603,24 @@ fun HomeContent(
     onOpenFolder: (String, AppFolder) -> Unit,
     onOpenMenu: () -> Unit,
     columns: Int,
+    rows: Int,
     clockVisible: Boolean,
+    searchVisible: Boolean,
     labelsVisible: Boolean,
     iconScale: Int,
     widgetPadding: Int,
+    onHideClock: () -> Unit,
+    onHideSearch: () -> Unit,
     widgetViews: List<AppWidgetHostView>,
     widgetManager: WidgetHostManager,
     onAddWidget: () -> Unit,
     onRemoveWidget: (Int) -> Unit,
-    onResizeWidget: (Int, Int, Int) -> Unit,
     updateVersion: String?,
     updateBusy: Boolean,
     updateMsg: String?,
     onUpdate: () -> Unit,
     onDismissUpdate: () -> Unit
 ) {
-    val density = LocalDensity.current.density
-    val widgetSizes = remember(widgetViews) {
-        mutableStateMapOf<Int, Pair<Int, Int>>().apply {
-            widgetViews.forEach { put(it.appWidgetId, widgetManager.sizeOf(it.appWidgetId)) }
-        }
-    }
     val entries = remember(folders, apps) {
         folders.map { GridItem.FolderItem("home", it) } + apps.map { GridItem.AppItem(it) }
     }
@@ -694,68 +706,12 @@ fun HomeContent(
                 }
             }
             if (clockVisible) {
-                Text(time, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White)
-                Text(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White)
-            }
-        }
-        // ウィジェット領域（ドラッグでサイズ変更、余白は設定のwidgetPadding）
-        widgetViews.forEach { hv ->
-            key(hv.appWidgetId) {
-                val id = hv.appWidgetId
-                val sz = widgetSizes[id] ?: widgetManager.sizeOf(id)
-                val maxW = (widgetManager.screenWidthDp() - widgetPadding * 2).coerceAtLeast(80)
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = widgetPadding.dp),
-                    contentAlignment = Alignment.Center
+                // 時計/日付を長押しで非表示（設定「時計を表示」で戻せる）
+                Column(
+                    Modifier.combinedClickable(onClick = {}, onLongClick = onHideClock)
                 ) {
-                    Box(Modifier.width(sz.first.dp).height(sz.second.dp)) {
-                        AndroidView(
-                            factory = { _ ->
-                                // Composeの再利用時に親が残っていることがあるので外してから渡す
-                                (hv.parent as? ViewGroup)?.removeView(hv)
-                                hv
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        IconButton(
-                            onClick = { onRemoveWidget(id) },
-                            modifier = Modifier.align(Alignment.TopEnd).size(28.dp)
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = "ウィジェットを削除", tint = Color.White)
-                        }
-                        Box(
-                            Modifier.align(Alignment.BottomEnd)
-                                .size(30.dp)
-                                .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
-                                .pointerInput(id) {
-                                    var dw = 0
-                                    var dh = 0
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            val cur = widgetSizes[id] ?: widgetManager.sizeOf(id)
-                                            dw = cur.first
-                                            dh = cur.second
-                                        },
-                                        onDrag = { change, drag ->
-                                            change.consume()
-                                            dw = (dw + drag.x / density).toInt().coerceIn(80, maxW)
-                                            dh = (dh + drag.y / density).toInt().coerceIn(40, 1200)
-                                            widgetSizes[id] = dw to dh
-                                        },
-                                        onDragEnd = { onResizeWidget(id, dw, dh) },
-                                        onDragCancel = { onResizeWidget(id, dw, dh) }
-                                    )
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.OpenInFull,
-                                contentDescription = "サイズ変更",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+                    Text(time, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White)
+                    Text(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White)
                 }
             }
         }
@@ -765,19 +721,24 @@ fun HomeContent(
                 Text("＋ ウィジェットを追加", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
             }
         }
-        Row(
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .background(Color.White.copy(alpha = 0.20f), RoundedCornerShape(24.dp))
-                .clickable { onOpenDrawer() }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.Search, contentDescription = null, tint = Color.White)
-            Text("アプリを検索", color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp))
+        if (searchVisible) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .background(Color.White.copy(alpha = 0.20f), RoundedCornerShape(24.dp))
+                    .combinedClickable(
+                        onClick = { onOpenDrawer() },
+                        onLongClick = { onHideSearch() } // 長押しで非表示（設定「検索バーを表示」で戻せる）
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Search, contentDescription = null, tint = Color.White)
+                Text("アプリを検索", color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp))
+            }
         }
         Box(Modifier.fillMaxWidth().weight(1f).combinedClickable(onClick = {}, onLongClick = onOpenMenu, onDoubleClick = onOpenDrawer)) {
-            if (entries.isEmpty()) {
+            if (entries.isEmpty() && widgetViews.isEmpty()) {
                 Column(
                     Modifier.align(Alignment.Center).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -794,16 +755,21 @@ fun HomeContent(
                     }
                 }
             } else {
-                LauncherGrid(
+                HomeGrid(
                     entries = entries,
                     appsByKey = appsByKey,
+                    ctx = ctx,
+                    columns = columns,
+                    rowsMin = rows,
+                    labelsVisible = labelsVisible,
+                    scale = iconScale,
+                    widgetPadding = widgetPadding,
+                    widgetViews = widgetViews,
+                    widgetManager = widgetManager,
                     onAppClick = { AppRepository.launch(ctx, it) },
                     onAppLongPress = onLongPress,
                     onFolderClick = { sc, f -> onOpenFolder(sc, f) },
-                    columns = columns,
-                    labelsVisible = labelsVisible,
-                    bottomPadding = 88,
-                    scale = iconScale,
+                    onRemoveWidget = onRemoveWidget,
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 )
             }
@@ -1059,11 +1025,13 @@ fun AppCell(
     scale: Int = 1,
     selectable: Boolean = false,
     selected: Boolean = false,
-    onToggleSelect: () -> Unit = {}
+    onToggleSelect: () -> Unit = {},
+    maxIconDp: Int = 0
 ) {
-    val s = scale.coerceIn(0, 2)
-    val iconDp = listOf(44, 52, 62)[s]
-    val labelSp = listOf(10, 11, 12)[s]
+    val s = scale.coerceIn(0, 4)
+    val baseIcon = listOf(36, 44, 52, 62, 72)[s]
+    val iconDp = if (maxIconDp > 0) baseIcon.coerceAtMost(maxIconDp) else baseIcon
+    val labelSp = listOf(9, 10, 11, 12, 13)[s]
     Box(Modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth()
@@ -1097,11 +1065,13 @@ fun FolderCell(
     appsByKey: Map<String, AppEntry>,
     onOpen: () -> Unit,
     showLabel: Boolean = true,
-    scale: Int = 1
+    scale: Int = 1,
+    maxIconDp: Int = 0
 ) {
-    val s = scale.coerceIn(0, 2)
-    val iconDp = listOf(44, 52, 62)[s]
-    val labelSp = listOf(10, 11, 12)[s]
+    val s = scale.coerceIn(0, 4)
+    val baseIcon = listOf(36, 44, 52, 62, 72)[s]
+    val iconDp = if (maxIconDp > 0) baseIcon.coerceAtMost(maxIconDp) else baseIcon
+    val labelSp = listOf(9, 10, 11, 12, 13)[s]
     val members = folder.keys.mapNotNull { appsByKey[it] }.take(4)
     Column(
         Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 4.dp),

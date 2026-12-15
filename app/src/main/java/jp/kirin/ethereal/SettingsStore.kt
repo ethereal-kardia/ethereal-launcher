@@ -3,13 +3,18 @@ package jp.kirin.ethereal
 import android.content.Context
 
 object SettingsStore {
-    const val MIN_COLUMNS = 3
-    const val MAX_COLUMNS = 6
+    const val MIN_COLUMNS = 2
+    const val MAX_COLUMNS = 10
     const val DEFAULT_COLUMNS = 4
     const val DEFAULT_DRAWER_COLUMNS = 4
+    const val MIN_ROWS = 3
+    const val MAX_ROWS = 12
+    const val DEFAULT_ROWS = 5
     const val DEFAULT_WIDGET_PADDING = 8
 
     private const val KEY_GRID_COLUMNS = "grid_columns"
+    private const val KEY_GRID_ROWS = "grid_rows"
+    private const val KEY_SEARCH_VISIBLE = "search_visible"
     private const val KEY_WIDGET_PADDING = "widget_padding"
     private const val KEY_DRAWER_COLUMNS = "drawer_columns"
     private const val KEY_CLOCK_VISIBLE = "clock_visible"
@@ -80,17 +85,44 @@ object SettingsStore {
             .apply()
     }
 
-    /** アイコンサイズ 0=小 / 1=中 / 2=大 */
+    /** アイコンサイズ 0=小 / 1=中 / 2=大 / 3=特大 / 4=最大 */
     fun iconScale(ctx: Context): Int {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .getInt(KEY_ICON_SCALE, 1)
-            .coerceIn(0, 2)
+            .coerceIn(0, 4)
     }
 
     fun setIconScale(ctx: Context, scale: Int) {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
-            .putInt(KEY_ICON_SCALE, scale.coerceIn(0, 2))
+            .putInt(KEY_ICON_SCALE, scale.coerceIn(0, 4))
+            .apply()
+    }
+
+    /** ホームの最小行数（空き行としてキャンバスに確保） */
+    fun gridRows(ctx: Context): Int {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getInt(KEY_GRID_ROWS, DEFAULT_ROWS)
+            .coerceIn(MIN_ROWS, MAX_ROWS)
+    }
+
+    fun setGridRows(ctx: Context, rows: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_GRID_ROWS, rows.coerceIn(MIN_ROWS, MAX_ROWS))
+            .apply()
+    }
+
+    /** ホームの検索バー表示 */
+    fun searchVisible(ctx: Context): Boolean {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getBoolean(KEY_SEARCH_VISIBLE, true)
+    }
+
+    fun setSearchVisible(ctx: Context, visible: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SEARCH_VISIBLE, visible)
             .apply()
     }
 

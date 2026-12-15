@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -23,55 +25,66 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun SettingsDialog(
     columns: Int,
+    gridRows: Int,
     drawerColumns: Int,
     clockVisible: Boolean,
+    searchVisible: Boolean,
     labelsVisible: Boolean,
     iconScale: Int,
     widgetPadding: Int,
     onColumnsChange: (Int) -> Unit,
+    onGridRowsChange: (Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
     onClockVisibleChange: (Boolean) -> Unit,
+    onSearchVisibleChange: (Boolean) -> Unit,
     onLabelsVisibleChange: (Boolean) -> Unit,
     onIconScaleChange: (Int) -> Unit,
     onWidgetPaddingChange: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val iconLabels = listOf("小", "中", "大", "特大", "最大")
+    val iconDps = listOf(36, 44, 52, 62, 72)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("設定") },
         text = {
-            Column {
-                Text("ホームの列数", fontWeight = FontWeight.Medium)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(4, 5, 6).forEach { num ->
-                        ColumnChoice(
-                            label = "$num",
-                            selected = num == columns,
-                            onClick = { onColumnsChange(num) }
-                        )
-                    }
-                }
-
-                Text("ドロワーの列数", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(4, 5, 6).forEach { num ->
-                        ColumnChoice(
-                            label = "$num",
-                            selected = num == drawerColumns,
-                            onClick = { onDrawerColumnsChange(num) }
-                        )
-                    }
-                }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                StepperRow(
+                    label = "ホームの列数",
+                    value = "$columns",
+                    canMinus = columns > SettingsStore.MIN_COLUMNS,
+                    canPlus = columns < SettingsStore.MAX_COLUMNS,
+                    onMinus = { onColumnsChange(columns - 1) },
+                    onPlus = { onColumnsChange(columns + 1) }
+                )
+                StepperRow(
+                    label = "ホームの行数",
+                    value = "$gridRows",
+                    canMinus = gridRows > SettingsStore.MIN_ROWS,
+                    canPlus = gridRows < SettingsStore.MAX_ROWS,
+                    onMinus = { onGridRowsChange(gridRows - 1) },
+                    onPlus = { onGridRowsChange(gridRows + 1) }
+                )
+                StepperRow(
+                    label = "ドロワーの列数",
+                    value = "$drawerColumns",
+                    canMinus = drawerColumns > SettingsStore.MIN_COLUMNS,
+                    canPlus = drawerColumns < SettingsStore.MAX_COLUMNS,
+                    onMinus = { onDrawerColumnsChange(drawerColumns - 1) },
+                    onPlus = { onDrawerColumnsChange(drawerColumns + 1) }
+                )
+                StepperRow(
+                    label = "アイコンの大きさ",
+                    value = "${iconLabels[iconScale.coerceIn(0, 4)]} (${iconDps[iconScale.coerceIn(0, 4)]}dp)",
+                    canMinus = iconScale > 0,
+                    canPlus = iconScale < 4,
+                    onMinus = { onIconScaleChange(iconScale - 1) },
+                    onPlus = { onIconScaleChange(iconScale + 1) }
+                )
 
                 Row(
                     modifier = Modifier
-                        .padding(top = 16.dp)
+                        .padding(top = 8.dp)
                         .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -82,31 +95,20 @@ fun SettingsDialog(
                     )
                 }
 
-                Text("アイコンの大きさ", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 16.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    ColumnChoice(
-                        label = "小",
-                        selected = iconScale == 0,
-                        onClick = { onIconScaleChange(0) }
-                    )
-                    ColumnChoice(
-                        label = "中",
-                        selected = iconScale == 1,
-                        onClick = { onIconScaleChange(1) }
-                    )
-                    ColumnChoice(
-                        label = "大",
-                        selected = iconScale == 2,
-                        onClick = { onIconScaleChange(2) }
+                    Text("検索バーを表示", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = searchVisible,
+                        onCheckedChange = onSearchVisibleChange
                     )
                 }
 
                 Row(
                     modifier = Modifier
-                        .padding(top = 4.dp)
                         .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -117,7 +119,7 @@ fun SettingsDialog(
                     )
                 }
 
-                Text("ウィジェットの余白", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 16.dp))
+                Text("ウィジェットの余白", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -141,6 +143,26 @@ fun SettingsDialog(
 }
 
 @Composable
+private fun StepperRow(
+    label: String,
+    value: String,
+    canMinus: Boolean,
+    canPlus: Boolean,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, modifier = Modifier.weight(1f), fontSize = 14.sp)
+        TextButton(onClick = onMinus, enabled = canMinus) { Text("−", fontSize = 18.sp) }
+        Text(value, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        TextButton(onClick = onPlus, enabled = canPlus) { Text("＋", fontSize = 18.sp) }
+    }
+}
+
+@Composable
 private fun ColumnChoice(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label,
@@ -153,6 +175,6 @@ private fun ColumnChoice(label: String, selected: Boolean, onClick: () -> Unit) 
                 RoundedCornerShape(12.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     )
 }
