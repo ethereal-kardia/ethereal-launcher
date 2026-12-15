@@ -460,8 +460,8 @@ fun HomeContent(
             Icon(Icons.Default.Search, contentDescription = null, tint = Color.White)
             Text("アプリを検索", color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp))
         }
-        Box(Modifier.fillMaxWidth().weight(1f).combinedClickable(onClick = {}, onLongClick = onOpenMenu)) {
-            AppGrid(apps, onLongPress, onLaunch = { AppRepository.launch(ctx, it) }, columns = columns, labelsVisible = labelsVisible, modifier = Modifier.fillMaxSize().navigationBarsPadding())
+        Box(Modifier.fillMaxWidth().weight(1f).combinedClickable(onClick = {}, onLongClick = onOpenMenu, onDoubleClick = onOpenDrawer)) {
+            AppGrid(apps, onLongPress, onLaunch = { AppRepository.launch(ctx, it) }, columns = columns, labelsVisible = labelsVisible, bottomPadding = 88, modifier = Modifier.fillMaxSize().navigationBarsPadding())
             // ドロワーを開くボタン（右下・スワイプに気づかなくても押せる）
             IconButton(
                 onClick = onOpenDrawer,
@@ -540,11 +540,11 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
 }
 
 @Composable
-fun AppGrid(apps: List<AppEntry>, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry) -> Unit, modifier: Modifier = Modifier, columns: Int = 4, labelsVisible: Boolean = true) {
+fun AppGrid(apps: List<AppEntry>, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry) -> Unit, modifier: Modifier = Modifier, columns: Int = 4, labelsVisible: Boolean = true, bottomPadding: Int = 8) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         modifier = modifier,
-        contentPadding = PaddingValues(8.dp),
+        contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = bottomPadding.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(apps, key = { it.component.flattenToString() + "/" + it.label }) { app ->
