@@ -19,6 +19,8 @@ object SettingsStore {
     private const val KEY_DRAWER_COLUMNS = "drawer_columns"
     private const val KEY_CLOCK_VISIBLE = "clock_visible"
     private const val KEY_LABELS_VISIBLE = "labels_visible"
+    private const val KEY_HOME_LABELS_VISIBLE = "home_labels_visible"
+    private const val KEY_DRAWER_LABELS_VISIBLE = "drawer_labels_visible"
     private const val KEY_DISMISSED_UPDATE = "dismissed_update_version"
     private const val KEY_ICON_SCALE = "icon_scale"
 
@@ -69,6 +71,32 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_LABELS_VISIBLE, visible)
+            .apply()
+    }
+
+    /** ホームのアプリ名表示（旧 labels_visible を引き継ぐ） */
+    fun homeLabelsVisible(ctx: Context): Boolean {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        return if (p.contains(KEY_HOME_LABELS_VISIBLE)) p.getBoolean(KEY_HOME_LABELS_VISIBLE, true) else labelsVisible(ctx)
+    }
+
+    fun setHomeLabelsVisible(ctx: Context, visible: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_HOME_LABELS_VISIBLE, visible)
+            .apply()
+    }
+
+    /** ドロワーのアプリ名表示（旧 labels_visible を引き継ぐ） */
+    fun drawerLabelsVisible(ctx: Context): Boolean {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        return if (p.contains(KEY_DRAWER_LABELS_VISIBLE)) p.getBoolean(KEY_DRAWER_LABELS_VISIBLE, true) else labelsVisible(ctx)
+    }
+
+    fun setDrawerLabelsVisible(ctx: Context, visible: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DRAWER_LABELS_VISIBLE, visible)
             .apply()
     }
 

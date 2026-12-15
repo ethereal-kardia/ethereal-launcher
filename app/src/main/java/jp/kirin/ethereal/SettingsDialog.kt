@@ -29,7 +29,8 @@ fun SettingsDialog(
     drawerColumns: Int,
     clockVisible: Boolean,
     searchVisible: Boolean,
-    labelsVisible: Boolean,
+    homeLabelsVisible: Boolean,
+    drawerLabelsVisible: Boolean,
     iconScale: Int,
     widgetPadding: Int,
     onColumnsChange: (Int) -> Unit,
@@ -37,7 +38,8 @@ fun SettingsDialog(
     onDrawerColumnsChange: (Int) -> Unit,
     onClockVisibleChange: (Boolean) -> Unit,
     onSearchVisibleChange: (Boolean) -> Unit,
-    onLabelsVisibleChange: (Boolean) -> Unit,
+    onHomeLabelsVisibleChange: (Boolean) -> Unit,
+    onDrawerLabelsVisibleChange: (Boolean) -> Unit,
     onIconScaleChange: (Int) -> Unit,
     onWidgetPaddingChange: (Int) -> Unit,
     onDismiss: () -> Unit
@@ -112,10 +114,22 @@ fun SettingsDialog(
                         .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("アプリ名を表示", modifier = Modifier.weight(1f))
+                    Text("ホームでアプリ名を表示", modifier = Modifier.weight(1f))
                     Switch(
-                        checked = labelsVisible,
-                        onCheckedChange = onLabelsVisibleChange
+                        checked = homeLabelsVisible,
+                        onCheckedChange = onHomeLabelsVisibleChange
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("ドロワーでアプリ名を表示", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = drawerLabelsVisible,
+                        onCheckedChange = onDrawerLabelsVisibleChange
                     )
                 }
 

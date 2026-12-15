@@ -3,7 +3,11 @@ package jp.kirin.ethereal
 import android.appwidget.AppWidgetHostView
 import android.content.Context
 import android.view.ViewGroup
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -44,6 +49,7 @@ import kotlin.math.roundToInt
  * ウィジェットは左上ハンドルで移動、右下ハンドルでスパン単位のリサイズ。位置はWidgetHostManagerに永続化。
  * アプリ/フォルダはウィジェットが占有していないマスへ行優先で自動整列する。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeGrid(
     entries: List<GridItem>,
@@ -76,6 +82,9 @@ fun HomeGrid(
         val latestRects = remember(widgetViews) { mutableMapOf<Int, WidgetGrid>() }
         val latestColumns = remember(widgetViews) { intArrayOf(columns) }
         latestColumns[0] = columns
+        // アイコン/フォルダのドラッグ中位置と最新配置
+        val dragPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
+        val latestItemPositions = remember { mutableMapOf<String, Pair<Int, Int>>() }
 
         val effective = LinkedHashMap<Int, WidgetGrid>()
         val occupied = HashSet<Long>()
@@ -133,25 +142,41 @@ fun HomeGrid(
             mark(rect)
         }
 
-        // アプリ/フォルダはウィジェットの無いマスへ行優先で詰める
-        val placements = ArrayList<Pair<GridItem, IntArray>>()
+        // アプリ/フォルダは保存済み位置があればそこへ、無ければウィジェットの無いマスへ行優先で詰める
+        val placements = ArrayList<Triple<GridItem, String, IntArray>>()
         var maxRow = rowsMin - 1
         entries.forEach { item ->
+            val itemKey = when (item) {
+                is GridItem.AppItem -> "app:" + item.app.component.flattenToString()
+                is GridItem.FolderItem -> "folder:" + item.folder.id
+            }
+            val saved = dragPositions[itemKey] ?: HomeLayoutStore.position(ctx, itemKey)
             var pr = 0
             var pc = 0
             var found = false
-            while (!found && pr < 500) {
-                for (c in 0 until columns) {
-                    if (!occupied.contains(pr * 1000L + c)) {
-                        pc = c
-                        found = true
-                        break
-                    }
+            if (saved != null) {
+                val c = saved.first
+                val r = saved.second
+                if (c in 0 until columns && r >= 0 && !occupied.contains(r * 1000L + c)) {
+                    pc = c
+                    pr = r
+                    found = true
                 }
-                if (!found) pr++
+            }
+            if (!found) {
+                while (!found && pr < 500) {
+                    for (c in 0 until columns) {
+                        if (!occupied.contains(pr * 1000L + c)) {
+                            pc = c
+                            found = true
+                            break
+                        }
+                    }
+                    if (!found) pr++
+                }
             }
             occupied.add(pr * 1000L + pc)
-            placements.add(item to intArrayOf(pc, pr))
+            placements.add(Triple(item, itemKey, intArrayOf(pc, pr)))
             if (pr > maxRow) maxRow = pr
         }
         effective.forEach { (_, r) ->
@@ -162,6 +187,8 @@ fun HomeGrid(
 
         latestRects.clear()
         latestRects.putAll(effective)
+        latestItemPositions.clear()
+        placements.forEach { (_, k, pos) -> latestItemPositions[k] = pos[0] to pos[1] }
 
         // ウィジェットへ実サイズを通知（リサイズ時に再通知）
         val layoutKey = effective.entries.joinToString(";") {
@@ -177,13 +204,77 @@ fun HomeGrid(
 
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Box(Modifier.fillMaxWidth().height(canvasHeight)) {
-                // アプリ・フォルダ
-                placements.forEach { (item, pos) ->
+                // アプリ・フォルダ（長押しでつかんでグリッド移動、長押しだけならメニュー/フォルダを開く）
+                placements.forEach { (item, itemKey, pos) ->
                     val col = pos[0]
                     val row = pos[1]
+                    val onTap: () -> Unit = {
+                        when (item) {
+                            is GridItem.AppItem -> onAppClick(item.app)
+                            is GridItem.FolderItem -> onFolderClick(item.scope, item.folder)
+                        }
+                    }
+                    val onLong: () -> Unit = {
+                        when (item) {
+                            is GridItem.AppItem -> onAppLongPress(item.app)
+                            is GridItem.FolderItem -> onFolderClick(item.scope, item.folder)
+                        }
+                    }
                     Box(
                         Modifier.offset(x = 8.dp + (cellWdp * col).dp, y = (cellHdp * row).dp)
-                            .width(cellWdp.dp).height(cellHdp.dp),
+                            .width(cellWdp.dp).height(cellHdp.dp)
+                            .background(
+                                if (dragPositions.containsKey(itemKey)) Color.White.copy(alpha = 0.18f) else Color.Transparent,
+                                RoundedCornerShape(12.dp)
+                            )
+                            .pointerInput(itemKey, cellWpx, cellHpx) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val longPress = awaitLongPressOrCancellation(down.id)
+                                    if (longPress == null) {
+                                        // 指が離れていればタップ、押したままならスクロール等なので無視
+                                        val stillPressed = currentEvent.changes.any { it.id == down.id && it.pressed }
+                                        if (!stillPressed) onTap()
+                                    } else {
+                                        val startPos = dragPositions[itemKey] ?: latestItemPositions[itemKey]
+                                        if (startPos == null) return@awaitEachGesture
+                                        dragPositions[itemKey] = startPos
+                                        var accX = 0f
+                                        var accY = 0f
+                                        var moved = false
+                                        while (true) {
+                                            val ev = awaitPointerEvent()
+                                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                            if (!c.pressed) break
+                                            c.consume()
+                                            accX = c.position.x - down.position.x
+                                            accY = c.position.y - down.position.y
+                                            val cols = latestColumns[0]
+                                            val nc = (startPos.first + (accX / cellWpx).roundToInt()).coerceIn(0, cols - 1)
+                                            val nr = (startPos.second + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
+                                            if (abs(accX) > cellWpx * 0.25f || abs(accY) > cellHpx * 0.25f) moved = true
+                                            if (nc != startPos.first || nr != startPos.second) moved = true
+                                            dragPositions[itemKey] = nc to nr
+                                        }
+                                        val cur = dragPositions[itemKey]
+                                        if (!moved || cur == null) {
+                                            dragPositions.remove(itemKey)
+                                            onLong()
+                                        } else {
+                                            val conflict = latestRects.any { (_, o) ->
+                                                cur.first >= o.col && cur.first < o.col + o.spanX &&
+                                                    cur.second >= o.row && cur.second < o.row + o.spanY
+                                            } || latestItemPositions.any { (k, p) ->
+                                                k != itemKey && p.first == cur.first && p.second == cur.second
+                                            }
+                                            dragPositions.remove(itemKey)
+                                            if (!conflict) {
+                                                HomeLayoutStore.setPosition(ctx, itemKey, cur.first, cur.second)
+                                            }
+                                        }
+                                    }
+                                }
+                            },
                         contentAlignment = Alignment.TopCenter
                     ) {
                         when (item) {
@@ -193,7 +284,8 @@ fun HomeGrid(
                                 onLaunch = onAppClick,
                                 showLabel = labelsVisible,
                                 scale = s,
-                                maxIconDp = (cellWdp - 8).toInt()
+                                maxIconDp = (cellWdp - 8).toInt(),
+                                interactive = false
                             )
                             is GridItem.FolderItem -> FolderCell(
                                 folder = item.folder,
@@ -201,7 +293,8 @@ fun HomeGrid(
                                 onOpen = { onFolderClick(item.scope, item.folder) },
                                 showLabel = labelsVisible,
                                 scale = s,
-                                maxIconDp = (cellWdp - 12).toInt()
+                                maxIconDp = (cellWdp - 12).toInt(),
+                                interactive = false
                             )
                         }
                     }

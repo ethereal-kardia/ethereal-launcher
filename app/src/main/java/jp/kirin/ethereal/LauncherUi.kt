@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -116,7 +117,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var columns by remember { mutableIntStateOf(SettingsStore.gridColumns(activity)) }
     var drawerColumns by remember { mutableIntStateOf(SettingsStore.drawerColumns(activity)) }
     var clockVisible by remember { mutableStateOf(SettingsStore.clockVisible(activity)) }
-    var labelsVisible by remember { mutableStateOf(SettingsStore.labelsVisible(activity)) }
+    var homeLabelsVisible by remember { mutableStateOf(SettingsStore.homeLabelsVisible(activity)) }
+    var drawerLabelsVisible by remember { mutableStateOf(SettingsStore.drawerLabelsVisible(activity)) }
     var iconScale by remember { mutableIntStateOf(SettingsStore.iconScale(activity)) }
     var widgetPadding by remember { mutableIntStateOf(SettingsStore.widgetPadding(activity)) }
     var gridRows by remember { mutableIntStateOf(SettingsStore.gridRows(activity)) }
@@ -279,7 +281,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onManageHidden = { hiddenDialogOpen = true },
             onOpenSettings = { settingsOpen = true },
             columns = drawerColumns,
-            labelsVisible = labelsVisible,
+            labelsVisible = drawerLabelsVisible,
             recentApps = recentApps,
             iconScale = iconScale,
             editMode = drawerEdit,
@@ -306,7 +308,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             rows = gridRows,
             clockVisible = clockVisible,
             searchVisible = searchVisible,
-            labelsVisible = labelsVisible,
+            labelsVisible = homeLabelsVisible,
             iconScale = iconScale,
             widgetPadding = widgetPadding,
             onHideClock = {
@@ -419,7 +421,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             drawerColumns = drawerColumns,
             clockVisible = clockVisible,
             searchVisible = searchVisible,
-            labelsVisible = labelsVisible,
+            homeLabelsVisible = homeLabelsVisible,
+            drawerLabelsVisible = drawerLabelsVisible,
             iconScale = iconScale,
             widgetPadding = widgetPadding,
             onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it) },
@@ -427,7 +430,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
             onClockVisibleChange = { clockVisible = it; SettingsStore.setClockVisible(activity, it) },
             onSearchVisibleChange = { searchVisible = it; SettingsStore.setSearchVisible(activity, it) },
-            onLabelsVisibleChange = { labelsVisible = it; SettingsStore.setLabelsVisible(activity, it) },
+            onHomeLabelsVisibleChange = { homeLabelsVisible = it; SettingsStore.setHomeLabelsVisible(activity, it) },
+            onDrawerLabelsVisibleChange = { drawerLabelsVisible = it; SettingsStore.setDrawerLabelsVisible(activity, it) },
             onIconScaleChange = { iconScale = it; SettingsStore.setIconScale(activity, it) },
             onWidgetPaddingChange = { widgetPadding = it; SettingsStore.setWidgetPadding(activity, it) },
             onDismiss = { settingsOpen = false }
@@ -437,12 +441,21 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     // ウィジェットピッカー（プレビュー付き）
     if (pickerOpen) {
         val pm = activity.packageManager
-        val providers = widgetManager.providers().sortedBy { it.loadLabel(pm).toString() }
+        // アプリごとにグループ化して見出しを付ける
+        val groups = widgetManager.providers()
+            .groupBy { it.provider.packageName }
+            .map { (pkg, list) ->
+                val appLabel = runCatching {
+                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                }.getOrDefault(pkg)
+                Triple(pkg, appLabel, list.sortedBy { it.loadLabel(pm).toString() })
+            }
+            .sortedBy { it.second.lowercase() }
         AlertDialog(
             onDismissRequest = { pickerOpen = false },
             title = { Text("ウィジェットを追加") },
             text = {
-                if (providers.isEmpty()) {
+                if (groups.isEmpty()) {
                     Text("ウィジェットが見つからなかった")
                 } else {
                     LazyVerticalGrid(
@@ -451,32 +464,36 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(providers, key = { it.provider.flattenToString() + "/" + it.loadLabel(pm) }) { info ->
-                            Column(
-                                Modifier.fillMaxWidth()
-                                    .clickable {
-                                        pickerOpen = false
-                                        startBind(info)
+                        groups.forEach { (pkg, appLabel, list) ->
+                            item(key = "header/$pkg", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    "$appLabel (${list.size})",
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(list, key = { it.provider.flattenToString() + "/" + it.loadLabel(pm) }) { info ->
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .clickable {
+                                            pickerOpen = false
+                                            startBind(info)
+                                        }
+                                        .padding(4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(Modifier.fillMaxWidth().height(96.dp)) {
+                                        WidgetPreviewCard(info, activity, 140, 90)
                                     }
-                                    .padding(4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Box(Modifier.fillMaxWidth().height(96.dp)) {
-                                    WidgetPreviewCard(info, activity, 140, 90)
+                                    Text(
+                                        info.loadLabel(pm).toString(),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
                                 }
-                                Text(
-                                    info.loadLabel(pm).toString(),
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                                Text(
-                                    info.provider.packageName,
-                                    fontSize = 9.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }
@@ -1026,20 +1043,24 @@ fun AppCell(
     selectable: Boolean = false,
     selected: Boolean = false,
     onToggleSelect: () -> Unit = {},
-    maxIconDp: Int = 0
+    maxIconDp: Int = 0,
+    interactive: Boolean = true
 ) {
     val s = scale.coerceIn(0, 4)
     val baseIcon = listOf(36, 44, 52, 62, 72)[s]
     val iconDp = if (maxIconDp > 0) baseIcon.coerceAtMost(maxIconDp) else baseIcon
     val labelSp = listOf(9, 10, 11, 12, 13)[s]
     Box(Modifier.fillMaxWidth()) {
-        Column(
+        val clickModifier = if (interactive) {
+            Modifier.fillMaxWidth().combinedClickable(
+                onClick = { if (selectable) onToggleSelect() else onLaunch(app) },
+                onLongClick = { if (selectable) onToggleSelect() else onLongPress(app) }
+            )
+        } else {
             Modifier.fillMaxWidth()
-                .combinedClickable(
-                    onClick = { if (selectable) onToggleSelect() else onLaunch(app) },
-                    onLongClick = { if (selectable) onToggleSelect() else onLongPress(app) }
-                )
-                .padding(vertical = 4.dp),
+        }
+        Column(
+            clickModifier.padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val bmp = remember(app.icon) { app.icon.toBitmap(128, 128).asImageBitmap() }
@@ -1066,7 +1087,8 @@ fun FolderCell(
     onOpen: () -> Unit,
     showLabel: Boolean = true,
     scale: Int = 1,
-    maxIconDp: Int = 0
+    maxIconDp: Int = 0,
+    interactive: Boolean = true
 ) {
     val s = scale.coerceIn(0, 4)
     val baseIcon = listOf(36, 44, 52, 62, 72)[s]
@@ -1074,7 +1096,8 @@ fun FolderCell(
     val labelSp = listOf(9, 10, 11, 12, 13)[s]
     val members = folder.keys.mapNotNull { appsByKey[it] }.take(4)
     Column(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 4.dp),
+        (if (interactive) Modifier.fillMaxWidth().clickable(onClick = onOpen) else Modifier.fillMaxWidth())
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
