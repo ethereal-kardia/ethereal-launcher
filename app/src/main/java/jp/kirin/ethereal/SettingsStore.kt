@@ -12,6 +12,7 @@ object SettingsStore {
     private const val KEY_DRAWER_COLUMNS = "drawer_columns"
     private const val KEY_CLOCK_VISIBLE = "clock_visible"
     private const val KEY_LABELS_VISIBLE = "labels_visible"
+    private const val KEY_DISMISSED_UPDATE = "dismissed_update_version"
 
     fun gridColumns(ctx: Context): Int {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
@@ -60,6 +61,19 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_LABELS_VISIBLE, visible)
+            .apply()
+    }
+
+    /** 「×」で閉じた更新通知のバージョン。同じバージョンの通知を再表示しないため */
+    fun dismissedUpdateVersion(ctx: Context): String {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getString(KEY_DISMISSED_UPDATE, "") ?: ""
+    }
+
+    fun setDismissedUpdateVersion(ctx: Context, version: String) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DISMISSED_UPDATE, version)
             .apply()
     }
 }

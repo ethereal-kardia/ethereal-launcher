@@ -181,6 +181,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
             activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
         }.getOrDefault("")
         updateInfo = withContext(Dispatchers.IO) { UpdateChecker.checkUpdate(ver) }
+            ?.takeIf { it.version != SettingsStore.dismissedUpdateVersion(activity) }
     }
 
     LaunchedEffect(homeReset) {
@@ -241,6 +242,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
                 }
             },
             onDismissUpdate = {
+                updateInfo?.version?.let { SettingsStore.setDismissedUpdateVersion(activity, it) }
                 updateInfo = null
                 updateMsg = null
             }
@@ -499,7 +501,10 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
                 Icon(Icons.Default.Close, contentDescription = "閉じる", tint = Color.White)
             }
         }
-        val filtered = if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) }
+        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val filtered = if (tokens.isEmpty()) apps else apps.filter { app ->
+            tokens.all { app.label.contains(it, ignoreCase = true) }
+        }
         if (filtered.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text("見つからなかった", color = Color.White)
