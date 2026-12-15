@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,6 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -74,16 +77,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -803,6 +810,7 @@ fun HomeContent(
                     onAppLongPress = onLongPress,
                     onFolderClick = { sc, f -> onOpenFolder(sc, f) },
                     onRemoveWidget = onRemoveWidget,
+                    onOpenDrawer = onOpenDrawer,
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 )
             }
@@ -1146,9 +1154,14 @@ fun AppCell(
     val baseIcon = listOf(36, 44, 52, 62, 72)[s]
     val iconDp = if (maxIconDp > 0) baseIcon.coerceAtMost(maxIconDp) else baseIcon
     val labelSp = listOf(9, 10, 11, 12, 13)[s]
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "appPress")
     Box(Modifier.fillMaxWidth()) {
         val clickModifier = if (interactive) {
             Modifier.fillMaxWidth().combinedClickable(
+                interactionSource = interaction,
+                indication = null,
                 onClick = { if (selectable) onToggleSelect() else onLaunch(app) },
                 onLongClick = {
                     if (selectable) {
@@ -1160,13 +1173,22 @@ fun AppCell(
             Modifier.fillMaxWidth()
         }
         Column(
-            clickModifier.padding(vertical = 4.dp),
+            clickModifier.padding(vertical = 4.dp).scale(pressScale),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val bmp = remember(app.icon) { app.icon.toBitmap(128, 128).asImageBitmap() }
             Image(bitmap = bmp, contentDescription = app.label, modifier = Modifier.size(iconDp.dp))
             if (showLabel) {
-                Text(app.label, color = Color.White, fontSize = labelSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+                Text(
+                    app.label,
+                    color = Color.White,
+                    fontSize = labelSp.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1.5f), blurRadius = 4f)),
+                    modifier = Modifier.padding(top = 4.dp)
+                )
             }
         }
         if (selectable) {
@@ -1195,9 +1217,16 @@ fun FolderCell(
     val iconDp = if (maxIconDp > 0) baseIcon.coerceAtMost(maxIconDp) else baseIcon
     val labelSp = listOf(9, 10, 11, 12, 13)[s]
     val members = folder.keys.mapNotNull { appsByKey[it] }.take(4)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "folderPress")
     Column(
-        (if (interactive) Modifier.fillMaxWidth().clickable(onClick = onOpen) else Modifier.fillMaxWidth())
-            .padding(vertical = 4.dp),
+        (if (interactive) Modifier.fillMaxWidth().clickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onOpen
+        ) else Modifier.fillMaxWidth())
+            .padding(vertical = 4.dp).scale(pressScale),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -1220,7 +1249,16 @@ fun FolderCell(
             }
         }
         if (showLabel) {
-            Text(folder.name, color = Color.White, fontSize = labelSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+            Text(
+                folder.name,
+                color = Color.White,
+                fontSize = labelSp.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1.5f), blurRadius = 4f)),
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }

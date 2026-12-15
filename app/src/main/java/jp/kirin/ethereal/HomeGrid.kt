@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -74,6 +75,7 @@ fun HomeGrid(
     onAppLongPress: (AppEntry) -> Unit,
     onFolderClick: (String, AppFolder) -> Unit,
     onRemoveWidget: (Int) -> Unit,
+    onOpenDrawer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val s = scale.coerceIn(0, 4)
@@ -212,7 +214,28 @@ fun HomeGrid(
             }
         }
 
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val scrollState = rememberScrollState()
+        Box(
+            Modifier.fillMaxSize().verticalScroll(scrollState).pointerInput(Unit) {
+                // ホームの余白を上スワイプでドロワー（Novaのスワイプアップ相当）。内容がスクロールしない時だけ
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var totalY = 0f
+                    var fired = false
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!c.pressed) break
+                        // アイコン/ウィジェット等が消費した動きは無視
+                        if (!c.isConsumed) totalY += c.positionChange().y
+                        if (!fired && totalY < -90f && scrollState.maxValue == 0 && ev.changes.count { it.pressed } == 1) {
+                            fired = true
+                            onOpenDrawer()
+                        }
+                    }
+                }
+            }
+        ) {
             Box(Modifier.fillMaxWidth().height(canvasHeight)) {
                 // 編集モード中は背景タップで解除
                 if (editingWidget != null) {
