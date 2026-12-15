@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,15 +69,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -100,6 +105,12 @@ data class SelectedApp(val app: AppEntry, val scope: String)
 sealed interface GridItem {
     data class AppItem(val app: AppEntry) : GridItem
     data class FolderItem(val scope: String, val folder: AppFolder) : GridItem
+}
+
+/** 保存・並び替え用の安定キー（DrawerOrderStore と共通） */
+fun gridItemKey(item: GridItem): String = when (item) {
+    is GridItem.AppItem -> "app:" + item.app.component.flattenToString()
+    is GridItem.FolderItem -> "folder:" + item.folder.id
 }
 
 @Composable
@@ -295,6 +306,11 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             },
             onCreateFolderClick = {
                 if (editSelected.isNotEmpty()) folderNamePending = "drawer" to editSelected.toList()
+            },
+            onHideApps = { keys ->
+                keys.forEach { AppVisibility.setHidden(activity, it, true) }
+                refreshTick++
+                editSelected = emptySet()
             },
             onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id }
         ) else HomeContent(
@@ -828,6 +844,7 @@ fun DrawerContent(
     onToggleEdit: () -> Unit,
     onToggleSelect: (String) -> Unit,
     onCreateFolderClick: () -> Unit,
+    onHideApps: (List<String>) -> Unit,
     onOpenFolder: (String, AppFolder) -> Unit
 ) {
     Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding()) {
@@ -847,6 +864,16 @@ fun DrawerContent(
             folders.map { GridItem.FolderItem("drawer", it) } + ungrouped.map { GridItem.AppItem(it) }
         } else {
             ungrouped.map { GridItem.AppItem(it) }
+        }
+        // ドロワーの並び順（保存済みの順序を優先、新規はデフォルト順のまま後ろに付く）
+        var orderTick by remember { mutableIntStateOf(0) }
+        val orderedEntries = remember(entries, orderTick) {
+            val saved = DrawerOrderStore.list(ctx)
+            if (saved.isEmpty()) entries else {
+                val idx = HashMap<String, Int>()
+                saved.forEachIndexed { i, k -> idx[k] = i }
+                entries.sortedBy { idx[gridItemKey(it)] ?: Int.MAX_VALUE }
+            }
         }
         Row(
             Modifier.fillMaxWidth()
@@ -886,11 +913,21 @@ fun DrawerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "レイアウト編集: ${editSelected.size}件選択",
+                    "レイアウト編集: ${editSelected.size}件選択 (長押しドラッグで並び替え)",
                     color = Color.White,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
                 )
+                TextButton(
+                    onClick = { onHideApps(editSelected.toList()) },
+                    enabled = editSelected.isNotEmpty()
+                ) {
+                    Text(
+                        "非表示",
+                        color = if (editSelected.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f),
+                        fontSize = 12.sp
+                    )
+                }
                 TextButton(onClick = onCreateFolderClick, enabled = editSelected.isNotEmpty()) {
                     Text(
                         "フォルダ作成",
@@ -918,13 +955,13 @@ fun DrawerContent(
                 }
             }
         }
-        if (entries.isEmpty()) {
+        if (orderedEntries.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text("見つからなかった", color = Color.White)
             }
         } else {
             LauncherGrid(
-                entries = entries,
+                entries = orderedEntries,
                 appsByKey = appsByKey,
                 onAppClick = { app ->
                     if (!editMode) {
@@ -940,6 +977,11 @@ fun DrawerContent(
                 selectable = editMode,
                 selectedKeys = editSelected,
                 onToggleSelect = onToggleSelect,
+                reorderable = editMode && tokens.isEmpty(),
+                onReorder = { newKeys ->
+                    DrawerOrderStore.save(ctx, newKeys)
+                    orderTick++
+                },
                 modifier = Modifier.fillMaxWidth().weight(1f)
             )
         }
@@ -976,43 +1018,96 @@ fun LauncherGrid(
     scale: Int = 1,
     selectable: Boolean = false,
     selectedKeys: Set<String> = emptySet(),
-    onToggleSelect: (String) -> Unit = {}
+    onToggleSelect: (String) -> Unit = {},
+    reorderable: Boolean = false,
+    onReorder: ((List<String>) -> Unit)? = null
 ) {
+    val boundsMap = remember { mutableStateMapOf<String, Rect>() }
+    var dragKey by remember { mutableStateOf<String?>(null) }
+    var overKey by remember { mutableStateOf<String?>(null) }
+    val currentEntries by rememberUpdatedState(entries)
+
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         modifier = modifier,
         contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = bottomPadding.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        items(entries, key = { item ->
-            when (item) {
-                is GridItem.AppItem -> "app/" + item.app.component.flattenToString() + "/" + item.app.label
-                is GridItem.FolderItem -> "folder/" + item.scope + "/" + item.folder.id
+        items(entries, key = { item -> gridItemKey(item) }) { item ->
+            val key = gridItemKey(item)
+            val cell: @Composable () -> Unit = {
+                when (item) {
+                    is GridItem.AppItem -> {
+                        val appKey = item.app.component.flattenToString()
+                        AppCell(
+                            item.app,
+                            onLongPress = onAppLongPress,
+                            onLaunch = onAppClick,
+                            showLabel = labelsVisible,
+                            scale = scale,
+                            selectable = selectable,
+                            selected = selectedKeys.contains(appKey),
+                            onToggleSelect = { onToggleSelect(appKey) },
+                            longPressToggles = !reorderable
+                        )
+                    }
+                    is GridItem.FolderItem -> {
+                        FolderCell(
+                            folder = item.folder,
+                            appsByKey = appsByKey,
+                            onOpen = { onFolderClick(item.scope, item.folder) },
+                            showLabel = labelsVisible,
+                            scale = scale
+                        )
+                    }
+                }
             }
-        }) { item ->
-            when (item) {
-                is GridItem.AppItem -> {
-                    val key = item.app.component.flattenToString()
-                    AppCell(
-                        item.app,
-                        onLongPress = onAppLongPress,
-                        onLaunch = onAppClick,
-                        showLabel = labelsVisible,
-                        scale = scale,
-                        selectable = selectable,
-                        selected = selectedKeys.contains(key),
-                        onToggleSelect = { onToggleSelect(key) }
-                    )
-                }
-                is GridItem.FolderItem -> {
-                    FolderCell(
-                        folder = item.folder,
-                        appsByKey = appsByKey,
-                        onOpen = { onFolderClick(item.scope, item.folder) },
-                        showLabel = labelsVisible,
-                        scale = scale
-                    )
-                }
+            if (reorderable && onReorder != null) {
+                Box(
+                    Modifier.fillMaxWidth()
+                        .onGloballyPositioned { boundsMap[key] = it.boundsInRoot() }
+                        .background(
+                            when {
+                                dragKey == key -> Color.White.copy(alpha = 0.30f)
+                                overKey == key && dragKey != null -> Color(0xFF7FE3EE).copy(alpha = 0.35f)
+                                else -> Color.Transparent
+                            },
+                            RoundedCornerShape(12.dp)
+                        )
+                        .pointerInput(key, reorderable) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val lp = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                                dragKey = key
+                                overKey = null
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!c.pressed) break
+                                    c.consume()
+                                    val origin = boundsMap[key]?.topLeft ?: continue
+                                    val g = origin + c.position
+                                    val hit = boundsMap.entries.firstOrNull { (k, r) -> k != key && r.contains(g) }?.key
+                                    if (hit != null) overKey = hit
+                                }
+                                val target = overKey
+                                dragKey = null
+                                overKey = null
+                                if (target != null && target != key) {
+                                    val list = currentEntries.map { gridItemKey(it) }.toMutableList()
+                                    val from = list.indexOf(key)
+                                    val to = list.indexOf(target)
+                                    if (from >= 0 && to >= 0 && from != to) {
+                                        list.removeAt(from)
+                                        list.add(to, key)
+                                        onReorder(list)
+                                    }
+                                }
+                            }
+                        }
+                ) { cell() }
+            } else {
+                cell()
             }
         }
     }
@@ -1044,7 +1139,8 @@ fun AppCell(
     selected: Boolean = false,
     onToggleSelect: () -> Unit = {},
     maxIconDp: Int = 0,
-    interactive: Boolean = true
+    interactive: Boolean = true,
+    longPressToggles: Boolean = true
 ) {
     val s = scale.coerceIn(0, 4)
     val baseIcon = listOf(36, 44, 52, 62, 72)[s]
@@ -1054,7 +1150,11 @@ fun AppCell(
         val clickModifier = if (interactive) {
             Modifier.fillMaxWidth().combinedClickable(
                 onClick = { if (selectable) onToggleSelect() else onLaunch(app) },
-                onLongClick = { if (selectable) onToggleSelect() else onLongPress(app) }
+                onLongClick = {
+                    if (selectable) {
+                        if (longPressToggles) onToggleSelect()
+                    } else onLongPress(app)
+                }
             )
         } else {
             Modifier.fillMaxWidth()
