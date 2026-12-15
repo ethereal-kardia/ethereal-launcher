@@ -486,7 +486,17 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
             keyboard?.show()
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth()
+                .pointerInput(Unit) {
+                    // 検索バーを下へスワイプでドロワーを閉じる
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onDragEnd = { if (total > 60f) onClose(); total = 0f },
+                        onDragCancel = { total = 0f }
+                    ) { _, dragAmount -> total += dragAmount }
+                }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(

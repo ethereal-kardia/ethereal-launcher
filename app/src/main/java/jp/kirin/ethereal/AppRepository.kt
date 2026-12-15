@@ -6,12 +6,8 @@ import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.core.content.ContextCompat
-import androidx.core.content.res.ResourcesCompat
+import java.text.Collator
 import java.util.Locale
-import kotlin.math.max
 
 data class AppEntry(
     val label: String,
@@ -35,7 +31,7 @@ object AppRepository {
                 val icon = ri.loadIcon(pm)
                 AppEntry(label, component, icon)
             }
-            .sortedWith(compareBy { it.label.lowercase(Locale.JAPAN) })
+            .sortedWith(compareBy(Collator.getInstance(Locale.JAPAN)) { it.label })
         
         return appEntries
     }
