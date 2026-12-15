@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import kotlin.math.max
-import kotlin.math.min
 
 class WidgetHostManager(private val context: Context) {
     private val manager = AppWidgetManager.getInstance(context)
@@ -21,6 +20,9 @@ class WidgetHostManager(private val context: Context) {
 
     companion object {
         const val HOST_ID = 0x4574
+        const val MIN_WIDTH_DP = 80
+        const val MIN_HEIGHT_DP = 40
+        const val MAX_HEIGHT_DP = 1200
     }
 
     fun start() {
@@ -36,7 +38,7 @@ class WidgetHostManager(private val context: Context) {
     fun allocate(): Int = host.allocateAppWidgetId()
 
     fun tryBind(id: Int, info: AppWidgetProviderInfo): Boolean =
-        manager.bindAppWidgetIdIfAllowed(id, info.provider, options(info))
+        manager.bindAppWidgetIdIfAllowed(id, info.provider, options(defaultWidthDp(), defaultHeightDp(info)))
 
     fun bindIntent(id: Int, info: AppWidgetProviderInfo): Intent {
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
@@ -55,7 +57,11 @@ class WidgetHostManager(private val context: Context) {
         if (id in ids) return false
 
         val info = manager.getAppWidgetInfo(id) ?: return false
-        manager.updateAppWidgetOptions(id, options(info))
+        if (!prefs.contains(sizeKey(id))) {
+            saveSize(id, defaultWidthDp(), defaultHeightDp(info))
+        }
+        val (w, h) = sizeOf(id)
+        manager.updateAppWidgetOptions(id, options(w, h))
         val v = host.createView(context, id, info)
         v.setAppWidget(id, info)
         ids.add(id)
@@ -71,7 +77,11 @@ class WidgetHostManager(private val context: Context) {
         idsStr.split(",").map { it.toIntOrNull() }.filterNotNull().forEach { id ->
             val info = manager.getAppWidgetInfo(id)
             if (info != null) {
-                manager.updateAppWidgetOptions(id, options(info))
+                if (!prefs.contains(sizeKey(id))) {
+                    saveSize(id, defaultWidthDp(), defaultHeightDp(info))
+                }
+                val (w, h) = sizeOf(id)
+                manager.updateAppWidgetOptions(id, options(w, h))
                 val v = host.createView(context, id, info)
                 v.setAppWidget(id, info)
                 ids.add(id)
@@ -91,6 +101,7 @@ class WidgetHostManager(private val context: Context) {
         try {
             host.deleteAppWidgetId(id)
         } catch (e: Exception) {}
+        prefs.edit().remove(sizeKey(id)).apply()
         save()
     }
 
@@ -100,17 +111,56 @@ class WidgetHostManager(private val context: Context) {
         try {
             host.deleteAppWidgetId(id)
         } catch (e: Exception) {}
+        prefs.edit().remove(sizeKey(id)).apply()
         save()
     }
 
-    fun heightDp(id: Int): Int {
-        val info = manager.getAppWidgetInfo(id) ?: return 100
-        return (info.minHeight / context.resources.displayMetrics.density).toInt().coerceIn(60, 400)
+    private fun sizeKey(id: Int) = "size_$id"
+
+    fun screenWidthDp(): Int = context.resources.configuration.screenWidthDp.let { if (it <= 0) 360 else it }
+
+    fun defaultWidthDp(): Int = max(MIN_WIDTH_DP, screenWidthDp() - 24)
+
+    fun defaultHeightDp(info: AppWidgetProviderInfo): Int {
+        val density = context.resources.displayMetrics.density
+        val h = (info.minHeight / density).toInt()
+        return h.coerceIn(60, 600)
     }
 
-    private fun options(info: AppWidgetProviderInfo): Bundle {
-        val widthDp = max(60, min(400, context.resources.configuration.screenWidthDp - 32))
-        val heightDp = (info.minHeight / context.resources.displayMetrics.density).toInt().coerceIn(60, 400)
+    /** 保存済みサイズ（無ければ既定値） */
+    fun sizeOf(id: Int): Pair<Int, Int> {
+        val raw = prefs.getString(sizeKey(id), null)
+        if (raw != null) {
+            val parts = raw.split(",")
+            if (parts.size == 2) {
+                val w = parts[0].toIntOrNull()
+                val h = parts[1].toIntOrNull()
+                if (w != null && h != null) {
+                    return Pair(w.coerceIn(MIN_WIDTH_DP, screenWidthDp()), h.coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP))
+                }
+            }
+        }
+        val info = manager.getAppWidgetInfo(id)
+        return Pair(defaultWidthDp(), if (info != null) defaultHeightDp(info) else 100)
+    }
+
+    private fun saveSize(id: Int, w: Int, h: Int) {
+        prefs.edit().putString(sizeKey(id), "$w,$h").apply()
+    }
+
+    /** サイズを保存して AppWidgetManager とホストビューへ反映 */
+    fun setSize(id: Int, widthDp: Int, heightDp: Int) {
+        val w = widthDp.coerceIn(MIN_WIDTH_DP, screenWidthDp())
+        val h = heightDp.coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP)
+        saveSize(id, w, h)
+        val opts = options(w, h)
+        manager.updateAppWidgetOptions(id, opts)
+        hostViews.firstOrNull { it.appWidgetId == id }?.updateAppWidgetOptions(opts)
+    }
+
+    fun heightDp(id: Int): Int = sizeOf(id).second
+
+    private fun options(widthDp: Int, heightDp: Int): Bundle {
         val bundle = Bundle()
         bundle.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
         bundle.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp)

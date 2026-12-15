@@ -7,8 +7,10 @@ object SettingsStore {
     const val MAX_COLUMNS = 6
     const val DEFAULT_COLUMNS = 4
     const val DEFAULT_DRAWER_COLUMNS = 4
+    const val DEFAULT_WIDGET_PADDING = 8
 
     private const val KEY_GRID_COLUMNS = "grid_columns"
+    private const val KEY_WIDGET_PADDING = "widget_padding"
     private const val KEY_DRAWER_COLUMNS = "drawer_columns"
     private const val KEY_CLOCK_VISIBLE = "clock_visible"
     private const val KEY_LABELS_VISIBLE = "labels_visible"
@@ -89,6 +91,20 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putInt(KEY_ICON_SCALE, scale.coerceIn(0, 2))
+            .apply()
+    }
+
+    /** ウィジェット左右の余白(dp) 0..32 */
+    fun widgetPadding(ctx: Context): Int {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getInt(KEY_WIDGET_PADDING, DEFAULT_WIDGET_PADDING)
+            .coerceIn(0, 32)
+    }
+
+    fun setWidgetPadding(ctx: Context, dp: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_WIDGET_PADDING, dp.coerceIn(0, 32))
             .apply()
     }
 }

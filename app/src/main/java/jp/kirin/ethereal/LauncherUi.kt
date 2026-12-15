@@ -13,12 +13,16 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,7 +45,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -54,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -67,6 +76,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -84,11 +94,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+data class SelectedApp(val app: AppEntry, val scope: String)
+
+sealed interface GridItem {
+    data class AppItem(val app: AppEntry) : GridItem
+    data class FolderItem(val scope: String, val folder: AppFolder) : GridItem
+}
+
 @Composable
 fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity: Context, widgetManager: WidgetHostManager) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var selected by remember { mutableStateOf<AppEntry?>(null) }
+    var selected by remember { mutableStateOf<SelectedApp?>(null) }
     var widgetTick by remember { mutableIntStateOf(0) }
     // widgetTick が変わるたびにホストビュー一覧を取り直す
     val widgetViews = remember(widgetTick) { widgetManager.views() }
@@ -101,6 +118,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var clockVisible by remember { mutableStateOf(SettingsStore.clockVisible(activity)) }
     var labelsVisible by remember { mutableStateOf(SettingsStore.labelsVisible(activity)) }
     var iconScale by remember { mutableIntStateOf(SettingsStore.iconScale(activity)) }
+    var widgetPadding by remember { mutableIntStateOf(SettingsStore.widgetPadding(activity)) }
 
     // 設定Activityの結果待ち: OKならビュー追加、キャンセルならID破棄
     val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -159,6 +177,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var refreshTick by remember { mutableIntStateOf(0) }
     val hidden = remember(refreshTick) { AppVisibility.hiddenKeys(activity) }
     val visibleApps = remember(apps, hidden) { apps.filter { !hidden.contains(it.component.flattenToString()) } }
+    val appsByKey = remember(visibleApps) { visibleApps.associateBy { it.component.flattenToString() } }
     var hiddenDialogOpen by remember { mutableStateOf(false) }
     var homeMenuOpen by remember { mutableStateOf(false) }
 
@@ -171,22 +190,42 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         recentKeys.mapNotNull { k -> apps.firstOrNull { it.component.flattenToString() == k } }
     }
 
-    // ホーム固定アプリ（空ならホームは全アプリを表示）
+    // フォルダ（ドロワー / ホーム）
+    var folderTick by remember { mutableIntStateOf(0) }
+    val drawerFolders = remember(folderTick) { FolderStore.list(activity, "drawer") }
+    val homeFolders = remember(folderTick) { FolderStore.list(activity, "home") }
+    var openFolderRef by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    var assignTarget by remember { mutableStateOf<SelectedApp?>(null) }
+    var pickAppsForFolder by remember { mutableStateOf<String?>(null) }
+    var folderNamePending by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+    var drawerEdit by remember { mutableStateOf(false) }
+    var editSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    // ホーム固定アプリ（初期状態は空。ドロワーから追加したアプリだけ並ぶ）
     var favTick by remember { mutableIntStateOf(0) }
     val favKeys = remember(favTick) { Favorites.list(activity) }
-    val homeApps = remember(visibleApps, favKeys) {
-        if (favKeys.isEmpty()) visibleApps
-        else favKeys.mapNotNull { k -> visibleApps.firstOrNull { it.component.flattenToString() == k } }
+    val homeFolderKeys = remember(homeFolders) { homeFolders.flatMap { it.keys }.toSet() }
+    val homeApps = remember(visibleApps, favKeys, homeFolderKeys) {
+        favKeys.filter { !homeFolderKeys.contains(it) }
+            .mapNotNull { k -> visibleApps.firstOrNull { it.component.flattenToString() == k } }
     }
 
     // Backキー: 一番上のレイヤーから順に閉じる（ドロワーを開いたままアプリから出ないように）
-    BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || selected != null || drawerOpen) {
+    BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || openFolderRef != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || selected != null || drawerEdit || drawerOpen) {
         when {
             settingsOpen -> settingsOpen = false
             pickerOpen -> pickerOpen = false
             hiddenDialogOpen -> hiddenDialogOpen = false
             homeMenuOpen -> homeMenuOpen = false
+            openFolderRef != null -> openFolderRef = null
+            assignTarget != null -> assignTarget = null
+            pickAppsForFolder != null -> pickAppsForFolder = null
+            folderNamePending != null -> folderNamePending = null
             selected != null -> selected = null
+            drawerEdit -> {
+                drawerEdit = false
+                editSelected = emptySet()
+            }
             else -> {
                 drawerOpen = false
                 query = ""
@@ -214,16 +253,25 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             drawerOpen = false
             query = ""
             selected = null
+            drawerEdit = false
+            editSelected = emptySet()
         }
     }
 
     Box(Modifier.fillMaxSize()) {
         if (drawerOpen) DrawerContent(
             apps = visibleApps,
+            folders = drawerFolders,
+            appsByKey = appsByKey,
             query = query,
             onQueryChange = { query = it },
-            onClose = { drawerOpen = false },
-            onLongPress = { selected = it },
+            onClose = {
+                drawerOpen = false
+                query = ""
+                drawerEdit = false
+                editSelected = emptySet()
+            },
+            onLongPress = { selected = SelectedApp(it, "drawer") },
             ctx = activity,
             hiddenCount = hidden.size,
             onManageHidden = { hiddenDialogOpen = true },
@@ -231,16 +279,35 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             columns = drawerColumns,
             labelsVisible = labelsVisible,
             recentApps = recentApps,
-            iconScale = iconScale
+            iconScale = iconScale,
+            editMode = drawerEdit,
+            editSelected = editSelected,
+            onToggleEdit = {
+                drawerEdit = !drawerEdit
+                editSelected = emptySet()
+            },
+            onToggleSelect = { key ->
+                editSelected = if (editSelected.contains(key)) editSelected - key else editSelected + key
+            },
+            onCreateFolderClick = {
+                if (editSelected.isNotEmpty()) folderNamePending = "drawer" to editSelected.toList()
+            },
+            onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id }
         ) else HomeContent(
             apps = homeApps,
+            folders = homeFolders,
+            appsByKey = appsByKey,
             ctx = activity,
             onOpenDrawer = { drawerOpen = true },
-            onLongPress = { selected = it },
+            onLongPress = { selected = SelectedApp(it, "home") },
             columns = columns,
             clockVisible = clockVisible,
             labelsVisible = labelsVisible,
             iconScale = iconScale,
+            widgetPadding = widgetPadding,
+            // ピンチでメニュー（設定ボタンあり）を開く
+            onPinch = { if (!settingsOpen) homeMenuOpen = true },
+            onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id },
             onOpenMenu = { homeMenuOpen = true },
             widgetViews = widgetViews,
             widgetManager = widgetManager,
@@ -249,6 +316,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 widgetManager.remove(id)
                 widgetTick++
             },
+            onResizeWidget = { id, w, h -> widgetManager.setSize(id, w, h) },
             updateVersion = updateInfo?.version,
             updateBusy = updateBusy,
             updateMsg = updateMsg,
@@ -277,10 +345,11 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         )
     }
 
-    selected?.let {
-        val key = it.component.flattenToString()
+    selected?.let { sel ->
+        val app = sel.app
+        val key = app.component.flattenToString()
         AppDialog(
-            app = it,
+            app = app,
             onDismiss = { selected = null },
             ctx = activity,
             onHide = {
@@ -290,44 +359,35 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             },
             isFavorite = favKeys.contains(key),
             onToggleFavorite = {
-                Favorites.setFavorite(activity, key, !favKeys.contains(key))
+                val nowFav = !favKeys.contains(key)
+                Favorites.setFavorite(activity, key, nowFav)
+                if (!nowFav) FolderStore.removeKeyFromAll(activity, "home", key)
                 favTick++
+                folderTick++
                 selected = null
-            }
+            },
+            onMoveFolder = {
+                assignTarget = sel
+                selected = null
+            },
+            scopeLabel = if (sel.scope == "home") "ホーム" else "ドロワー"
         )
     }
 
-    // 非表示アプリの管理ダイアログ（ここから表示に戻せる）
+    // 非表示アプリの選択ダイアログ
     if (hiddenDialogOpen) {
-        val hiddenApps = apps.filter { hidden.contains(it.component.flattenToString()) }
-        AlertDialog(
-            onDismissRequest = { hiddenDialogOpen = false },
-            title = { Text("非表示のアプリ") },
-            text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    if (hiddenApps.isEmpty()) Text("なし")
-                    if (hiddenApps.isNotEmpty()) {
-                        TextButton(onClick = {
-                            hiddenApps.forEach { AppVisibility.setHidden(activity, it.component.flattenToString(), false) }
-                            refreshTick++
-                        }) {
-                            Text("すべて戻す")
-                        }
-                    }
-                    hiddenApps.forEach { app ->
-                        val key = app.component.flattenToString()
-                        TextButton(onClick = {
-                            AppVisibility.setHidden(activity, key, false)
-                            refreshTick++
-                        }) {
-                            Text(app.label + "  （戻す）")
-                        }
-                    }
-                }
+        HiddenAppsDialog(
+            apps = apps,
+            hiddenKeys = hidden,
+            onToggle = { key, hide ->
+                AppVisibility.setHidden(activity, key, hide)
+                refreshTick++
             },
-            confirmButton = {
-                TextButton(onClick = { hiddenDialogOpen = false }) { Text("閉じる") }
-            }
+            onShowAll = {
+                hidden.forEach { AppVisibility.setHidden(activity, it, false) }
+                refreshTick++
+            },
+            onClose = { hiddenDialogOpen = false }
         )
     }
 
@@ -335,6 +395,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         HomeMenu(
             onOpenSettings = { homeMenuOpen = false; settingsOpen = true },
             onAddWidget = { homeMenuOpen = false; pickerOpen = true },
+            onAddFolder = { homeMenuOpen = false; pickAppsForFolder = "home" },
             onManageHidden = { homeMenuOpen = false; hiddenDialogOpen = true },
             onDismiss = { homeMenuOpen = false }
         )
@@ -347,15 +408,18 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             clockVisible = clockVisible,
             labelsVisible = labelsVisible,
             iconScale = iconScale,
+            widgetPadding = widgetPadding,
             onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it) },
             onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
             onClockVisibleChange = { clockVisible = it; SettingsStore.setClockVisible(activity, it) },
             onLabelsVisibleChange = { labelsVisible = it; SettingsStore.setLabelsVisible(activity, it) },
             onIconScaleChange = { iconScale = it; SettingsStore.setIconScale(activity, it) },
+            onWidgetPaddingChange = { widgetPadding = it; SettingsStore.setWidgetPadding(activity, it) },
             onDismiss = { settingsOpen = false }
         )
     }
 
+    // ウィジェットピッカー（プレビュー付き）
     if (pickerOpen) {
         val pm = activity.packageManager
         val providers = widgetManager.providers().sortedBy { it.loadLabel(pm).toString() }
@@ -363,18 +427,42 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onDismissRequest = { pickerOpen = false },
             title = { Text("ウィジェットを追加") },
             text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    if (providers.isEmpty()) Text("ウィジェットが見つからなかった")
-                    providers.forEach { info ->
-                        TextButton(onClick = {
-                            pickerOpen = false
-                            startBind(info)
-                        }) {
-                            Text(
-                                info.loadLabel(pm).toString() + "  (" + info.provider.packageName + ")",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                if (providers.isEmpty()) {
+                    Text("ウィジェットが見つからなかった")
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(providers, key = { it.provider.flattenToString() + "/" + it.loadLabel(pm) }) { info ->
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        pickerOpen = false
+                                        startBind(info)
+                                    }
+                                    .padding(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(Modifier.fillMaxWidth().height(96.dp)) {
+                                    WidgetPreviewCard(info, activity, 140, 90)
+                                }
+                                Text(
+                                    info.loadLabel(pm).toString(),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                                Text(
+                                    info.provider.packageName,
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -384,31 +472,171 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             }
         )
     }
+
+    // フォルダの中身ダイアログ
+    openFolderRef?.let { (sc, id) ->
+        val folders = if (sc == "home") homeFolders else drawerFolders
+        val folder = folders.firstOrNull { it.id == id }
+        if (folder != null) {
+            FolderDialog(
+                folder = folder,
+                allApps = visibleApps,
+                ctx = activity,
+                onSetMembers = { keys ->
+                    FolderStore.setMembers(activity, sc, id, keys.toList())
+                    if (sc == "home") keys.forEach { Favorites.setFavorite(activity, it, true) }
+                    favTick++
+                    folderTick++
+                },
+                onRename = { name ->
+                    FolderStore.rename(activity, sc, id, name)
+                    folderTick++
+                },
+                onDelete = {
+                    FolderStore.delete(activity, sc, id)
+                    folderTick++
+                    openFolderRef = null
+                },
+                onLaunch = { app ->
+                    AppRepository.launch(activity, app)
+                    openFolderRef = null
+                    if (sc == "drawer") {
+                        drawerOpen = false
+                        query = ""
+                        drawerEdit = false
+                    }
+                },
+                onClose = { openFolderRef = null }
+            )
+        }
+    }
+
+    // アプリをフォルダへ割り当てるダイアログ
+    assignTarget?.let { sel ->
+        val sc = sel.scope
+        val key = sel.app.component.flattenToString()
+        val folders = if (sc == "home") homeFolders else drawerFolders
+        val current = FolderStore.folderOf(folders, key)?.id
+        FolderAssignDialog(
+            scopeLabel = if (sc == "home") "ホーム" else "ドロワー",
+            folders = folders,
+            currentFolderId = current,
+            onAssign = { fid ->
+                FolderStore.assign(activity, sc, key, fid)
+                if (sc == "home") Favorites.setFavorite(activity, key, true)
+                favTick++
+                folderTick++
+                assignTarget = null
+            },
+            onCreateNew = { name ->
+                if (sc == "home") Favorites.setFavorite(activity, key, true)
+                FolderStore.create(activity, sc, name, listOf(key))
+                favTick++
+                folderTick++
+                assignTarget = null
+            },
+            onRemove = {
+                FolderStore.removeKeyFromAll(activity, sc, key)
+                folderTick++
+                assignTarget = null
+            },
+            onDismiss = { assignTarget = null }
+        )
+    }
+
+    // ホームメニューから「フォルダを作成」→ アプリ選択
+    pickAppsForFolder?.let { sc ->
+        AppMultiSelectDialog(
+            title = "フォルダに入れるアプリを選択",
+            apps = visibleApps,
+            onConfirm = { keys ->
+                pickAppsForFolder = null
+                if (keys.isNotEmpty()) folderNamePending = sc to keys.toList()
+            },
+            onDismiss = { pickAppsForFolder = null }
+        )
+    }
+
+    // フォルダ名入力 → 作成（ドロワー編集モードの選択アプリからもここへ来る）
+    folderNamePending?.let { (sc, keys) ->
+        InputDialog(
+            title = "新しいフォルダ名",
+            label = "フォルダ名",
+            onConfirm = { name ->
+                if (sc == "home") keys.forEach { Favorites.setFavorite(activity, it, true) }
+                FolderStore.create(activity, sc, name, keys)
+                favTick++
+                folderTick++
+                if (sc == "drawer") editSelected = emptySet()
+                folderNamePending = null
+            },
+            onDismiss = { folderNamePending = null }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeContent(
     apps: List<AppEntry>,
+    folders: List<AppFolder>,
+    appsByKey: Map<String, AppEntry>,
     ctx: Context,
     onOpenDrawer: () -> Unit,
     onLongPress: (AppEntry) -> Unit,
+    onPinch: () -> Unit,
+    onOpenFolder: (String, AppFolder) -> Unit,
     onOpenMenu: () -> Unit,
     columns: Int,
     clockVisible: Boolean,
     labelsVisible: Boolean,
     iconScale: Int,
+    widgetPadding: Int,
     widgetViews: List<AppWidgetHostView>,
     widgetManager: WidgetHostManager,
     onAddWidget: () -> Unit,
     onRemoveWidget: (Int) -> Unit,
+    onResizeWidget: (Int, Int, Int) -> Unit,
     updateVersion: String?,
     updateBusy: Boolean,
     updateMsg: String?,
     onUpdate: () -> Unit,
     onDismissUpdate: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    val density = LocalDensity.current.density
+    val widgetSizes = remember(widgetViews) {
+        mutableStateMapOf<Int, Pair<Int, Int>>().apply {
+            widgetViews.forEach { put(it.appWidgetId, widgetManager.sizeOf(it.appWidgetId)) }
+        }
+    }
+    val entries = remember(folders, apps) {
+        folders.map { GridItem.FolderItem("home", it) } + apps.map { GridItem.AppItem(it) }
+    }
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding()
+            .pointerInput(Unit) {
+                // 2本指ピンチでメニューを開く（指の開閉どちらでも）
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var fired = false
+                    var initial = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pts = event.changes.filter { it.pressed }
+                        if (pts.isEmpty()) break
+                        if (pts.size >= 2) {
+                            val dist = (pts[0].position - pts[1].position).getDistance()
+                            if (initial == 0f) initial = dist
+                            if (!fired && kotlin.math.abs(dist - initial) > 100f) {
+                                fired = true
+                                onPinch()
+                            }
+                            if (fired) event.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            }
+    ) {
         // 自動アップデート通知（新しいリリースがあるときだけ表示）
         if (updateVersion != null) {
             Row(
@@ -470,23 +698,63 @@ fun HomeContent(
                 Text(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White)
             }
         }
-        // ウィジェット領域（ホストビューをそのまま埋め込む）
+        // ウィジェット領域（ドラッグでサイズ変更、余白は設定のwidgetPadding）
         widgetViews.forEach { hv ->
             key(hv.appWidgetId) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                    AndroidView(
-                        factory = { _ ->
-                            // Composeの再利用時に親が残っていることがあるので外してから渡す
-                            (hv.parent as? ViewGroup)?.removeView(hv)
-                            hv
-                        },
-                        modifier = Modifier.fillMaxWidth().height(widgetManager.heightDp(hv.appWidgetId).dp)
-                    )
-                    IconButton(
-                        onClick = { onRemoveWidget(hv.appWidgetId) },
-                        modifier = Modifier.align(Alignment.TopEnd).size(28.dp)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "ウィジェットを削除", tint = Color.White)
+                val id = hv.appWidgetId
+                val sz = widgetSizes[id] ?: widgetManager.sizeOf(id)
+                val maxW = (widgetManager.screenWidthDp() - widgetPadding * 2).coerceAtLeast(80)
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = widgetPadding.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.width(sz.first.dp).height(sz.second.dp)) {
+                        AndroidView(
+                            factory = { _ ->
+                                // Composeの再利用時に親が残っていることがあるので外してから渡す
+                                (hv.parent as? ViewGroup)?.removeView(hv)
+                                hv
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        IconButton(
+                            onClick = { onRemoveWidget(id) },
+                            modifier = Modifier.align(Alignment.TopEnd).size(28.dp)
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "ウィジェットを削除", tint = Color.White)
+                        }
+                        Box(
+                            Modifier.align(Alignment.BottomEnd)
+                                .size(30.dp)
+                                .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                                .pointerInput(id) {
+                                    var dw = 0
+                                    var dh = 0
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            val cur = widgetSizes[id] ?: widgetManager.sizeOf(id)
+                                            dw = cur.first
+                                            dh = cur.second
+                                        },
+                                        onDrag = { change, drag ->
+                                            change.consume()
+                                            dw = (dw + drag.x / density).toInt().coerceIn(80, maxW)
+                                            dh = (dh + drag.y / density).toInt().coerceIn(40, 1200)
+                                            widgetSizes[id] = dw to dh
+                                        },
+                                        onDragEnd = { onResizeWidget(id, dw, dh) },
+                                        onDragCancel = { onResizeWidget(id, dw, dh) }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.OpenInFull,
+                                contentDescription = "サイズ変更",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -509,7 +777,36 @@ fun HomeContent(
             Text("アプリを検索", color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp))
         }
         Box(Modifier.fillMaxWidth().weight(1f).combinedClickable(onClick = {}, onLongClick = onOpenMenu, onDoubleClick = onOpenDrawer)) {
-            AppGrid(apps, onLongPress, onLaunch = { AppRepository.launch(ctx, it) }, columns = columns, labelsVisible = labelsVisible, bottomPadding = 88, scale = iconScale, modifier = Modifier.fillMaxSize().navigationBarsPadding())
+            if (entries.isEmpty()) {
+                Column(
+                    Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("ホームは空っぽ", color = Color.White, fontSize = 16.sp)
+                    Text(
+                        "ドロワーから使うアプリを追加しよう",
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    TextButton(onClick = onOpenDrawer) {
+                        Text("ドロワーを開く", color = Color.White)
+                    }
+                }
+            } else {
+                LauncherGrid(
+                    entries = entries,
+                    appsByKey = appsByKey,
+                    onAppClick = { AppRepository.launch(ctx, it) },
+                    onAppLongPress = onLongPress,
+                    onFolderClick = { sc, f -> onOpenFolder(sc, f) },
+                    columns = columns,
+                    labelsVisible = labelsVisible,
+                    bottomPadding = 88,
+                    scale = iconScale,
+                    modifier = Modifier.fillMaxSize().navigationBarsPadding()
+                )
+            }
             // ドロワーを開くボタン（右下・スワイプに気づかなくても押せる）
             IconButton(
                 onClick = onOpenDrawer,
@@ -527,7 +824,29 @@ fun HomeContent(
 }
 
 @Composable
-fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, ctx: Context, hiddenCount: Int, onManageHidden: () -> Unit, onOpenSettings: () -> Unit, columns: Int, labelsVisible: Boolean, recentApps: List<AppEntry>, iconScale: Int) {
+fun DrawerContent(
+    apps: List<AppEntry>,
+    folders: List<AppFolder>,
+    appsByKey: Map<String, AppEntry>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    onLongPress: (AppEntry) -> Unit,
+    ctx: Context,
+    hiddenCount: Int,
+    onManageHidden: () -> Unit,
+    onOpenSettings: () -> Unit,
+    columns: Int,
+    labelsVisible: Boolean,
+    recentApps: List<AppEntry>,
+    iconScale: Int,
+    editMode: Boolean,
+    editSelected: Set<String>,
+    onToggleEdit: () -> Unit,
+    onToggleSelect: (String) -> Unit,
+    onCreateFolderClick: () -> Unit,
+    onOpenFolder: (String, AppFolder) -> Unit
+) {
     Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding()) {
         val focusRequester = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
@@ -538,6 +857,13 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
         val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val filtered = if (tokens.isEmpty()) apps else apps.filter { app ->
             tokens.all { app.label.contains(it, ignoreCase = true) }
+        }
+        val folderKeys = remember(folders) { folders.flatMap { it.keys }.toSet() }
+        val ungrouped = if (tokens.isEmpty()) apps.filter { !folderKeys.contains(it.component.flattenToString()) } else filtered
+        val entries = if (tokens.isEmpty()) {
+            folders.map { GridItem.FolderItem("drawer", it) } + ungrouped.map { GridItem.AppItem(it) }
+        } else {
+            ungrouped.map { GridItem.AppItem(it) }
         }
         Row(
             Modifier.fillMaxWidth()
@@ -561,7 +887,9 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     // 検索キーで先頭候補をそのまま起動
-                    filtered.firstOrNull()?.let { AppRepository.launch(ctx, it); onClose() }
+                    if (!editMode) {
+                        filtered.firstOrNull()?.let { AppRepository.launch(ctx, it); onClose() }
+                    }
                 }),
                 modifier = Modifier.weight(1f).focusRequester(focusRequester)
             )
@@ -569,7 +897,27 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
                 Icon(Icons.Default.Close, contentDescription = "閉じる", tint = Color.White)
             }
         }
-        if (query.isBlank() && recentApps.isNotEmpty()) {
+        if (editMode) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "レイアウト編集: ${editSelected.size}件選択",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onCreateFolderClick, enabled = editSelected.isNotEmpty()) {
+                    Text(
+                        "フォルダ作成",
+                        color = if (editSelected.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f),
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+        if (tokens.isEmpty() && recentApps.isNotEmpty() && !editMode) {
             Text(
                 "最近使ったアプリ",
                 color = Color.White.copy(alpha = 0.75f),
@@ -587,23 +935,101 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
                 }
             }
         }
-        if (filtered.isEmpty()) {
+        if (entries.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text("見つからなかった", color = Color.White)
             }
         } else {
-            AppGrid(filtered, onLongPress, onLaunch = { AppRepository.launch(ctx, it); onClose() }, columns = columns, labelsVisible = labelsVisible, scale = iconScale, modifier = Modifier.fillMaxWidth().weight(1f))
+            LauncherGrid(
+                entries = entries,
+                appsByKey = appsByKey,
+                onAppClick = { app ->
+                    if (!editMode) {
+                        AppRepository.launch(ctx, app)
+                        onClose()
+                    }
+                },
+                onAppLongPress = onLongPress,
+                onFolderClick = { sc, f -> onOpenFolder(sc, f) },
+                columns = columns,
+                labelsVisible = labelsVisible,
+                scale = iconScale,
+                selectable = editMode,
+                selectedKeys = editSelected,
+                onToggleSelect = onToggleSelect,
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            )
         }
-        // フッター: 非表示アプリの管理 / 設定
+        // フッター: 非表示アプリ / レイアウト編集 / 設定
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onManageHidden) {
-                Text("非表示のアプリ ($hiddenCount)", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                Text("非表示のアプリ ($hiddenCount)", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onToggleEdit) {
+                Text(if (editMode) "完了" else "レイアウト編集", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
             }
             TextButton(onClick = onOpenSettings) {
-                Text("設定", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                Text("設定", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun LauncherGrid(
+    entries: List<GridItem>,
+    appsByKey: Map<String, AppEntry>,
+    onAppClick: (AppEntry) -> Unit,
+    onAppLongPress: (AppEntry) -> Unit,
+    onFolderClick: (String, AppFolder) -> Unit,
+    modifier: Modifier = Modifier,
+    columns: Int = 4,
+    labelsVisible: Boolean = true,
+    bottomPadding: Int = 8,
+    scale: Int = 1,
+    selectable: Boolean = false,
+    selectedKeys: Set<String> = emptySet(),
+    onToggleSelect: (String) -> Unit = {}
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        modifier = modifier,
+        contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = bottomPadding.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(entries, key = { item ->
+            when (item) {
+                is GridItem.AppItem -> "app/" + item.app.component.flattenToString() + "/" + item.app.label
+                is GridItem.FolderItem -> "folder/" + item.scope + "/" + item.folder.id
+            }
+        }) { item ->
+            when (item) {
+                is GridItem.AppItem -> {
+                    val key = item.app.component.flattenToString()
+                    AppCell(
+                        item.app,
+                        onLongPress = onAppLongPress,
+                        onLaunch = onAppClick,
+                        showLabel = labelsVisible,
+                        scale = scale,
+                        selectable = selectable,
+                        selected = selectedKeys.contains(key),
+                        onToggleSelect = { onToggleSelect(key) }
+                    )
+                }
+                is GridItem.FolderItem -> {
+                    FolderCell(
+                        folder = item.folder,
+                        appsByKey = appsByKey,
+                        onOpen = { onFolderClick(item.scope, item.folder) },
+                        showLabel = labelsVisible,
+                        scale = scale
+                    )
+                }
             }
         }
     }
@@ -625,26 +1051,104 @@ fun AppGrid(apps: List<AppEntry>, onLongPress: (AppEntry) -> Unit, onLaunch: (Ap
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AppCell(app: AppEntry, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry) -> Unit, showLabel: Boolean = true, scale: Int = 1) {
+fun AppCell(
+    app: AppEntry,
+    onLongPress: (AppEntry) -> Unit,
+    onLaunch: (AppEntry) -> Unit,
+    showLabel: Boolean = true,
+    scale: Int = 1,
+    selectable: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {}
+) {
     val s = scale.coerceIn(0, 2)
     val iconDp = listOf(44, 52, 62)[s]
     val labelSp = listOf(10, 11, 12)[s]
-    Column(
-        Modifier.fillMaxWidth()
-            .combinedClickable(onClick = { onLaunch(app) }, onLongClick = { onLongPress(app) })
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        val bmp = remember(app.icon) { app.icon.toBitmap(128, 128).asImageBitmap() }
-        Image(bitmap = bmp, contentDescription = app.label, modifier = Modifier.size(iconDp.dp))
-        if (showLabel) {
-            Text(app.label, color = Color.White, fontSize = labelSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+    Box(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth()
+                .combinedClickable(
+                    onClick = { if (selectable) onToggleSelect() else onLaunch(app) },
+                    onLongClick = { if (selectable) onToggleSelect() else onLongPress(app) }
+                )
+                .padding(vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            val bmp = remember(app.icon) { app.icon.toBitmap(128, 128).asImageBitmap() }
+            Image(bitmap = bmp, contentDescription = app.label, modifier = Modifier.size(iconDp.dp))
+            if (showLabel) {
+                Text(app.label, color = Color.White, fontSize = labelSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        if (selectable) {
+            Icon(
+                if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                contentDescription = if (selected) "選択済み" else "未選択",
+                tint = if (selected) Color(0xFF7FE3EE) else Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.align(Alignment.TopEnd).size(22.dp)
+            )
         }
     }
 }
 
 @Composable
-fun AppDialog(app: AppEntry, onDismiss: () -> Unit, ctx: Context, onHide: () -> Unit, isFavorite: Boolean, onToggleFavorite: () -> Unit) {
+fun FolderCell(
+    folder: AppFolder,
+    appsByKey: Map<String, AppEntry>,
+    onOpen: () -> Unit,
+    showLabel: Boolean = true,
+    scale: Int = 1
+) {
+    val s = scale.coerceIn(0, 2)
+    val iconDp = listOf(44, 52, 62)[s]
+    val labelSp = listOf(10, 11, 12)[s]
+    val members = folder.keys.mapNotNull { appsByKey[it] }.take(4)
+    Column(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier.size((iconDp + 12).dp).background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (members.isEmpty()) {
+                Icon(Icons.Default.Folder, contentDescription = null, tint = Color.White)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        members.take(2).forEach { MiniAppIcon(it) }
+                    }
+                    if (members.size > 2) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            members.drop(2).forEach { MiniAppIcon(it) }
+                        }
+                    }
+                }
+            }
+        }
+        if (showLabel) {
+            Text(folder.name, color = Color.White, fontSize = labelSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun MiniAppIcon(app: AppEntry) {
+    val bmp = remember(app.icon) { app.icon.toBitmap(64, 64).asImageBitmap() }
+    Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(20.dp))
+}
+
+@Composable
+fun AppDialog(
+    app: AppEntry,
+    onDismiss: () -> Unit,
+    ctx: Context,
+    onHide: () -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onMoveFolder: () -> Unit,
+    scopeLabel: String
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(app.label) },
@@ -657,7 +1161,10 @@ fun AppDialog(app: AppEntry, onDismiss: () -> Unit, ctx: Context, onHide: () -> 
                     Text("アンインストール")
                 }
                 TextButton(onClick = onToggleFavorite) {
-                    Text(if (isFavorite) "ホームから外す" else "ホームに固定")
+                    Text(if (isFavorite) "ホームから外す" else "ホームに追加")
+                }
+                TextButton(onClick = onMoveFolder) {
+                    Text("${scopeLabel}のフォルダへ移動")
                 }
                 TextButton(onClick = onHide) {
                     Text("非表示にする")

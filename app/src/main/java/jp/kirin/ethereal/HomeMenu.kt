@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 fun HomeMenu(
     onOpenSettings: () -> Unit,
     onAddWidget: () -> Unit,
+    onAddFolder: () -> Unit,
     onManageHidden: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -20,7 +21,8 @@ fun HomeMenu(
             Column {
                 TextButton(onClick = { onOpenSettings() }) { Text("設定") }
                 TextButton(onClick = { onAddWidget() }) { Text("ウィジェットを追加") }
-                TextButton(onClick = { onManageHidden() }) { Text("非表示のアプリ") }
+                TextButton(onClick = { onAddFolder() }) { Text("ホームにフォルダを作成") }
+                TextButton(onClick = { onManageHidden() }) { Text("非表示のアプリを選択") }
             }
         },
         confirmButton = {
