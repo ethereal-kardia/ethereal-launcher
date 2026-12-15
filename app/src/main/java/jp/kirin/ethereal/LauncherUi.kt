@@ -3,6 +3,7 @@ package jp.kirin.ethereal
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.text.format.DateFormat
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
@@ -432,9 +434,10 @@ fun HomeContent(
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
             val time by produceState(initialValue = "") {
+                val pattern = if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm"
                 while (true) {
                     val now = Date()
-                    value = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+                    value = SimpleDateFormat(pattern, Locale.getDefault()).format(now)
                     // 次の分境界で更新（1秒ごとの再コンポーズを避ける）
                     delay(60_000L - (now.time % 60_000L))
                 }
@@ -506,6 +509,10 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
             focusRequester.requestFocus()
             keyboard?.show()
         }
+        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val filtered = if (tokens.isEmpty()) apps else apps.filter { app ->
+            tokens.all { app.label.contains(it, ignoreCase = true) }
+        }
         Row(
             Modifier.fillMaxWidth()
                 .pointerInput(Unit) {
@@ -526,6 +533,10 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
                 singleLine = true,
                 placeholder = { Text("アプリを検索", color = Color.White.copy(alpha = 0.7f)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    // 検索キーで先頭候補をそのまま起動
+                    filtered.firstOrNull()?.let { AppRepository.launch(ctx, it); onClose() }
+                }),
                 modifier = Modifier.weight(1f).focusRequester(focusRequester)
             )
             IconButton(onClick = onClose) {
@@ -549,10 +560,6 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
                     }
                 }
             }
-        }
-        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val filtered = if (tokens.isEmpty()) apps else apps.filter { app ->
-            tokens.all { app.label.contains(it, ignoreCase = true) }
         }
         if (filtered.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
