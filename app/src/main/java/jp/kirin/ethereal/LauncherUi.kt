@@ -171,6 +171,14 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         recentKeys.mapNotNull { k -> apps.firstOrNull { it.component.flattenToString() == k } }
     }
 
+    // ホーム固定アプリ（空ならホームは全アプリを表示）
+    var favTick by remember { mutableIntStateOf(0) }
+    val favKeys = remember(favTick) { Favorites.list(activity) }
+    val homeApps = remember(visibleApps, favKeys) {
+        if (favKeys.isEmpty()) visibleApps
+        else favKeys.mapNotNull { k -> visibleApps.firstOrNull { it.component.flattenToString() == k } }
+    }
+
     // Backキー: 一番上のレイヤーから順に閉じる（ドロワーを開いたままアプリから出ないように）
     BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || selected != null || drawerOpen) {
         when {
@@ -225,7 +233,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             recentApps = recentApps,
             iconScale = iconScale
         ) else HomeContent(
-            apps = visibleApps,
+            apps = homeApps,
             ctx = activity,
             onOpenDrawer = { drawerOpen = true },
             onLongPress = { selected = it },
@@ -270,13 +278,20 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     }
 
     selected?.let {
+        val key = it.component.flattenToString()
         AppDialog(
             app = it,
             onDismiss = { selected = null },
             ctx = activity,
             onHide = {
-                AppVisibility.setHidden(activity, it.component.flattenToString(), true)
+                AppVisibility.setHidden(activity, key, true)
                 refreshTick++
+                selected = null
+            },
+            isFavorite = favKeys.contains(key),
+            onToggleFavorite = {
+                Favorites.setFavorite(activity, key, !favKeys.contains(key))
+                favTick++
                 selected = null
             }
         )
@@ -618,7 +633,7 @@ fun AppCell(app: AppEntry, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry)
 }
 
 @Composable
-fun AppDialog(app: AppEntry, onDismiss: () -> Unit, ctx: Context, onHide: () -> Unit) {
+fun AppDialog(app: AppEntry, onDismiss: () -> Unit, ctx: Context, onHide: () -> Unit, isFavorite: Boolean, onToggleFavorite: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(app.label) },
@@ -629,6 +644,9 @@ fun AppDialog(app: AppEntry, onDismiss: () -> Unit, ctx: Context, onHide: () -> 
                 }
                 TextButton(onClick = { AppRepository.uninstall(ctx, app); onDismiss() }) {
                     Text("アンインストール")
+                }
+                TextButton(onClick = onToggleFavorite) {
+                    Text(if (isFavorite) "ホームから外す" else "ホームに固定")
                 }
                 TextButton(onClick = onHide) {
                     Text("非表示にする")
