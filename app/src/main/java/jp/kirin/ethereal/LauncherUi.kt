@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +72,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetManager: WidgetHostManager) {
@@ -136,6 +140,24 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
         }
     }
 
+    // 非表示アプリ（AppVisibility の保存集合でフィルタ）
+    var refreshTick by remember { mutableIntStateOf(0) }
+    val hidden = remember(refreshTick) { AppVisibility.hiddenKeys(activity) }
+    val visibleApps = remember(apps, hidden) { apps.filter { !hidden.contains(it.component.flattenToString()) } }
+    var hiddenDialogOpen by remember { mutableStateOf(false) }
+
+    // 自動アップデート: 起動時に GitHub Releases を確認
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updateBusy by remember { mutableStateOf(false) }
+    var updateMsg by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        val ver = runCatching {
+            activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
+        }.getOrDefault("")
+        updateInfo = withContext(Dispatchers.IO) { UpdateChecker.checkUpdate(ver) }
+    }
+
     LaunchedEffect(homeReset) {
         if (homeReset > 0) {
             drawerOpen = false
@@ -146,14 +168,16 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
 
     Box(Modifier.fillMaxSize()) {
         if (drawerOpen) DrawerContent(
-            apps = apps,
+            apps = visibleApps,
             query = query,
             onQueryChange = { query = it },
             onClose = { drawerOpen = false },
             onLongPress = { selected = it },
-            ctx = activity
+            ctx = activity,
+            hiddenCount = hidden.size,
+            onManageHidden = { hiddenDialogOpen = true }
         ) else HomeContent(
-            apps = apps,
+            apps = visibleApps,
             ctx = activity,
             onOpenDrawer = { drawerOpen = true },
             onLongPress = { selected = it },
@@ -163,11 +187,72 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
             onRemoveWidget = { id ->
                 widgetManager.remove(id)
                 widgetTick++
+            },
+            updateVersion = updateInfo?.version,
+            updateBusy = updateBusy,
+            updateMsg = updateMsg,
+            onUpdate = {
+                val info = updateInfo
+                if (info != null && !updateBusy) {
+                    updateBusy = true
+                    updateMsg = null
+                    scope.launch {
+                        val file = withContext(Dispatchers.IO) { UpdateChecker.download(activity, info.url) }
+                        updateBusy = false
+                        if (file != null) {
+                            val ok = runCatching { activity.startActivity(UpdateChecker.installIntent(activity, file)) }.isSuccess
+                            updateMsg = if (ok) "インストーラを開いた" else "インストーラを開けなかった"
+                        } else {
+                            updateMsg = "ダウンロード失敗"
+                        }
+                    }
+                }
+            },
+            onDismissUpdate = {
+                updateInfo = null
+                updateMsg = null
             }
         )
     }
 
-    selected?.let { AppDialog(app = it, onDismiss = { selected = null }, ctx = activity) }
+    selected?.let {
+        AppDialog(
+            app = it,
+            onDismiss = { selected = null },
+            ctx = activity,
+            onHide = {
+                AppVisibility.setHidden(activity, it.component.flattenToString(), true)
+                refreshTick++
+                selected = null
+            }
+        )
+    }
+
+    // 非表示アプリの管理ダイアログ（ここから表示に戻せる）
+    if (hiddenDialogOpen) {
+        val hiddenApps = apps.filter { hidden.contains(it.component.flattenToString()) }
+        AlertDialog(
+            onDismissRequest = { hiddenDialogOpen = false },
+            title = { Text("非表示のアプリ") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    if (hiddenApps.isEmpty()) Text("なし")
+                    hiddenApps.forEach { app ->
+                        val key = app.component.flattenToString()
+                        TextButton(onClick = {
+                            AppVisibility.setHidden(activity, key, false)
+                            refreshTick++
+                        }) {
+                            Text(app.label + "  （戻す）")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { hiddenDialogOpen = false }) { Text("閉じる") }
+            }
+        )
+    }
 
     if (pickerOpen) {
         val pm = activity.packageManager
@@ -208,9 +293,37 @@ fun HomeContent(
     widgetViews: List<AppWidgetHostView>,
     widgetManager: WidgetHostManager,
     onAddWidget: () -> Unit,
-    onRemoveWidget: (Int) -> Unit
+    onRemoveWidget: (Int) -> Unit,
+    updateVersion: String?,
+    updateBusy: Boolean,
+    updateMsg: String?,
+    onUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        // 自動アップデート通知（新しいリリースがあるときだけ表示）
+        if (updateVersion != null) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .background(Color.White.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
+                    .padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    updateMsg ?: if (updateBusy) "ダウンロード中…" else "新しいバージョン v$updateVersion が利用可能",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!updateBusy && updateMsg == null) {
+                    TextButton(onClick = onUpdate) { Text("更新", color = Color.White) }
+                }
+                IconButton(onClick = onDismissUpdate, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "更新通知を閉じる", tint = Color.White)
+                }
+            }
+        }
         Column(
             Modifier.fillMaxWidth()
                 .pointerInput(Unit) {
@@ -283,7 +396,7 @@ fun HomeContent(
 }
 
 @Composable
-fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, ctx: Context) {
+fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, ctx: Context, hiddenCount: Int, onManageHidden: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding()) {
         val focusRequester = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
@@ -309,11 +422,15 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
         }
         val filtered = if (query.isBlank()) apps else apps.filter { it.label.contains(query, ignoreCase = true) }
         if (filtered.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text("見つからなかった", color = Color.White)
             }
         } else {
-            AppGrid(filtered, onLongPress, onLaunch = { AppRepository.launch(ctx, it); onClose() }, modifier = Modifier.fillMaxSize().navigationBarsPadding())
+            AppGrid(filtered, onLongPress, onLaunch = { AppRepository.launch(ctx, it); onClose() }, modifier = Modifier.fillMaxWidth().weight(1f))
+        }
+        // 非表示アプリの管理への入口
+        TextButton(onClick = onManageHidden, modifier = Modifier.navigationBarsPadding()) {
+            Text("非表示のアプリ ($hiddenCount)", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
         }
     }
 }
@@ -348,7 +465,7 @@ fun AppCell(app: AppEntry, onLongPress: (AppEntry) -> Unit, onLaunch: (AppEntry)
 }
 
 @Composable
-fun AppDialog(app: AppEntry, onDismiss: () -> Unit, ctx: Context) {
+fun AppDialog(app: AppEntry, onDismiss: () -> Unit, ctx: Context, onHide: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(app.label) },
@@ -359,6 +476,9 @@ fun AppDialog(app: AppEntry, onDismiss: () -> Unit, ctx: Context) {
                 }
                 TextButton(onClick = { AppRepository.uninstall(ctx, app); onDismiss() }) {
                     Text("アンインストール")
+                }
+                TextButton(onClick = onHide) {
+                    Text("非表示にする")
                 }
             }
         },
