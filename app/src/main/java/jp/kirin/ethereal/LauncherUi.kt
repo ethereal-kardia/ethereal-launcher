@@ -153,13 +153,15 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
     val hidden = remember(refreshTick) { AppVisibility.hiddenKeys(activity) }
     val visibleApps = remember(apps, hidden) { apps.filter { !hidden.contains(it.component.flattenToString()) } }
     var hiddenDialogOpen by remember { mutableStateOf(false) }
+    var homeMenuOpen by remember { mutableStateOf(false) }
 
     // Backキー: 一番上のレイヤーから順に閉じる（ドロワーを開いたままアプリから出ないように）
-    BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || selected != null || drawerOpen) {
+    BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || selected != null || drawerOpen) {
         when {
             settingsOpen -> settingsOpen = false
             pickerOpen -> pickerOpen = false
             hiddenDialogOpen -> hiddenDialogOpen = false
+            homeMenuOpen -> homeMenuOpen = false
             selected != null -> selected = null
             else -> {
                 drawerOpen = false
@@ -207,6 +209,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
             onLongPress = { selected = it },
             columns = columns,
             clockVisible = clockVisible,
+            onOpenMenu = { homeMenuOpen = true },
             widgetViews = widgetViews,
             widgetManager = widgetManager,
             onAddWidget = { pickerOpen = true },
@@ -280,6 +283,15 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
         )
     }
 
+    if (homeMenuOpen) {
+        HomeMenu(
+            onOpenSettings = { homeMenuOpen = false; settingsOpen = true },
+            onAddWidget = { homeMenuOpen = false; pickerOpen = true },
+            onManageHidden = { homeMenuOpen = false; hiddenDialogOpen = true },
+            onDismiss = { homeMenuOpen = false }
+        )
+    }
+
     if (settingsOpen) {
         SettingsDialog(
             columns = columns,
@@ -322,12 +334,14 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, activity: Context, widgetM
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeContent(
     apps: List<AppEntry>,
     ctx: Context,
     onOpenDrawer: () -> Unit,
     onLongPress: (AppEntry) -> Unit,
+    onOpenMenu: () -> Unit,
     columns: Int,
     clockVisible: Boolean,
     widgetViews: List<AppWidgetHostView>,
@@ -436,7 +450,7 @@ fun HomeContent(
             Icon(Icons.Default.Search, contentDescription = null, tint = Color.White)
             Text("アプリを検索", color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp))
         }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+        Box(Modifier.fillMaxWidth().weight(1f).combinedClickable(onClick = {}, onLongClick = onOpenMenu)) {
             AppGrid(apps, onLongPress, onLaunch = { AppRepository.launch(ctx, it) }, columns = columns, modifier = Modifier.fillMaxSize().navigationBarsPadding())
             // ドロワーを開くボタン（右下・スワイプに気づかなくても押せる）
             IconButton(

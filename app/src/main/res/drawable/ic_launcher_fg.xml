@@ -4,14 +4,14 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- ツバメ: 中央の翼2枚 -->
-    <path
-        android:fillColor="#E8F7FF"
-        android:pathData="M54,54 L30,40 L38,56 L54,66 Z" />
+    <!-- Ethereal: 本体の4芒星と、その周りの小さな光 -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,54 L78,40 L70,56 L54,66 Z" />
+        android:pathData="M54,24 Q54,46 76,46 Q54,46 54,68 Q54,46 32,46 Q54,46 54,24 Z" />
     <path
-        android:fillColor="#9FD8EA"
-        android:pathData="M54,66 L50,76 L58,76 Z" />
+        android:fillColor="#BFE9F2"
+        android:pathData="M76,62 Q76,70 84,70 Q76,70 76,78 Q76,70 68,70 Q76,70 76,62 Z" />
+    <path
+        android:fillColor="#8FD3E8"
+        android:pathData="M34,65 Q34,70 39,70 Q34,70 34,75 Q34,70 29,70 Q34,70 34,65 Z" />
 </vector>
