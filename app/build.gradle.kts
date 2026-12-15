@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// 署名鍵はリポジトリ外(.keystore/ と keystore.properties は .gitignore 済み)に置く。
+// 無い環境(GitHub Actions等)では署名設定を付けずにビルドだけ通す。
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+}
+val hasKeystore = keystorePropsFile.exists()
 
 android {
     namespace = "jp.kirin.ethereal"
@@ -13,13 +23,30 @@ android {
         applicationId = "jp.kirin.ethereal"
         minSdk = 28
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.9.0"
+        versionCode = 11
+        versionName = "0.10.0"
+    }
+
+    signingConfigs {
+        create("ethereal") {
+            storeFile = rootProject.file(keystoreProps.getProperty("storeFile", ".keystore/ethereal.jks"))
+            storePassword = keystoreProps.getProperty("storePassword", "")
+            keyAlias = keystoreProps.getProperty("keyAlias", "ethereal")
+            keyPassword = keystoreProps.getProperty("keyPassword", "")
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 + リソース圧縮で 54MB → 10MB台を狙う
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasKeystore) signingConfig = signingConfigs.getByName("ethereal")
+        }
+        debug {
+            // debug も同じ鍵で署名（署名が毎回変わると自動更新のインストールが弾かれるため）
+            if (hasKeystore) signingConfig = signingConfigs.getByName("ethereal")
         }
     }
 

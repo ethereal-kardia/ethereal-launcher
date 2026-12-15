@@ -36,7 +36,7 @@
 
 ## ビルド
 
-JDK/Android SDK は不要。Docker の `ghcr.io/cirruslabs/android-sdk:36` に gradle 8.11.1 をマウントして使う。
+JDK/Android SDK は不要。Docker の `ghcr.io/cirruslabs/android-sdk:36` に gradle 8.11.1 をマウントして使う。`keystore.properties` と `.keystore/ethereal.jks` がプロジェクト直下にある場合、debug/release とも同じ鍵で署名する（両方 `.gitignore` 済み）。
 
 ```bash
 # 初回: gradle 8.11.1 を ~/.cache/gradle-dist へ取得
@@ -62,6 +62,7 @@ adb shell appwidget grantbind --package jp.kirin.ethereal --user 0
 
 ## 既知の制約
 
-- 署名は debug のみ（release 署名・R8 未設定）
+- 配布APKは release 署名 + R8/リソース圧縮（v0.10.0〜）。APKは約2MB
+- v0.9.0以前は毎回異なる debug 鍵で署名されていたため、v0.10.0 は上書きインストール不可（一度アンインストールが必要）。v0.10.0 以降は固定鍵なので上書き更新できる
 - ウィジェットは固定高さ・縦積みでリサイズ不可
 - MIUI でサードパーティランチャーを既定にすると、タスクキューの長押しメニューが効かなくなる（OS側の既知挙動）

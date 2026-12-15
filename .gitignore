@@ -3,3 +3,5 @@ app/build/
 local.properties
 *.iml
 .worker*.log
+.keystore/
+keystore.properties
