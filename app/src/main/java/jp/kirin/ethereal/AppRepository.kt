@@ -39,6 +39,7 @@ object AppRepository {
     /** アプリを起動。Intent(ACTION_MAIN) + CATEGORY_LAUNCHER + setComponent(entry.component)
      *  + FLAG_ACTIVITY_NEW_TASK or FLAG_ACTIVITY_RESET_TASK_IF_NEEDED。startActivity を try/catch で握りつぶす */
     fun launch(context: Context, entry: AppEntry) {
+        RecentStore.record(context, entry.component.flattenToString())
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(entry.component)

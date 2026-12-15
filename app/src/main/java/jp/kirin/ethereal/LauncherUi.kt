@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -156,6 +159,15 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var hiddenDialogOpen by remember { mutableStateOf(false) }
     var homeMenuOpen by remember { mutableStateOf(false) }
 
+    // 最近使ったアプリ（ドロワーを開くたびに読み直す）
+    var recentKeys by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(drawerOpen) {
+        if (drawerOpen) recentKeys = RecentStore.list(activity)
+    }
+    val recentApps = remember(apps, recentKeys) {
+        recentKeys.mapNotNull { k -> apps.firstOrNull { it.component.flattenToString() == k } }
+    }
+
     // Backキー: 一番上のレイヤーから順に閉じる（ドロワーを開いたままアプリから出ないように）
     BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || selected != null || drawerOpen) {
         when {
@@ -206,7 +218,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onManageHidden = { hiddenDialogOpen = true },
             onOpenSettings = { settingsOpen = true },
             columns = drawerColumns,
-            labelsVisible = labelsVisible
+            labelsVisible = labelsVisible,
+            recentApps = recentApps
         ) else HomeContent(
             apps = visibleApps,
             ctx = activity,
@@ -479,7 +492,7 @@ fun HomeContent(
 }
 
 @Composable
-fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, ctx: Context, hiddenCount: Int, onManageHidden: () -> Unit, onOpenSettings: () -> Unit, columns: Int, labelsVisible: Boolean) {
+fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, ctx: Context, hiddenCount: Int, onManageHidden: () -> Unit, onOpenSettings: () -> Unit, columns: Int, labelsVisible: Boolean, recentApps: List<AppEntry>) {
     Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding()) {
         val focusRequester = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
@@ -511,6 +524,24 @@ fun DrawerContent(apps: List<AppEntry>, query: String, onQueryChange: (String) -
             )
             IconButton(onClick = onClose) {
                 Icon(Icons.Default.Close, contentDescription = "閉じる", tint = Color.White)
+            }
+        }
+        if (query.isBlank() && recentApps.isNotEmpty()) {
+            Text(
+                "最近使ったアプリ",
+                color = Color.White.copy(alpha = 0.75f),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 20.dp, top = 4.dp)
+            )
+            LazyRow(
+                Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 8.dp)
+            ) {
+                items(recentApps, key = { "recent/" + it.component.flattenToString() }) { app ->
+                    Box(Modifier.width(72.dp)) {
+                        AppCell(app, onLongPress, onLaunch = { AppRepository.launch(ctx, app); onClose() })
+                    }
+                }
             }
         }
         val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
