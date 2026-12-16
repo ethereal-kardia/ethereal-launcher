@@ -403,46 +403,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     }
 
     Box(Modifier.fillMaxSize()) {
-        if (drawerOpen) DrawerContent(
-            apps = visibleApps,
-            folders = drawerFolders,
-            appsByKey = appsByKey,
-            query = query,
-            onQueryChange = { query = it },
-            onClose = {
-                drawerOpen = false
-                query = ""
-                drawerEdit = false
-                editSelected = emptySet()
-            },
-            onLongPress = { selected = SelectedApp(it, "drawer") },
-            ctx = activity,
-            hiddenCount = hidden.size,
-            onManageHidden = { hiddenDialogOpen = true },
-            onOpenSettings = { settingsOpen = true },
-            columns = drawerColumns,
-            labelsVisible = drawerLabelsVisible,
-            recentApps = recentApps,
-            iconScale = iconScale,
-            editMode = drawerEdit,
-            editSelected = editSelected,
-            onToggleEdit = {
-                drawerEdit = !drawerEdit
-                editSelected = emptySet()
-            },
-            onToggleSelect = { key ->
-                editSelected = if (editSelected.contains(key)) editSelected - key else editSelected + key
-            },
-            onCreateFolderClick = {
-                if (editSelected.isNotEmpty()) folderNamePending = "drawer" to editSelected.toList()
-            },
-            onHideApps = { keys ->
-                keys.forEach { AppVisibility.setHidden(activity, it, true) }
-                refreshTick++
-                editSelected = emptySet()
-            },
-            onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id }
-        ) else HomeContent(
+        // ホームは常に下に置いたままにして、スクロール位置/ページを保持する。
+        HomeContent(
             apps = homeApps,
             folders = homeFolders,
             appsByKey = appsByKey,
@@ -497,6 +459,59 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             },
             onOpenSettings = { settingsOpen = true }
         )
+        androidx.compose.animation.AnimatedVisibility(
+            visible = drawerOpen,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+        ) {
+            // 下のホームへタップが抜けないようにクリックを飲む
+            Box(Modifier.fillMaxSize().clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )) {
+                DrawerContent(
+            apps = visibleApps,
+            folders = drawerFolders,
+            appsByKey = appsByKey,
+            query = query,
+            onQueryChange = { query = it },
+            onClose = {
+                drawerOpen = false
+                query = ""
+                drawerEdit = false
+                editSelected = emptySet()
+            },
+            onLongPress = { selected = SelectedApp(it, "drawer") },
+            ctx = activity,
+            hiddenCount = hidden.size,
+            onManageHidden = { hiddenDialogOpen = true },
+            onOpenSettings = { settingsOpen = true },
+            columns = drawerColumns,
+            labelsVisible = drawerLabelsVisible,
+            recentApps = recentApps,
+            iconScale = iconScale,
+            editMode = drawerEdit,
+            editSelected = editSelected,
+            onToggleEdit = {
+                drawerEdit = !drawerEdit
+                editSelected = emptySet()
+            },
+            onToggleSelect = { key ->
+                editSelected = if (editSelected.contains(key)) editSelected - key else editSelected + key
+            },
+            onCreateFolderClick = {
+                if (editSelected.isNotEmpty()) folderNamePending = "drawer" to editSelected.toList()
+            },
+            onHideApps = { keys ->
+                keys.forEach { AppVisibility.setHidden(activity, it, true) }
+                refreshTick++
+                editSelected = emptySet()
+            },
+            onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id }
+                )
+            }
+        }
     }
 
     selected?.let { sel ->
@@ -1471,6 +1486,7 @@ fun AppCell(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "appPress")
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(Modifier.fillMaxWidth()) {
         val clickModifier = if (interactive) {
             Modifier.fillMaxWidth().combinedClickable(
@@ -1478,6 +1494,7 @@ fun AppCell(
                 indication = null,
                 onClick = { if (selectable) onToggleSelect() else onLaunch(app) },
                 onLongClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                     if (selectable) {
                         if (longPressToggles) onToggleSelect()
                     } else onLongPress(app)

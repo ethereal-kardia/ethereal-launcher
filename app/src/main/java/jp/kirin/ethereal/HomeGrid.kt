@@ -168,6 +168,7 @@ fun HomeGrid(
         var rootSize by remember { mutableStateOf(IntSize.Zero) }
         var vpOrigin by remember { mutableStateOf(Offset.Zero) }
         val widgetRootOrigin = remember { mutableStateMapOf<Int, Offset>() }
+        val hapticFeedback = LocalHapticFeedback.current
         // 削除したウィジェットのUndo用ID（6秒間は非表示にするだけで元に戻せる）
         var pendingUndo by remember { mutableStateOf<Int?>(null) }
         // ドラッグ中に削除ボタンの上まで持ってきたか（そのまま離すと削除）
@@ -696,6 +697,7 @@ fun HomeGrid(
                                     } else {
                                         val startPos = dragPositions[itemKey] ?: latestItemPositions[itemKey]
                                         if (startPos == null) return@awaitEachGesture
+                                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                         dragPositions[itemKey] = startPos
                                         var accX = 0f
                                         var accY = 0f
@@ -807,6 +809,7 @@ fun HomeGrid(
                                                     lockedMenuWidget = id
                                                     hv.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                                 } else {
+                                                    hv.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                                     latestRects[id]?.let {
                                                         shieldStartRects[id] = it
                                                         dragRects[id] = it
@@ -1017,13 +1020,18 @@ fun HomeGrid(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     repeat(pageCount) { i ->
+                        val dotSize by androidx.compose.animation.core.animateDpAsState(
+                            targetValue = if (i == currentPage) 8.dp else 6.dp,
+                            label = "pageDotSize"
+                        )
+                        val dotColor by androidx.compose.animation.animateColorAsState(
+                            targetValue = Color.White.copy(alpha = if (i == currentPage) 0.9f else 0.35f),
+                            label = "pageDotColor"
+                        )
                         Box(
                             Modifier
-                                .size(if (i == currentPage) 8.dp else 6.dp)
-                                .background(
-                                    Color.White.copy(alpha = if (i == currentPage) 0.9f else 0.35f),
-                                    CircleShape
-                                )
+                                .size(dotSize)
+                                .background(dotColor, CircleShape)
                         )
                     }
                 }
