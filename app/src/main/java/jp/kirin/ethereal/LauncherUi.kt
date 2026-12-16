@@ -414,6 +414,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 widgetManager.remove(id)
                 widgetTick++
             },
+            onWidgetsChanged = { widgetTick++ },
             updateVersion = updateInfo?.version,
             updateBusy = updateBusy,
             updateMsg = updateMsg,
@@ -730,6 +731,7 @@ fun HomeContent(
     widgetManager: WidgetHostManager,
     onAddWidget: () -> Unit,
     onRemoveWidget: (Int) -> Unit,
+    onWidgetsChanged: () -> Unit,
     updateVersion: String?,
     updateBusy: Boolean,
     updateMsg: String?,
@@ -888,6 +890,7 @@ fun HomeContent(
                     onAppLongPress = onLongPress,
                     onFolderClick = { sc, f -> onOpenFolder(sc, f) },
                     onRemoveWidget = onRemoveWidget,
+                    onWidgetsChanged = onWidgetsChanged,
                     onOpenDrawer = onOpenDrawer,
                     onEmptyLongPress = onOpenMenu,
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()

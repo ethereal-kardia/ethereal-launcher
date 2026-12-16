@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -88,6 +92,7 @@ fun HomeGrid(
     onAppLongPress: (AppEntry) -> Unit,
     onFolderClick: (String, AppFolder) -> Unit,
     onRemoveWidget: (Int) -> Unit,
+    onWidgetsChanged: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onEmptyLongPress: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -106,6 +111,19 @@ fun HomeGrid(
         val shieldStartRects = remember { mutableMapOf<Int, WidgetGrid>() }
         // 長押しで編集モードに入ったウィジェットのID（null=通常）
         var editingWidget by remember { mutableStateOf<Int?>(null) }
+        // 削除したウィジェットのUndo用ID（6秒間は非表示にするだけで元に戻せる）
+        var pendingUndo by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(pendingUndo) {
+            val uid = pendingUndo
+            if (uid != null) {
+                kotlinx.coroutines.delay(6000)
+                if (pendingUndo == uid) {
+                    pendingUndo = null
+                    widgetManager.remove(uid)
+                    onWidgetsChanged()
+                }
+            }
+        }
         // 長押し確定〜指を離すまでのドラッグ中ウィジェットID（この間はAndroid側ビューへタッチを渡し続ける）
         var draggingWidget by remember { mutableStateOf<Int?>(null) }
         // ドラッグ中の位置が他ウィジェットと重なっているか（赤枠フィードバック用）
@@ -245,6 +263,22 @@ fun HomeGrid(
         }
 
         val scrollState = rememberScrollState()
+        // 新しく追加されたウィジェットまで自動スクロールして見えるようにする
+        val knownWidgetIds = remember { widgetViews.map { it.appWidgetId }.toMutableList() }
+        LaunchedEffect(widgetViews) {
+            val ids = widgetViews.map { it.appWidgetId }
+            val added = ids.filter { it !in knownWidgetIds }
+            knownWidgetIds.clear()
+            knownWidgetIds.addAll(ids)
+            if (added.isNotEmpty()) {
+                val r = added.mapNotNull { effective[it] }.firstOrNull()
+                if (r != null) {
+                    kotlinx.coroutines.delay(150)
+                    val target = (r.row * cellHpx).toInt().coerceIn(0, scrollState.maxValue)
+                    scrollState.animateScrollTo(target)
+                }
+            }
+        }
         Box(Modifier.fillMaxSize()) {
             // 編集モード中は画面のどこをタップしても解除（ウィジェット本体/ハンドル以外）
             if (editingWidget != null) {
@@ -496,6 +530,9 @@ fun HomeGrid(
                                         // ウィジェット自身が DOWN を消費すると Compose 側の長押し判定に届かないため、
                                         // Android 側のラッパーで長押しを検知して編集モードへ入る
                                         WidgetTouchShield(c).apply {
+                                            // 編集中は子(ウィジェット)にタッチを渡さず、タップで選択切替・長押しで即ドラッグ移動
+                                            editingActive = { editingWidget != null }
+                                            onTapInEditing = { editingWidget = id }
                                             // 長押し確定 → そのまま指を動かせば移動、離せば編集モード（8方向ハンドル表示）
                                             // 移動の追従は Compose 側の pointerInput で行う（スクロール抑止も含めて）
                                             onLongPress = {
@@ -618,7 +655,9 @@ fun HomeGrid(
                 IconButton(
                     onClick = {
                         editingWidget = null
-                        onRemoveWidget(editId)
+                        pendingUndo = editId
+                        widgetManager.hide(editId)
+                        onWidgetsChanged()
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .padding(bottom = 24.dp)
@@ -626,6 +665,26 @@ fun HomeGrid(
                         .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = "ウィジェットを削除", tint = Color.White, modifier = Modifier.size(28.dp))
+                }
+            }
+            // 削除直後に「元に戻す」バーを出す
+            val undoId = pendingUndo
+            if (undoId != null) {
+                Row(
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = 96.dp)
+                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("ウィジェットを削除しました", color = Color.White, fontSize = 13.sp)
+                    TextButton(onClick = {
+                        pendingUndo = null
+                        widgetManager.unhide(undoId)
+                        onWidgetsChanged()
+                    }) {
+                        Text("元に戻す", color = Color(0xFF7FE3EE), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
                 }
             }
         }
@@ -728,6 +787,10 @@ private fun BoxScope.WidgetResizeHandle(
  */
 private class WidgetTouchShield(context: Context) : FrameLayout(context) {
     var onLongPress: (() -> Unit)? = null
+    // 編集中か（true の間は子ウィジェットへタッチを渡さない）
+    var editingActive: (() -> Boolean)? = null
+    // 編集中にタップされた → 選択をこのウィジェットに切り替える
+    var onTapInEditing: (() -> Unit)? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val timeout = ViewConfiguration.getLongPressTimeout().toLong()
@@ -736,15 +799,18 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
     private var downY = 0f
     private var armed = false
     private var fired = false
+    private var suppressed = false
 
     private val fire = Runnable {
         if (armed && !fired) {
             fired = true
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             // ウィジェット側に押下継続をキャンセルさせる
-            val cancel = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, downX, downY, 0)
-            super.dispatchTouchEvent(cancel)
-            cancel.recycle()
+            if (!suppressed) {
+                val cancel = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, downX, downY, 0)
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+            }
             onLongPress?.invoke()
         }
     }
@@ -761,14 +827,30 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
                 downY = ev.y
                 armed = true
                 fired = false
+                suppressed = editingActive?.invoke() == true
                 handler.removeCallbacks(fire)
+                if (suppressed) {
+                    // 編集中: 子に渡さず、長押しでドラッグ開始／タップで選択切替のみ受け付ける
+                    handler.postDelayed(fire, timeout)
+                    return true
+                }
                 handler.postDelayed(fire, timeout)
             }
             MotionEvent.ACTION_MOVE -> {
+                if (suppressed) return true
                 if (!fired && armed && (abs(ev.x - downX) > slop || abs(ev.y - downY) > slop)) disarm()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 disarm()
+                if (suppressed) {
+                    suppressed = false
+                    if (fired) {
+                        fired = false
+                    } else if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                        onTapInEditing?.invoke()
+                    }
+                    return true
+                }
                 if (fired) {
                     fired = false
                     return true

@@ -12,6 +12,7 @@ import kotlin.math.max
 
 data class WidgetGrid(val col: Int, val row: Int, val spanX: Int, val spanY: Int)
 
+
 class WidgetHostManager(private val context: Context) {
     private val manager = AppWidgetManager.getInstance(context)
     private val host = AppWidgetHost(context, HOST_ID)
@@ -75,8 +76,17 @@ class WidgetHostManager(private val context: Context) {
     fun restore(): List<AppWidgetHostView> {
         ids.clear()
         hostViews.clear()
+        hidden.clear()
+        // 前回セッションでUndo待ちのまま残った隠しIDは、Undo猶予が切れているので破棄する
+        val staleHidden = (prefs.getString("hidden_ids", "") ?: "").split(",").mapNotNull { it.toIntOrNull() }
+        staleHidden.forEach { hid ->
+            runCatching { host.deleteAppWidgetId(hid) }
+            prefs.edit().remove(sizeKey(hid)).remove(gridKey(hid)).apply()
+        }
+        prefs.edit().remove("hidden_ids").apply()
         val idsStr = prefs.getString("ids", "") ?: ""
-        idsStr.split(",").map { it.toIntOrNull() }.filterNotNull().forEach { id ->
+        val staleSet = staleHidden.toSet()
+        idsStr.split(",").map { it.toIntOrNull() }.filterNotNull().filter { it !in staleSet }.forEach { id ->
             val info = manager.getAppWidgetInfo(id)
             if (info != null) {
                 if (!prefs.contains(sizeKey(id))) {
@@ -94,10 +104,33 @@ class WidgetHostManager(private val context: Context) {
         return hostViews.toList()
     }
 
-    fun views(): List<AppWidgetHostView> = hostViews.toList()
+    fun views(): List<AppWidgetHostView> = hostViews.filter { it.appWidgetId !in hidden }
+
+    // ---- 削除Undo: 6秒間は非表示にするだけで実体とバインドを保持する ----
+    private val hidden = mutableSetOf<Int>()
+
+    private fun persistHidden() {
+        prefs.edit().putString("hidden_ids", hidden.joinToString(",")).apply()
+    }
+
+    /** 見た目上隠す（Undo待ち） */
+    fun hide(id: Int) {
+        if (id in ids) {
+            hidden.add(id)
+            persistHidden()
+        }
+    }
+
+    /** Undoで復帰 */
+    fun unhide(id: Int) {
+        hidden.remove(id)
+        persistHidden()
+    }
 
     fun remove(id: Int) {
         if (id !in ids) return
+        hidden.remove(id)
+        persistHidden()
         ids.remove(id)
         hostViews.removeIf { it.appWidgetId == id }
         try {
