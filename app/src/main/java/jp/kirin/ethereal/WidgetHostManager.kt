@@ -136,7 +136,7 @@ class WidgetHostManager(private val context: Context) {
         try {
             host.deleteAppWidgetId(id)
         } catch (e: Exception) {}
-        prefs.edit().remove(sizeKey(id)).remove(gridKey(id)).apply()
+        prefs.edit().remove(sizeKey(id)).remove(gridKey(id)).remove(lockKey(id)).apply()
         save()
     }
 
@@ -148,6 +148,15 @@ class WidgetHostManager(private val context: Context) {
         } catch (e: Exception) {}
         prefs.edit().remove(sizeKey(id)).remove(gridKey(id)).apply()
         save()
+    }
+
+    private fun lockKey(id: Int) = "lock_$id"
+
+    /** ウィジェットの位置ロック（ロック中は長押し移動/編集を不可にする） */
+    fun isLocked(id: Int): Boolean = prefs.getBoolean(lockKey(id), false)
+
+    fun setLocked(id: Int, locked: Boolean) {
+        prefs.edit().putBoolean(lockKey(id), locked).apply()
     }
 
     private fun sizeKey(id: Int) = "size_$id"

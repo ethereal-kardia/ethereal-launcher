@@ -35,6 +35,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -132,6 +135,10 @@ fun HomeGrid(
         var dragConflictWidget by remember { mutableStateOf<Int?>(null) }
         // 重なっている相手のウィジェットID（相手側も赤枠でハイライト）
         var dragConflictPartner by remember { mutableStateOf<Int?>(null) }
+        // ロック状態の再描画用カウンタ
+        var lockTick by remember { mutableStateOf(0) }
+        // ロック中ウィジェットを長押ししたときの解除メニュー用ID
+        var lockedMenuWidget by remember { mutableStateOf<Int?>(null) }
         // リサイズハンドル操作中のウィジェットID（サイズ表示チップ用）
         var resizingWidget by remember { mutableStateOf<Int?>(null) }
         // pointerInput のコルーチンから最新の配置を読むための共有マップ（状態ではない）
@@ -273,6 +280,7 @@ fun HomeGrid(
             }
         }
 
+        val viewportHpx = maxHeight.value * density
         val scrollState = rememberScrollState()
         // 新しく追加されたウィジェットまで自動スクロールして見えるようにする
         val knownWidgetIds = remember { widgetViews.map { it.appWidgetId }.toMutableList() }
@@ -292,12 +300,12 @@ fun HomeGrid(
         }
         Box(Modifier.fillMaxSize()) {
             // 編集モード中は画面のどこをタップしても解除（ウィジェット本体/ハンドル以外）
-            if (editingWidget != null) {
+            if (editingWidget != null || lockedMenuWidget != null) {
                 Box(
                     Modifier.matchParentSize().clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) { editingWidget = null }
+                    ) { editingWidget = null; lockedMenuWidget = null }
                 )
             }
             Box(
@@ -438,12 +446,12 @@ fun HomeGrid(
                     }
                 }
                 // 編集モード中は余白タップで解除（このキャンバスは必ずビューポート以上ある）
-                if (editingWidget != null) {
+                if (editingWidget != null || lockedMenuWidget != null) {
                     Box(
                         Modifier.matchParentSize().clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { editingWidget = null }
+                        ) { editingWidget = null; lockedMenuWidget = null }
                     )
                 }
                 // アプリ・フォルダ（長押しでつかんでグリッド移動、長押しだけならメニュー/フォルダを開く）
@@ -567,10 +575,16 @@ fun HomeGrid(
                                             // 長押し確定 → そのまま指を動かせば移動、離せば編集モード（8方向ハンドル表示）
                                             // 移動の追従は Compose 側の pointerInput で行う（スクロール抑止も含めて）
                                             onLongPress = {
-                                                latestRects[id]?.let {
-                                                    shieldStartRects[id] = it
-                                                    dragRects[id] = it
-                                                    draggingWidget = id
+                                                if (widgetManager.isLocked(id)) {
+                                                    // ロック中は動かさず、解除メニューだけ出す
+                                                    lockedMenuWidget = id
+                                                    hv.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                                } else {
+                                                    latestRects[id]?.let {
+                                                        shieldStartRects[id] = it
+                                                        dragRects[id] = it
+                                                        draggingWidget = id
+                                                    }
                                                 }
                                             }
                                             addView(
@@ -628,10 +642,14 @@ fun HomeGrid(
                                             var start: WidgetGrid? = null
                                             var accX = 0f
                                             var accY = 0f
+                                            var startOff = Offset.Zero
+                                            var scroll0 = 0
                                             detectDragGestures(
-                                                onDragStart = {
+                                                onDragStart = { off ->
                                                     draggingWidget = id
                                                     start = dragRects[id] ?: latestRects[id]
+                                                    startOff = off
+                                                    scroll0 = scrollState.value
                                                     accX = 0f
                                                     accY = 0f
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -641,10 +659,20 @@ fun HomeGrid(
                                                     change.consume()
                                                     accX += drag.x
                                                     accY += drag.y
+                                                    // 画面端に近づいたら自動スクロール
+                                                    val vpY = ((latestRects[id]?.row ?: st.row) * cellHpx) + startOff.y + accY - scrollState.value
+                                                    val vh = viewportHpx
+                                                    val edgePx = 72f * density
+                                                    if (vpY < edgePx) {
+                                                        scrollState.dispatchRawDelta(-max(8f, (edgePx - vpY) * 0.3f))
+                                                    } else if (vpY > vh - edgePx) {
+                                                        scrollState.dispatchRawDelta(max(8f, (vpY - (vh - edgePx)) * 0.3f))
+                                                    }
                                                     val cols = latestColumns[0]
                                                     val nc = (st.col + (accX / cellWpx).roundToInt())
                                                         .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
-                                                    val nr = (st.row + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
+                                                    val dyCanvas = accY + (scrollState.value - scroll0)
+                                                    val nr = (st.row + (dyCanvas / cellHpx).roundToInt()).coerceAtLeast(0)
                                                     val cand = st.copy(col = nc, row = nr)
                                                     val conflict = latestRects.any { (oid, o) ->
                                                         oid != id &&
@@ -714,21 +742,78 @@ fun HomeGrid(
             }
             }
             // 編集中は画面下部に削除ボタンを出す（本体の8方向ハンドルと競合しないよう本体外に配置）
-            val editId = editingWidget
-            if (editId != null) {
-                IconButton(
-                    onClick = {
-                        editingWidget = null
-                        pendingUndo = editId
-                        widgetManager.hide(editId)
-                        onWidgetsChanged()
-                    },
+            // ロック中ウィジェット長押し時の解除バー
+            val lockedId = lockedMenuWidget
+            if (lockedId != null && editingWidget == null) {
+                Row(
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .padding(bottom = 24.dp)
-                        .size(56.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Delete, contentDescription = "ウィジェットを削除", tint = Color.White, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFF7FE3EE), modifier = Modifier.size(18.dp))
+                    Text("ロック中", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 6.dp))
+                    TextButton(onClick = {
+                        widgetManager.setLocked(lockedId, false)
+                        lockedMenuWidget = null
+                        lockTick++
+                    }) {
+                        Text("ロック解除", color = Color(0xFF7FE3EE), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
+            val editId = editingWidget
+            if (editId != null) {
+                lockTick // ロック状態変更で再描画
+                Row(
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // ロック: ロック中は長押しでの移動/編集を無効化
+                    val locked = widgetManager.isLocked(editId)
+                    IconButton(
+                        onClick = {
+                            widgetManager.setLocked(editId, !locked)
+                            lockTick++
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                            .size(56.dp)
+                            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                    ) {
+                        Icon(
+                            if (locked) Icons.Default.Lock else Icons.Default.LockOpen,
+                            contentDescription = if (locked) "ウィジェットのロックを解除" else "ウィジェットをロック",
+                            tint = if (locked) Color(0xFF7FE3EE) else Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    // ウィジェット設定（提供元が configure を持つ場合のみ）
+                    val configureIntent = widgetManager.configureIntent(editId)
+                    if (configureIntent != null) {
+                        IconButton(
+                            onClick = { runCatching { ctx.startActivity(configureIntent) } },
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                                .size(56.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                        ) {
+                            Icon(Icons.Default.Settings, contentDescription = "ウィジェットを設定", tint = Color.White, modifier = Modifier.size(26.dp))
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            editingWidget = null
+                            pendingUndo = editId
+                            widgetManager.hide(editId)
+                            onWidgetsChanged()
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                            .size(56.dp)
+                            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = "ウィジェットを削除", tint = Color.White, modifier = Modifier.size(28.dp))
+                    }
                 }
             }
             // 削除直後に「元に戻す」バーを出す
