@@ -1,5 +1,17 @@
 package jp.kirin.ethereal
 
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -235,19 +249,106 @@ fun FolderAssignDialog(
 
 /** 非表示アプリの選択ダイアログ（全アプリをチェックボックスで切り替え） */
 @Composable
+private fun HiddenAppRow(
+    app: AppEntry,
+    isDisabled: Boolean,
+    hidden: Boolean,
+    busy: Boolean,
+    onToggleHidden: (Boolean) -> Unit,
+    onSetEnabled: () -> Unit,
+    onUninstall: () -> Unit
+) {
+    val bmp = remember(app.component) {
+        runCatching { app.icon.toBitmap(72, 72).asImageBitmap() }.getOrNull()
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (bmp != null) {
+            Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(32.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                if (isDisabled) {
+                    Text("無効", fontSize = 10.sp, color = Color(0xFFE53935), modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+            Row {
+                TextButton(
+                    onClick = onSetEnabled,
+                    enabled = !busy,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    modifier = Modifier.height(28.dp)
+                ) { Text(if (isDisabled) "有効化" else "無効化", fontSize = 11.sp, maxLines = 1) }
+                TextButton(
+                    onClick = onUninstall,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    modifier = Modifier.height(28.dp)
+                ) { Text("アンインストール", fontSize = 11.sp, maxLines = 1) }
+            }
+        }
+        if (!isDisabled) {
+            Checkbox(checked = hidden, onCheckedChange = onToggleHidden)
+        }
+    }
+}
+
+@Composable
 fun HiddenAppsDialog(
     apps: List<AppEntry>,
     hiddenKeys: Set<String>,
+    ctx: android.content.Context,
     onToggle: (String, Boolean) -> Unit,
+    onChanged: () -> Unit,
     onShowAll: () -> Unit,
     onClose: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var tick by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // tick 更新で無効化中アプリを取り直す
+    val disabledApps = remember(tick) {
+        runCatching { AppRepository.loadDisabled(ctx) }.getOrDefault(emptyList())
+    }
     val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    val filtered = if (tokens.isEmpty()) apps else apps.filter { a -> tokens.all { a.label.contains(it, ignoreCase = true) } }
+    val matches = { label: String -> tokens.all { label.contains(it, ignoreCase = true) } }
+    val filtered = if (tokens.isEmpty()) apps else apps.filter { a -> matches(a.label) }
+    val disabledFiltered = disabledApps.filter { a -> matches(a.label) }
+    val listState = rememberLazyListState()
+    // 無効化で先頭に項目が増えるとLazyColumnがキー維持でスクロールされ先頭が隠れる → 毎回先頭へ
+    LaunchedEffect(tick) { if (tick > 0) listState.scrollToItem(0) }
+
+    // 無効化/有効化はIOスレッドで実行（Magiskの許可ダイアログ待ちでUIを止めない）
+    val setEnabled: (AppEntry, Boolean) -> Unit = { app, enable ->
+        if (!busy) {
+            busy = true
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { AppAdmin.setEnabled(app.component.packageName, enable) }
+                busy = false
+                if (ok) {
+                    val key = app.component.flattenToString()
+                    // 無効化したら非表示フラグを落とす（復活時の二重管理を防ぐ）
+                    if (!enable && hiddenKeys.contains(key)) onToggle(key, false)
+                    tick++
+                    onChanged()
+                    Toast.makeText(
+                        ctx,
+                        if (enable) "「${app.label}」を有効化した" else "「${app.label}」を無効化した",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(ctx, "できなかった（Magiskのroot許可が必要かも）", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("非表示にするアプリを選択") },
+        title = { Text("非表示・無効化・アンインストール") },
         text = {
             Column(Modifier.fillMaxWidth()) {
                 OutlinedTextField(
@@ -264,21 +365,37 @@ fun HiddenAppsDialog(
                     Text("非表示: ${hiddenKeys.size}件", fontSize = 12.sp, modifier = Modifier.weight(1f))
                     TextButton(onClick = onShowAll) { Text("すべて戻す") }
                 }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                if (disabledFiltered.isNotEmpty()) {
+                    Text(
+                        "無効化中: ${disabledFiltered.size}件",
+                        fontSize = 12.sp,
+                        color = Color(0xFFE53935),
+                        modifier = Modifier.padding(bottom = 2.dp)
+                    )
+                }
+                LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                    items(disabledFiltered, key = { "d_" + it.component.flattenToString() }) { app ->
+                        HiddenAppRow(
+                            app = app,
+                            isDisabled = true,
+                            hidden = false,
+                            busy = busy,
+                            onToggleHidden = {},
+                            onSetEnabled = { setEnabled(app, true) },
+                            onUninstall = { AppRepository.uninstall(ctx, app) }
+                        )
+                    }
                     items(filtered, key = { it.component.flattenToString() }) { app ->
                         val key = app.component.flattenToString()
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .clickable { onToggle(key, !hiddenKeys.contains(key)) }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = hiddenKeys.contains(key),
-                                onCheckedChange = { checked -> onToggle(key, checked) }
-                            )
-                            Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                        }
+                        HiddenAppRow(
+                            app = app,
+                            isDisabled = false,
+                            hidden = hiddenKeys.contains(key),
+                            busy = busy,
+                            onToggleHidden = { onToggle(key, it) },
+                            onSetEnabled = { setEnabled(app, false) },
+                            onUninstall = { AppRepository.uninstall(ctx, app) }
+                        )
                     }
                 }
             }

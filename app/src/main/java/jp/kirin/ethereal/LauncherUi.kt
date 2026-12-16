@@ -527,10 +527,12 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         HiddenAppsDialog(
             apps = apps,
             hiddenKeys = hidden,
+            ctx = activity,
             onToggle = { key, hide ->
                 AppVisibility.setHidden(activity, key, hide)
                 refreshTick++
             },
+            onChanged = { refreshTick++ },
             onShowAll = {
                 hidden.forEach { AppVisibility.setHidden(activity, it, false) }
                 refreshTick++
