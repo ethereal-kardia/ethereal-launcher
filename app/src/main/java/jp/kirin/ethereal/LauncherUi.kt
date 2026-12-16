@@ -493,6 +493,16 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                     homePages += 1
                     SettingsStore.setHomePages(activity, homePages)
                 }
+            },
+            onRemoveHomeApp = { key ->
+                Favorites.setFavorite(activity, key, false)
+                FolderStore.removeKeyFromAll(activity, "home", key)
+                favTick++
+                folderTick++
+            },
+            onRemoveHomeFolder = { id ->
+                FolderStore.delete(activity, "home", id)
+                folderTick++
             }
         )
         androidx.compose.animation.AnimatedVisibility(
@@ -939,6 +949,8 @@ fun HomeContent(
     onOpenFolder: (String, AppFolder) -> Unit,
     onOpenMenu: () -> Unit,
     onAddHomePage: () -> Unit = {},
+    onRemoveHomeApp: (String) -> Unit = {},
+    onRemoveHomeFolder: (Long) -> Unit = {},
     columns: Int,
     rows: Int,
     pages: Int = 1,
@@ -1226,6 +1238,8 @@ fun HomeContent(
                     onEmptyLongPress = onOpenMenu,
                     onAddPage = onAddHomePage,
                     maxPages = SettingsStore.MAX_HOME_PAGES,
+                    onRemoveHomeApp = onRemoveHomeApp,
+                    onRemoveHomeFolder = onRemoveHomeFolder,
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 )
             }

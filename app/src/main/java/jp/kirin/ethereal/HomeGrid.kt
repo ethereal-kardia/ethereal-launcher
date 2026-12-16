@@ -130,6 +130,8 @@ fun HomeGrid(
     onEmptyLongPress: () -> Unit = {},
     onAddPage: () -> Unit = {},
     maxPages: Int = 5,
+    onRemoveHomeApp: (String) -> Unit = {},
+    onRemoveHomeFolder: (Long) -> Unit = {},
     pages: Int = 1,
     landscape: Boolean = false,
     scrollStateIn: ScrollState? = null,
@@ -746,10 +748,13 @@ fun HomeGrid(
                                         val startPos = dragPositions[itemKey] ?: latestItemPositions[itemKey]
                                         if (startPos == null) return@awaitEachGesture
                                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        dragOverTrash = false
                                         dragPositions[itemKey] = startPos
                                         var accX = 0f
                                         var accY = 0f
                                         var moved = false
+                                        var shownPage = if (pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceAtLeast(0) else 0
+                                        var pageShift = 0
                                         while (true) {
                                             val ev = awaitPointerEvent()
                                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -757,32 +762,51 @@ fun HomeGrid(
                                             c.consume()
                                             accX = c.position.x - down.position.x
                                             accY = c.position.y - down.position.y
-                                            // 画面端で横ページも自動スクロール（アイコンを他ページへ運べる）
-                                            if (pageCountState.value > 1) {
-                                                val rootX = (cellOrigins[itemKey]?.x ?: 0f) + c.position.x
-                                                val edge = 72f * density
-                                                val left = rootOrigin.x + edge
-                                                val right = rootOrigin.x + rootSize.width - edge
-                                                if (rootX < left) {
-                                                    hScroll.dispatchRawDelta(-max(8f, (left - rootX) * 0.3f))
-                                                } else if (rootX > right) {
-                                                    // 最終ページの画面端まで持ってきたら新しいページを自動追加（Nova風）
-                                                    if (abs(hScroll.value - hScroll.maxValue) <= 2f && pageCountState.value < maxPages) {
-                                                        addPageState.value()
-                                                    }
-                                                    hScroll.dispatchRawDelta(max(8f, (rootX - right) * 0.3f))
+                                            // 画面端にアイコンを運ぶと次のページへ自動スクロール（Nova風）
+                                            val fingerX = (cellOrigins[itemKey]?.x ?: 0f) + c.position.x
+                                            val fingerY = (cellOrigins[itemKey]?.y ?: 0f) + c.position.y
+                                            dragOverTrash = overTrash(fingerX, fingerY)
+                                            val edge = 80f * density
+                                            val rightX = rootOrigin.x + rootSize.width - edge
+                                            val leftX = rootOrigin.x + edge
+                                            if (fingerX > rightX) {
+                                                if (shownPage < pageCountState.value - 1) {
+                                                    shownPage++; pageShift++
+                                                } else if (pageCountState.value < maxPages) {
+                                                    // 最終ページの端なら新ページを追加
+                                                    addPageState.value()
+                                                    shownPage++; pageShift++
+                                                }
+                                            } else if (fingerX < leftX && shownPage > 0) {
+                                                shownPage--; pageShift--
+                                            }
+                                            if (pageWpx > 0f) {
+                                                val want = (shownPage * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
+                                                if (abs(hScroll.value - want) > 4) {
+                                                    dotScope.launch { hScroll.animateScrollTo(want) }
                                                 }
                                             }
-                                            val nc = (startPos.first + (accX / cellWpx).roundToInt()).coerceIn(0, columns * pageCountState.value - 1)
+                                            val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
+                                            val nc = rawCol.coerceIn(0, columns * pageCountState.value - 1)
                                             val nr = (startPos.second + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
                                             if (abs(accX) > cellWpx * 0.25f || abs(accY) > cellHpx * 0.25f) moved = true
                                             if (nc != startPos.first || nr != startPos.second) moved = true
                                             dragPositions[itemKey] = nc to nr
                                         }
                                         val cur = dragPositions[itemKey]
+                                        val droppedOnTrash = dragOverTrash
+                                        dragOverTrash = false
                                         if (!moved || cur == null) {
                                             dragPositions.remove(itemKey)
                                             onLong()
+                                        } else if (droppedOnTrash) {
+                                            // ゴミ箱へドロップ→ホームから外す（Nova風）
+                                            dragPositions.remove(itemKey)
+                                            HomeLayoutStore.clear(ctx, itemKey, landscape)
+                                            when (item) {
+                                                is GridItem.AppItem -> onRemoveHomeApp(item.app.component.flattenToString())
+                                                is GridItem.FolderItem -> onRemoveHomeFolder(item.folder.id)
+                                            }
                                         } else {
                                             // アイコンはセル単位位置。ウィジェットのサブ単位矩形と重なるか（セルが矩形に重なるか）
                                             val conflict = latestRects.any { (_, o) ->
@@ -1118,6 +1142,20 @@ fun HomeGrid(
                     }) {
                         Text("ロック解除", color = Color(0xFF7FE3EE), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
+                }
+            }
+            // アイコンドラッグ中の「ホームから外す」ターゲット（下部中央）
+            if (dragPositions.isNotEmpty() && editingWidget == null) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp)
+                        .size(64.dp)
+                        .background(
+                            if (dragOverTrash) Color(0xFFE53935) else Color.Black.copy(alpha = 0.6f),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = "ホームから外す", tint = Color.White, modifier = Modifier.size(28.dp))
                 }
             }
             val editId = editingWidget
