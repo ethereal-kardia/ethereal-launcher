@@ -45,16 +45,16 @@ object SettingsStore {
     private const val KEY_DOCK_POS_LANDSCAPE = "dock_pos_landscape"
     private const val KEY_DOCK_SCROLL_WITH = "dock_scroll_with_content"
 
-    fun gridColumns(ctx: Context): Int {
+    fun gridColumns(ctx: Context, landscape: Boolean = false): Int {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(KEY_GRID_COLUMNS, DEFAULT_COLUMNS)
+            .getInt(if (landscape) KEY_GRID_COLUMNS + "_landscape" else KEY_GRID_COLUMNS, DEFAULT_COLUMNS)
             .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
     }
 
-    fun setGridColumns(ctx: Context, n: Int) {
+    fun setGridColumns(ctx: Context, n: Int, landscape: Boolean = false) {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
-            .putInt(KEY_GRID_COLUMNS, n.coerceIn(MIN_COLUMNS, MAX_COLUMNS))
+            .putInt(if (landscape) KEY_GRID_COLUMNS + "_landscape" else KEY_GRID_COLUMNS, n.coerceIn(MIN_COLUMNS, MAX_COLUMNS))
             .apply()
     }
 
@@ -149,16 +149,16 @@ object SettingsStore {
     }
 
     /** ホームの最小行数（空き行としてキャンバスに確保） */
-    fun gridRows(ctx: Context): Int {
+    fun gridRows(ctx: Context, landscape: Boolean = false): Int {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(KEY_GRID_ROWS, DEFAULT_ROWS)
+            .getInt(if (landscape) KEY_GRID_ROWS + "_landscape" else KEY_GRID_ROWS, DEFAULT_ROWS)
             .coerceIn(MIN_ROWS, MAX_ROWS)
     }
 
-    fun setGridRows(ctx: Context, rows: Int) {
+    fun setGridRows(ctx: Context, rows: Int, landscape: Boolean = false) {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
-            .putInt(KEY_GRID_ROWS, rows.coerceIn(MIN_ROWS, MAX_ROWS))
+            .putInt(if (landscape) KEY_GRID_ROWS + "_landscape" else KEY_GRID_ROWS, rows.coerceIn(MIN_ROWS, MAX_ROWS))
             .apply()
     }
 

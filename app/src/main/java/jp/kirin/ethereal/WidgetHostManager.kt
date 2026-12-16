@@ -172,11 +172,11 @@ class WidgetHostManager(private val context: Context) {
     }
 
     private fun sizeKey(id: Int) = "size_$id"
-    private fun gridKey(id: Int) = "grid_$id"
+    private fun gridKey(id: Int, landscape: Boolean = false) = if (landscape) "grid_L_$id" else "grid_$id"
 
     /** グリッド配置（未設定なら null） */
-    fun gridRect(id: Int): WidgetGrid? {
-        val raw = prefs.getString(gridKey(id), null) ?: return null
+    fun gridRect(id: Int, landscape: Boolean = false): WidgetGrid? {
+        val raw = prefs.getString(gridKey(id, landscape), null) ?: return null
         val p = raw.split(",")
         if (p.size == 5 && p[0] == "u") {
             // 現行形式 "u,col,row,spanX,spanY"（サブ単位）
@@ -197,8 +197,8 @@ class WidgetHostManager(private val context: Context) {
         return null
     }
 
-    fun setGridRect(id: Int, g: WidgetGrid) {
-        prefs.edit().putString(gridKey(id), "u,${g.col},${g.row},${g.spanX},${g.spanY}").apply()
+    fun setGridRect(id: Int, g: WidgetGrid, landscape: Boolean = false) {
+        prefs.edit().putString(gridKey(id, landscape), "u,${g.col},${g.row},${g.spanX},${g.spanY}").apply()
     }
 
     /** 提供元の最小サイズ(dp) */

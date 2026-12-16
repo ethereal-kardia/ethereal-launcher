@@ -106,6 +106,7 @@ fun SettingsDialog(
                     ) {
                         // ホーム
                         Section("ホーム") {
+                            Text("列数・行数・アイコン配置は縦向きと横向きで別々に保存される", color = SDim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                             SettingCard {
                                 StepperRow("列数", "$columns", columns > SettingsStore.MIN_COLUMNS, columns < SettingsStore.MAX_COLUMNS, { onColumnsChange(columns - 1) }, { onColumnsChange(columns + 1) })
                                 StepperRow("行数", "$gridRows", gridRows > SettingsStore.MIN_ROWS, gridRows < SettingsStore.MAX_ROWS, { onGridRowsChange(gridRows - 1) }, { onGridRowsChange(gridRows + 1) })

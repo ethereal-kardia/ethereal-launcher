@@ -126,6 +126,7 @@ fun HomeGrid(
     onOpenDrawer: () -> Unit = {},
     onEmptyLongPress: () -> Unit = {},
     pages: Int = 1,
+    landscape: Boolean = false,
     scrollStateIn: ScrollState? = null,
     modifier: Modifier = Modifier
 ) {
@@ -254,9 +255,9 @@ fun HomeGrid(
             }
             val spot = best ?: return false
             dragRects[pid] = spot
-            widgetManager.setGridRect(pid, spot)
+            widgetManager.setGridRect(pid, spot, landscape)
             dragRects[selfId] = selfCand
-            widgetManager.setGridRect(selfId, selfCand)
+            widgetManager.setGridRect(selfId, selfCand, landscape)
             return true
         }
 
@@ -304,7 +305,7 @@ fun HomeGrid(
             val defSX = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns) * sub
             val defSY = ceil(minDp.second / cellHdp).toInt().coerceIn(1, 8) * sub
             val dragged = dragRects[id]
-            val base = dragged ?: widgetManager.gridRect(id)
+            val base = dragged ?: widgetManager.gridRect(id, landscape)
             val rect: WidgetGrid = if (base != null) {
                 val sx = base.spanX.coerceIn(1, totalCols * sub)
                 val sy = base.spanY.coerceIn(1, 16 * sub)
@@ -326,7 +327,7 @@ fun HomeGrid(
                 is GridItem.AppItem -> "app:" + item.app.component.flattenToString()
                 is GridItem.FolderItem -> "folder:" + item.folder.id
             }
-            val saved = dragPositions[itemKey] ?: HomeLayoutStore.position(ctx, itemKey)
+            val saved = dragPositions[itemKey] ?: HomeLayoutStore.position(ctx, itemKey, landscape)
             var pr = 0
             var pc = 0
             var found = false
@@ -403,8 +404,8 @@ fun HomeGrid(
             // 自動配置されたウィジェットはその位置を確定保存する（他のウィジェットが動いて空きができても勝手に移動しない）
             widgetViews.forEach { hv ->
                 val id = hv.appWidgetId
-                if (dragRects[id] == null && widgetManager.gridRect(id) == null) {
-                    effective[id]?.let { widgetManager.setGridRect(id, it) }
+                if (dragRects[id] == null && widgetManager.gridRect(id, landscape) == null) {
+                    effective[id]?.let { widgetManager.setGridRect(id, it, landscape) }
                 }
             }
         }
@@ -593,7 +594,7 @@ fun HomeGrid(
                                         dragRects[wid] = st
                                     }
                                 } else if (st != null && cur != null && cur != st && !conflict) {
-                                    widgetManager.setGridRect(wid, cur)
+                                    widgetManager.setGridRect(wid, cur, landscape)
                                     pendingGridUndo = GridUndo(listOf(wid to st), "移動")
                                 } else if (st != null) {
                                     dragRects[wid] = st
@@ -769,7 +770,7 @@ fun HomeGrid(
                                             }
                                             dragPositions.remove(itemKey)
                                             if (!conflict) {
-                                                HomeLayoutStore.setPosition(ctx, itemKey, cur.first, cur.second)
+                                                HomeLayoutStore.setPosition(ctx, itemKey, cur.first, cur.second, landscape)
                                             }
                                         }
                                     }
@@ -984,7 +985,7 @@ fun HomeGrid(
                                                             if (st != null) dragRects[id] = st
                                                         }
                                                     } else if (st != null && cur != null && cur != st) {
-                                                        widgetManager.setGridRect(id, cur)
+                                                        widgetManager.setGridRect(id, cur, landscape)
                                                         pendingGridUndo = GridUndo(listOf(id to st), "移動")
                                                     }
                                                     lastCand = null
@@ -1005,7 +1006,7 @@ fun HomeGrid(
                                     dragConflictPartner = pid
                                 }
                                 val commitResize: (WidgetGrid?, WidgetGrid) -> Unit = { old, g ->
-                                    widgetManager.setGridRect(id, g)
+                                    widgetManager.setGridRect(id, g, landscape)
                                     if (old != null) pendingGridUndo = GridUndo(listOf(id to old), "サイズ変更")
                                 }
                                 WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
@@ -1158,7 +1159,7 @@ fun HomeGrid(
                         pendingGridUndo = null
                         gridUndo.items.forEach { (wid, g) ->
                             dragRects[wid] = g
-                            widgetManager.setGridRect(wid, g)
+                            widgetManager.setGridRect(wid, g, landscape)
                         }
                     }) {
                         Text("元に戻す", color = Color(0xFF7FE3EE), fontWeight = FontWeight.Bold, fontSize = 13.sp)

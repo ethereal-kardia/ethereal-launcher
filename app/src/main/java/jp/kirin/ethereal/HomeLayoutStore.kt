@@ -6,8 +6,10 @@ import android.content.Context
 object HomeLayoutStore {
     private const val PREFS = "ethereal_home_layout"
 
-    fun position(ctx: Context, key: String): Pair<Int, Int>? {
-        val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("p_$key", null) ?: return null
+    private fun prefKey(key: String, landscape: Boolean) = (if (landscape) "p_L_" else "p_") + key
+
+    fun position(ctx: Context, key: String, landscape: Boolean = false): Pair<Int, Int>? {
+        val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(prefKey(key, landscape), null) ?: return null
         val parts = raw.split(",")
         if (parts.size != 2) return null
         val c = parts[0].toIntOrNull() ?: return null
@@ -15,14 +17,14 @@ object HomeLayoutStore {
         return c to r
     }
 
-    fun setPosition(ctx: Context, key: String, col: Int, row: Int) {
+    fun setPosition(ctx: Context, key: String, col: Int, row: Int, landscape: Boolean = false) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString("p_$key", "$col,$row").apply()
+            .edit().putString(prefKey(key, landscape), "$col,$row").apply()
     }
 
-    fun clear(ctx: Context, key: String) {
+    fun clear(ctx: Context, key: String, landscape: Boolean = false) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove("p_$key").apply()
+            .edit().remove(prefKey(key, landscape)).apply()
     }
 
     /** 保存済みのアイコン配置をすべて消して自動整列に戻す */

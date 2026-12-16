@@ -110,6 +110,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -161,7 +162,9 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var pendingId by remember { mutableStateOf(-1) }
     // 設定（SettingsStore に永続化）
     var settingsOpen by remember { mutableStateOf(false) }
-    var columns by remember { mutableIntStateOf(SettingsStore.gridColumns(activity)) }
+    // 縦向き/横向きでホームの配列(列数・行数・アイコン配置)を別々に保存する
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var columns by remember(landscape) { mutableIntStateOf(SettingsStore.gridColumns(activity, landscape)) }
     var drawerColumns by remember { mutableIntStateOf(SettingsStore.drawerColumns(activity)) }
     var clockVisible by remember { mutableStateOf(SettingsStore.clockVisible(activity)) }
     var homeLabelsVisible by remember { mutableStateOf(SettingsStore.homeLabelsVisible(activity)) }
@@ -169,7 +172,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var iconScale by remember { mutableIntStateOf(SettingsStore.iconScale(activity)) }
     var widgetPadding by remember { mutableIntStateOf(SettingsStore.widgetPadding(activity)) }
     var subgridStep by remember { mutableIntStateOf(SettingsStore.subgridStep(activity)) }
-    var gridRows by remember { mutableIntStateOf(SettingsStore.gridRows(activity)) }
+    var gridRows by remember(landscape) { mutableIntStateOf(SettingsStore.gridRows(activity, landscape)) }
     var searchVisible by remember { mutableStateOf(SettingsStore.searchVisible(activity)) }
     var homePages by remember { mutableIntStateOf(SettingsStore.homePages(activity)) }
     var dockRows by remember { mutableIntStateOf(SettingsStore.dockRows(activity)) }
@@ -304,7 +307,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             val ok = data != null && BackupManager.importJson(activity, data)
             if (ok) {
                 // 画面状態を読み直す
-                columns = SettingsStore.gridColumns(activity)
+                columns = SettingsStore.gridColumns(activity, landscape)
                 drawerColumns = SettingsStore.drawerColumns(activity)
                 clockVisible = SettingsStore.clockVisible(activity)
                 homeLabelsVisible = SettingsStore.homeLabelsVisible(activity)
@@ -312,7 +315,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 iconScale = SettingsStore.iconScale(activity)
                 widgetPadding = SettingsStore.widgetPadding(activity)
                 subgridStep = SettingsStore.subgridStep(activity)
-                gridRows = SettingsStore.gridRows(activity)
+                gridRows = SettingsStore.gridRows(activity, landscape)
                 searchVisible = SettingsStore.searchVisible(activity)
                 homePages = SettingsStore.homePages(activity)
                 dockRows = SettingsStore.dockRows(activity)
@@ -422,6 +425,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             columns = columns,
             rows = gridRows,
             pages = homePages,
+            landscape = landscape,
             dockKeys = dockKeys,
             dockRows = dockRows,
             dockThickness = dockThickness,
@@ -655,8 +659,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onDockPosPortraitChange = { dockPosPortrait = it; SettingsStore.setDockPosPortrait(activity, it) },
             onDockPosLandscapeChange = { dockPosLandscape = it; SettingsStore.setDockPosLandscape(activity, it) },
             onDockScrollWithChange = { dockScrollWith = it; SettingsStore.setDockScrollWithContent(activity, it) },
-            onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it) },
-            onGridRowsChange = { gridRows = it; SettingsStore.setGridRows(activity, it) },
+            onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it, landscape) },
+            onGridRowsChange = { gridRows = it; SettingsStore.setGridRows(activity, it, landscape) },
             onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
             onClockVisibleChange = { clockVisible = it; SettingsStore.setClockVisible(activity, it) },
             onSearchVisibleChange = { searchVisible = it; SettingsStore.setSearchVisible(activity, it) },
@@ -907,6 +911,7 @@ fun HomeContent(
     columns: Int,
     rows: Int,
     pages: Int = 1,
+    landscape: Boolean = false,
     dockKeys: List<String> = emptyList(),
     dockRows: Int = 1,
     dockThickness: Int = 0,
@@ -1103,6 +1108,7 @@ fun HomeContent(
                     columns = columns,
                     rowsMin = rows,
                     pages = pages,
+                    landscape = landscape,
                     scrollStateIn = homeScroll,
                     labelsVisible = labelsVisible,
                     scale = iconScale,
