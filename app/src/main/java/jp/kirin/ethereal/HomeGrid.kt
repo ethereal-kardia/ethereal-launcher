@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntSize
@@ -681,14 +682,22 @@ fun HomeGrid(
                             is GridItem.FolderItem -> onFolderClick(item.scope, item.folder)
                         }
                     }
+                    val lifted = dragPositions.containsKey(itemKey)
+                    // 押し込みは少し縮む、長押しドラッグ中は持ち上がって大きく＋最前面
                     val pressScale by animateFloatAsState(
-                        targetValue = if (pressedKey == itemKey) 0.90f else 1f,
+                        targetValue = if (lifted) 1.12f else if (pressedKey == itemKey) 0.90f else 1f,
                         label = "itemPressScale"
                     )
                     Box(
                         Modifier.offset(x = 8.dp + (cellWdp * col).dp, y = (cellHdp * row).dp)
                             .width(cellWdp.dp).height(cellHdp.dp)
-                            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                            .zIndex(if (lifted) 1f else 0f)
+                            .graphicsLayer {
+                                scaleX = pressScale; scaleY = pressScale
+                                shadowElevation = if (lifted) 8f * density else 0f
+                                shape = RoundedCornerShape(14.dp)
+                                clip = false
+                            }
                             .onGloballyPositioned { cellOrigins[itemKey] = it.localToRoot(Offset.Zero) }
                             .background(
                                 if (dragPositions.containsKey(itemKey)) Color.White.copy(alpha = 0.18f) else Color.Transparent,
