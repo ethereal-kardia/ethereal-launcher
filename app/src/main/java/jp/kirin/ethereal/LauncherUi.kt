@@ -19,6 +19,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -487,8 +491,14 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         )
         androidx.compose.animation.AnimatedVisibility(
             visible = drawerOpen,
-            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)),
-            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+            enter = androidx.compose.animation.slideInVertically(
+                animationSpec = androidx.compose.animation.core.tween(170),
+                initialOffsetY = { it / 14 }
+            ) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(140)),
+            exit = androidx.compose.animation.slideOutVertically(
+                animationSpec = androidx.compose.animation.core.tween(140),
+                targetOffsetY = { it / 14 }
+            ) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(110))
         ) {
             // 下のホームへタップが抜けないようにクリックを飲む
             Box(Modifier.fillMaxSize().clickable(
@@ -1274,12 +1284,45 @@ fun DrawerContent(
         enter.animateTo(1f, androidx.compose.animation.core.tween(150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
     val enterDensity = LocalDensity.current.density
+    // 上端から下へ引っ張るとドロワーが指に追従して閉じる（下スワイプで閉じる）
+    val drawerDensity = LocalDensity.current.density
+    val closeCb by rememberUpdatedState(onClose)
+    var dragDown by remember { mutableStateOf(0f) }
+    var dragOffset by remember { mutableStateOf(0f) }
+    val closeNested = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y > 0f) {
+                    dragDown += available.y
+                    dragOffset = (dragDown * 0.9f).coerceAtMost(160f * drawerDensity)
+                    if (dragDown > 70f * drawerDensity) {
+                        dragDown = 0f
+                        dragOffset = 0f
+                        closeCb()
+                    }
+                } else if (available.y < 0f) {
+                    dragDown = 0f
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                dragDown = 0f
+                if (dragOffset > 0f) {
+                    val start = dragOffset
+                    animate(start, 0f, animationSpec = tween(140)) { v, _ -> dragOffset = v }
+                    dragOffset = 0f
+                }
+                return Velocity.Zero
+            }
+        }
+    }
     Column(
         Modifier.fillMaxSize()
             .graphicsLayer {
                 alpha = enter.value
-                translationY = (1f - enter.value) * 24f * enterDensity
+                translationY = (1f - enter.value) * 24f * enterDensity + dragOffset
             }
+            .nestedScroll(closeNested)
             .background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().imePadding()
     ) {
         val focusRequester = remember { FocusRequester() }
