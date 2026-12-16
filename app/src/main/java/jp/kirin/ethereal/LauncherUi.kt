@@ -3,6 +3,7 @@ package jp.kirin.ethereal
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.text.format.DateFormat
 import android.view.ViewGroup
@@ -145,6 +146,8 @@ fun gridItemKey(item: GridItem): String = when (item) {
 @Composable
 fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity: Context, widgetManager: WidgetHostManager) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    // ホームの検索バーから開いたときだけ検索欄にフォーカスしてキーボードを出す
+    var drawerFocusSearch by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<SelectedApp?>(null) }
     var widgetTick by remember { mutableIntStateOf(0) }
@@ -409,7 +412,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             folders = homeFolders,
             appsByKey = appsByKey,
             ctx = activity,
-            onOpenDrawer = { drawerOpen = true },
+            onOpenDrawer = { drawerFocusSearch = false; drawerOpen = true },
+            onOpenSearch = { drawerFocusSearch = true; drawerOpen = true },
             onLongPress = { selected = SelectedApp(it, "home") },
             columns = columns,
             rows = gridRows,
@@ -478,6 +482,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onQueryChange = { query = it },
             onClose = {
                 drawerOpen = false
+                drawerFocusSearch = false
                 query = ""
                 drawerEdit = false
                 editSelected = emptySet()
@@ -508,7 +513,9 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 refreshTick++
                 editSelected = emptySet()
             },
-            onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id }
+            onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id },
+            focusSearch = drawerFocusSearch,
+            onFocusConsumed = { drawerFocusSearch = false }
                 )
             }
         }
@@ -878,6 +885,7 @@ fun HomeContent(
     appsByKey: Map<String, AppEntry>,
     ctx: Context,
     onOpenDrawer: () -> Unit,
+    onOpenSearch: () -> Unit = onOpenDrawer,
     onLongPress: (AppEntry) -> Unit,
     onPinch: () -> Unit,
     onOpenFolder: (String, AppFolder) -> Unit,
@@ -1017,7 +1025,7 @@ fun HomeContent(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 if (clockVisible) {
                     // 時計/日付を長押しで非表示（設定「時計を表示」で戻せる）
-                    Column(Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = onHideClock)) {
+                    Column(Modifier.weight(1f).combinedClickable(onClick = { openClockApp(ctx) }, onLongClick = onHideClock)) {
                         Text(time, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White)
                         Text(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White)
                     }
@@ -1041,7 +1049,7 @@ fun HomeContent(
                     .padding(horizontal = 16.dp)
                     .background(Color.White.copy(alpha = 0.20f), RoundedCornerShape(24.dp))
                     .combinedClickable(
-                        onClick = { onOpenDrawer() },
+                        onClick = { onOpenSearch() },
                         onLongClick = { onHideSearch() } // 長押しで非表示（設定「検索バーを表示」で戻せる）
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1165,7 +1173,9 @@ fun DrawerContent(
     onToggleSelect: (String) -> Unit,
     onCreateFolderClick: () -> Unit,
     onHideApps: (List<String>) -> Unit,
-    onOpenFolder: (String, AppFolder) -> Unit
+    onOpenFolder: (String, AppFolder) -> Unit,
+    focusSearch: Boolean = false,
+    onFocusConsumed: () -> Unit = {}
 ) {
     // 表示時にふわっと出す（透明度+わずかに下から）
     val enter = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -1182,6 +1192,15 @@ fun DrawerContent(
             .background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().imePadding()
     ) {
         val focusRequester = remember { FocusRequester() }
+        val softKb = LocalSoftwareKeyboardController.current
+        LaunchedEffect(focusSearch) {
+            if (focusSearch) {
+                delay(120) // スライドインが始まってからフォーカス
+                runCatching { focusRequester.requestFocus() }
+                softKb?.show()
+                onFocusConsumed()
+            }
+        }
         val tokens = SearchUtil.tokens(query)
         // 一致の強い順（先頭一致→区切り直後→部分一致）に並べる
         val filtered = if (tokens.isEmpty()) apps else apps.filter { app ->
@@ -1710,4 +1729,11 @@ private fun AppDialogRow(icon: ImageVector, label: String, tint: Color, onClick:
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
     }
+}
+
+/** 時計/日付タップでシステムの時計アプリを開く（無ければアラーム画面のIntentで代用） */
+private fun openClockApp(ctx: Context) {
+    val launch = ctx.packageManager.getLaunchIntentForPackage("com.android.deskclock")
+        ?: Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+    runCatching { ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
