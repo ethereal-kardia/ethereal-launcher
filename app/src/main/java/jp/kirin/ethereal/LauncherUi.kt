@@ -487,7 +487,13 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 updateInfo = null
                 updateMsg = null
             },
-            onOpenSettings = { settingsOpen = true }
+            onOpenSettings = { settingsOpen = true },
+            onAddHomePage = {
+                if (homePages < SettingsStore.MAX_HOME_PAGES) {
+                    homePages += 1
+                    SettingsStore.setHomePages(activity, homePages)
+                }
+            }
         )
         androidx.compose.animation.AnimatedVisibility(
             visible = drawerOpen,
@@ -932,6 +938,7 @@ fun HomeContent(
     onPinch: () -> Unit,
     onOpenFolder: (String, AppFolder) -> Unit,
     onOpenMenu: () -> Unit,
+    onAddHomePage: () -> Unit = {},
     columns: Int,
     rows: Int,
     pages: Int = 1,
@@ -1202,6 +1209,8 @@ fun HomeContent(
                     onWidgetsChanged = onWidgetsChanged,
                     onOpenDrawer = onOpenDrawer,
                     onEmptyLongPress = onOpenMenu,
+                    onAddPage = onAddHomePage,
+                    maxPages = SettingsStore.MAX_HOME_PAGES,
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 )
             }

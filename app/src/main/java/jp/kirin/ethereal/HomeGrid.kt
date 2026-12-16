@@ -56,6 +56,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -125,6 +126,8 @@ fun HomeGrid(
     onWidgetsChanged: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onEmptyLongPress: () -> Unit = {},
+    onAddPage: () -> Unit = {},
+    maxPages: Int = 5,
     pages: Int = 1,
     landscape: Boolean = false,
     scrollStateIn: ScrollState? = null,
@@ -134,6 +137,10 @@ fun HomeGrid(
     val iconDp = listOf(36, 44, 52, 62, 72)[s]
     val cellHdp = (iconDp + 42).toFloat()
     val density = LocalDensity.current.density
+
+    // pointerInput はページ数変化で再起動させないため、最新値を State 経由で読む
+    val pageCountState = rememberUpdatedState(pages.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES))
+    val addPageState = rememberUpdatedState(onAddPage)
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val pageCount = pages.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES)
@@ -488,7 +495,7 @@ fun HomeGrid(
                 Box(
                     Modifier.width(viewportWdp * pageCount).fillMaxHeight()
                         .onGloballyPositioned { vpOrigin = it.localToRoot(Offset.Zero) }
-                        .verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, pageCount, density, subgridStep) {
+                        .verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, density, subgridStep) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         // ウィジェット領域の判定（pointerInputはスクロール後のコンテンツ座標を受け取る）
@@ -527,10 +534,14 @@ fun HomeGrid(
                                     } else if (vy > vh - edgePx) {
                                         scrollState.dispatchRawDelta(max(8f, (vy - (vh - edgePx)) * 0.3f))
                                     }
-                                    if (pageCount > 1) {
+                                    if (pageCountState.value > 1) {
                                         if (vx < edgePx) {
                                             hScroll.dispatchRawDelta(-max(8f, (edgePx - vx) * 0.3f))
                                         } else if (vx > pageWpx - edgePx) {
+                                            // 最終ページの端なら新しいページを自動追加（Nova風）
+                                            if (abs(hScroll.value - hScroll.maxValue) <= 2f && pageCountState.value < maxPages) {
+                                                addPageState.value()
+                                            }
                                             hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgePx)) * 0.3f))
                                         }
                                     }
@@ -718,7 +729,7 @@ fun HomeGrid(
                                 if (dragPositions.containsKey(itemKey)) Color.White.copy(alpha = 0.18f) else Color.Transparent,
                                 RoundedCornerShape(12.dp)
                             )
-                            .pointerInput(itemKey, cellWpx, cellHpx, pageCount) {
+                            .pointerInput(itemKey, cellWpx, cellHpx) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     pressedKey = itemKey
@@ -744,7 +755,7 @@ fun HomeGrid(
                                             accX = c.position.x - down.position.x
                                             accY = c.position.y - down.position.y
                                             // 画面端で横ページも自動スクロール（アイコンを他ページへ運べる）
-                                            if (pageCount > 1) {
+                                            if (pageCountState.value > 1) {
                                                 val rootX = (cellOrigins[itemKey]?.x ?: 0f) + c.position.x
                                                 val edge = 72f * density
                                                 val left = rootOrigin.x + edge
@@ -752,10 +763,14 @@ fun HomeGrid(
                                                 if (rootX < left) {
                                                     hScroll.dispatchRawDelta(-max(8f, (left - rootX) * 0.3f))
                                                 } else if (rootX > right) {
+                                                    // 最終ページの画面端まで持ってきたら新しいページを自動追加（Nova風）
+                                                    if (abs(hScroll.value - hScroll.maxValue) <= 2f && pageCountState.value < maxPages) {
+                                                        addPageState.value()
+                                                    }
                                                     hScroll.dispatchRawDelta(max(8f, (rootX - right) * 0.3f))
                                                 }
                                             }
-                                            val nc = (startPos.first + (accX / cellWpx).roundToInt()).coerceIn(0, totalCols - 1)
+                                            val nc = (startPos.first + (accX / cellWpx).roundToInt()).coerceIn(0, columns * pageCountState.value - 1)
                                             val nr = (startPos.second + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
                                             if (abs(accX) > cellWpx * 0.25f || abs(accY) > cellHpx * 0.25f) moved = true
                                             if (nc != startPos.first || nr != startPos.second) moved = true
