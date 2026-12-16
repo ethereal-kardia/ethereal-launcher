@@ -17,23 +17,30 @@ data class AppEntry(
 )
 
 object AppRepository {
+    /** 前回の結果。onResume ごとにアイコンを再デコード＆全リスト再コンポーズしないよう使い回す */
+    private var cached: List<AppEntry> = emptyList()
+
     /** MAIN/LAUNCHER な全アプリを取得。自アプリ(jp.kirin.ethereal)は除外。label を Collator(Locale.JAPAN) で昇順ソート */
     fun load(context: Context): List<AppEntry> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolveInfos = pm.queryIntentActivities(intent, 0)
-        
+        val old = cached.associateBy { it.component }
+
         // Filter out self-app and sort by label
         val appEntries = resolveInfos
             .filter { it.activityInfo.packageName != context.packageName }
             .map { ri ->
                 val label = ri.loadLabel(pm).toString()
                 val component = ComponentName(ri.activityInfo.packageName, ri.activityInfo.name)
-                val icon = ri.loadIcon(pm)
-                AppEntry(label, component, icon)
+                val prev = old[component]
+                // 同じアプリなら前回の AppEntry（Drawable インスタンス）を使い回して再デコードを防ぐ
+                if (prev != null && prev.label == label) prev
+                else AppEntry(label, component, ri.loadIcon(pm))
             }
             .sortedWith(compareBy(Collator.getInstance(Locale.JAPAN)) { it.label })
-        
+
+        cached = appEntries
         return appEntries
     }
 

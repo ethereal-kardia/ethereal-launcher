@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -169,6 +170,8 @@ fun HomeGrid(
         var vpOrigin by remember { mutableStateOf(Offset.Zero) }
         val widgetRootOrigin = remember { mutableStateMapOf<Int, Offset>() }
         val hapticFeedback = LocalHapticFeedback.current
+        // ホームのアイコン/フォルダを押している間の縮小フィードバック
+        var pressedKey by remember { mutableStateOf<String?>(null) }
         // 削除したウィジェットのUndo用ID（6秒間は非表示にするだけで元に戻せる）
         var pendingUndo by remember { mutableStateOf<Int?>(null) }
         // ドラッグ中に削除ボタンの上まで持ってきたか（そのまま離すと削除）
@@ -678,9 +681,14 @@ fun HomeGrid(
                             is GridItem.FolderItem -> onFolderClick(item.scope, item.folder)
                         }
                     }
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (pressedKey == itemKey) 0.90f else 1f,
+                        label = "itemPressScale"
+                    )
                     Box(
                         Modifier.offset(x = 8.dp + (cellWdp * col).dp, y = (cellHdp * row).dp)
                             .width(cellWdp.dp).height(cellHdp.dp)
+                            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                             .onGloballyPositioned { cellOrigins[itemKey] = it.localToRoot(Offset.Zero) }
                             .background(
                                 if (dragPositions.containsKey(itemKey)) Color.White.copy(alpha = 0.18f) else Color.Transparent,
@@ -689,6 +697,8 @@ fun HomeGrid(
                             .pointerInput(itemKey, cellWpx, cellHpx, pageCount) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
+                                    pressedKey = itemKey
+                                    try {
                                     val longPress = awaitLongPressOrCancellation(down.id)
                                     if (longPress == null) {
                                         // 指が離れていればタップ、押したままならスクロール等なので無視
@@ -745,6 +755,7 @@ fun HomeGrid(
                                             }
                                         }
                                     }
+                                    } finally { pressedKey = null }
                                 }
                             },
                         contentAlignment = Alignment.TopCenter
