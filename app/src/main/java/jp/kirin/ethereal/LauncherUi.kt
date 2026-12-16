@@ -297,15 +297,38 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
     var updateBusy by remember { mutableStateOf(false) }
     var updateMsg by remember { mutableStateOf<String?>(null) }
+    var updateCheckBusy by remember { mutableStateOf(false) }
+    var updateCheckMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    fun currentVersion(): String = runCatching {
+        activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
+    }.getOrDefault("")
+    // バナー/設定ダイアログ共通の更新実行（失敗後も再試行できる）
+    val startUpdate: () -> Unit = {
+        val info = updateInfo
+        if (info != null && !updateBusy) {
+            updateBusy = true
+            updateMsg = null
+            updateCheckMsg = "ダウンロード中…"
+            scope.launch {
+                val file = withContext(Dispatchers.IO) { UpdateChecker.download(activity, info.url) }
+                updateBusy = false
+                if (file != null) {
+                    val ok = runCatching { activity.startActivity(UpdateChecker.installIntent(activity, file)) }.isSuccess
+                    updateMsg = if (ok) "インストーラを開いた" else "インストーラを開けなかった"
+                } else {
+                    updateMsg = "ダウンロード失敗"
+                }
+                updateCheckMsg = updateMsg
+            }
+        }
+    }
     LaunchedEffect(resumeTick) {
-        val ver = runCatching {
-            activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
-        }.getOrDefault("")
+        val ver = currentVersion()
         updateInfo = withContext(Dispatchers.IO) { UpdateChecker.checkUpdate(ver) }
             ?.takeIf { it.version != SettingsStore.dismissedUpdateVersion(activity) }
-        // すでに最新版へ更新済みなら残留バナーを消す
-        if (updateInfo == null) updateMsg = null
+        // 既に最新版へ更新済みなら残留バナーを消す。失敗メッセージも再表示時にリセットして再試行可能に
+        updateMsg = null
     }
 
     LaunchedEffect(homeReset) {
@@ -394,23 +417,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             updateVersion = updateInfo?.version,
             updateBusy = updateBusy,
             updateMsg = updateMsg,
-            onUpdate = {
-                val info = updateInfo
-                if (info != null && !updateBusy) {
-                    updateBusy = true
-                    updateMsg = null
-                    scope.launch {
-                        val file = withContext(Dispatchers.IO) { UpdateChecker.download(activity, info.url) }
-                        updateBusy = false
-                        if (file != null) {
-                            val ok = runCatching { activity.startActivity(UpdateChecker.installIntent(activity, file)) }.isSuccess
-                            updateMsg = if (ok) "インストーラを開いた" else "インストーラを開けなかった"
-                        } else {
-                            updateMsg = "ダウンロード失敗"
-                        }
-                    }
-                }
-            },
+            onUpdate = startUpdate,
             onDismissUpdate = {
                 updateInfo?.version?.let { SettingsStore.setDismissedUpdateVersion(activity, it) }
                 updateInfo = null
@@ -498,6 +505,33 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             backupMsg = backupMsg,
             onBackup = { exportLauncher.launch("ethereal-backup.json") },
             onRestore = { importLauncher.launch(arrayOf("application/json")) },
+            updateVersion = updateInfo?.version,
+            updateBusy = updateBusy,
+            updateChecking = updateCheckBusy,
+            updateStatusMsg = updateCheckMsg,
+            onCheckUpdate = {
+                if (!updateCheckBusy) {
+                    updateCheckBusy = true
+                    updateCheckMsg = null
+                    scope.launch {
+                        val ver = currentVersion()
+                        val res = withContext(Dispatchers.IO) { UpdateChecker.checkDetailed(ver) }
+                        updateCheckBusy = false
+                        when (res.status) {
+                            UpdateStatus.AVAILABLE -> {
+                                updateInfo = res.info
+                                // 「×」で閉じた後でも設定から再確認したらバナーを復活させる
+                                SettingsStore.setDismissedUpdateVersion(activity, "")
+                                updateMsg = null
+                                updateCheckMsg = "新しいバージョン v${res.info?.version} が見つかった"
+                            }
+                            UpdateStatus.UP_TO_DATE -> updateCheckMsg = "最新版です (v$ver)"
+                            UpdateStatus.FAILED -> updateCheckMsg = "確認失敗（通信エラー）"
+                        }
+                    }
+                }
+            },
+            onUpdate = startUpdate,
             onDismiss = { settingsOpen = false }
         )
     }
@@ -745,8 +779,8 @@ fun HomeContent(
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
                 )
-                if (!updateBusy && updateMsg == null) {
-                    TextButton(onClick = onUpdate) { Text("更新", color = Color.White) }
+                if (!updateBusy) {
+                    TextButton(onClick = onUpdate) { Text(if (updateMsg == null) "更新" else "再試行", color = Color.White) }
                 }
                 IconButton(onClick = onDismissUpdate, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "更新通知を閉じる", tint = Color.White)

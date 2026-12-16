@@ -45,6 +45,12 @@ fun SettingsDialog(
     backupMsg: String? = null,
     onBackup: () -> Unit = {},
     onRestore: () -> Unit = {},
+    updateVersion: String? = null,
+    updateBusy: Boolean = false,
+    updateChecking: Boolean = false,
+    updateStatusMsg: String? = null,
+    onCheckUpdate: () -> Unit = {},
+    onUpdate: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val iconLabels = listOf("小", "中", "大", "特大", "最大")
@@ -148,6 +154,25 @@ fun SettingsDialog(
                             onClick = { onWidgetPaddingChange(pad) }
                         )
                     }
+                }
+
+                Text("アップデート", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (updateVersion != null) {
+                        TextButton(onClick = onUpdate, enabled = !updateBusy && !updateChecking) {
+                            Text(if (updateBusy) "ダウンロード中…" else "v$updateVersion に更新")
+                        }
+                    }
+                    TextButton(onClick = onCheckUpdate, enabled = !updateBusy && !updateChecking) {
+                        Text(if (updateChecking) "確認中…" else "更新を確認")
+                    }
+                }
+                if (updateStatusMsg != null) {
+                    Text(updateStatusMsg, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
                 }
 
                 Text("バックアップと復元", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))

@@ -11,6 +11,9 @@ import java.net.URL
 
 data class UpdateInfo(val version: String, val url: String)
 
+enum class UpdateStatus { AVAILABLE, UP_TO_DATE, FAILED }
+data class UpdateCheckResult(val status: UpdateStatus, val info: UpdateInfo? = null)
+
 object UpdateChecker {
     const val RELEASES_API = "https://api.github.com/repos/ethereal-kardia/ethereal-launcher/releases/latest"
 
@@ -46,16 +49,24 @@ object UpdateChecker {
         }
     }
 
-    fun checkUpdate(currentVersion: String): UpdateInfo? {
-        val latest = fetchLatest() ?: return null
+    fun isNewer(currentVersion: String, latestVersion: String): Boolean {
         val currentParts = currentVersion.split("\\.".toRegex()).take(3).map { it.toIntOrNull() ?: 0 }.let { it + List(3 - it.size) { 0 } }
-        val latestParts = latest.version.split("\\.".toRegex()).take(3).map { it.toIntOrNull() ?: 0 }.let { it + List(3 - it.size) { 0 } }
+        val latestParts = latestVersion.split("\\.".toRegex()).take(3).map { it.toIntOrNull() ?: 0 }.let { it + List(3 - it.size) { 0 } }
         for (i in 0..2) {
-            if (currentParts[i] < latestParts[i]) return latest
-            if (currentParts[i] > latestParts[i]) return null
+            if (currentParts[i] < latestParts[i]) return true
+            if (currentParts[i] > latestParts[i]) return false
         }
-        return null
+        return false
     }
+
+    /** 通信失敗と最新版を区別して返す（設定画面の「更新を確認」用） */
+    fun checkDetailed(currentVersion: String): UpdateCheckResult {
+        val latest = fetchLatest() ?: return UpdateCheckResult(UpdateStatus.FAILED)
+        return if (isNewer(currentVersion, latest.version)) UpdateCheckResult(UpdateStatus.AVAILABLE, latest)
+        else UpdateCheckResult(UpdateStatus.UP_TO_DATE)
+    }
+
+    fun checkUpdate(currentVersion: String): UpdateInfo? = checkDetailed(currentVersion).info
 
     fun download(context: Context, url: String): File? {
         val dest = File(context.cacheDir, "update").apply { mkdirs() }.let { File(it, "ethereal.apk") }
