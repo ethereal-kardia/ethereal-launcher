@@ -80,6 +80,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * ウィジェットは左上ハンドルで移動、右下ハンドルでスパン単位のリサイズ。位置はWidgetHostManagerに永続化。
  * アプリ/フォルダはウィジェットが占有していないマスへ行優先で自動整列する。
  */
+/** 移動/リサイズのUndo情報（対象ウィジェットと元の配置） */
+private data class GridUndo(val items: List<Pair<Int, WidgetGrid>>, val label: String)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeGrid(
@@ -118,6 +121,15 @@ fun HomeGrid(
         val dragLastCand = remember { mutableMapOf<Int, WidgetGrid>() }
         // 長押しで編集モードに入ったウィジェットのID（null=通常）
         var editingWidget by remember { mutableStateOf<Int?>(null) }
+        // 移動/リサイズのUndo（6秒間）
+        var pendingGridUndo by remember { mutableStateOf<GridUndo?>(null) }
+        LaunchedEffect(pendingGridUndo) {
+            val u = pendingGridUndo
+            if (u != null) {
+                kotlinx.coroutines.delay(6000)
+                if (pendingGridUndo === u) pendingGridUndo = null
+            }
+        }
         // 削除したウィジェットのUndo用ID（6秒間は非表示にするだけで元に戻せる）
         var pendingUndo by remember { mutableStateOf<Int?>(null) }
         LaunchedEffect(pendingUndo) {
@@ -423,14 +435,20 @@ fun HomeGrid(
                                         cur.col < o.col + o.spanX && cur.col + cur.spanX > o.col &&
                                         cur.row < o.row + o.spanY && cur.row + cur.spanY > o.row
                                 })
+                                val partnerOld = dragConflictPartner?.let { pid -> latestRects[pid]?.let { pid to it } }
                                 dragConflictWidget = null
                                 dragConflictPartner = null
                                 dragLastCand.remove(wid)
                                 if (st != null && conflict && lastCand != null) {
                                     // 重なり → 相手を空きマスへ押しのけて確定を試みる。ダメなら元位置へ戻す
-                                    if (!displaceOnDrop(wid, lastCand)) dragRects[wid] = st
+                                    if (displaceOnDrop(wid, lastCand)) {
+                                        pendingGridUndo = GridUndo(listOfNotNull(wid to st, partnerOld), "移動")
+                                    } else {
+                                        dragRects[wid] = st
+                                    }
                                 } else if (st != null && cur != null && cur != st && !conflict) {
                                     widgetManager.setGridRect(wid, cur)
+                                    pendingGridUndo = GridUndo(listOf(wid to st), "移動")
                                 } else if (st != null) {
                                     dragRects[wid] = st
                                 }
@@ -746,16 +764,20 @@ fun HomeGrid(
                                                     val st = start
                                                     val cur = dragRects[id]
                                                     val conflict = dragConflictWidget == id
+                                                    val partnerOld = dragConflictPartner?.let { pid -> latestRects[pid]?.let { pid to it } }
                                                     dragConflictWidget = null
                                                     dragConflictPartner = null
                                                     if (conflict) {
                                                         // 重なり → 相手を空きマスへ押しのけて確定を試みる。ダメなら元位置へ戻す
                                                         val lc = lastCand
-                                                        if (lc == null || !displaceOnDrop(id, lc)) {
+                                                        if (lc != null && displaceOnDrop(id, lc)) {
+                                                            if (st != null) pendingGridUndo = GridUndo(listOfNotNull(id to st, partnerOld), "移動")
+                                                        } else {
                                                             if (st != null) dragRects[id] = st
                                                         }
                                                     } else if (st != null && cur != null && cur != st) {
                                                         widgetManager.setGridRect(id, cur)
+                                                        pendingGridUndo = GridUndo(listOf(id to st), "移動")
                                                     }
                                                     lastCand = null
                                                 },
@@ -769,14 +791,18 @@ fun HomeGrid(
                                         }
                                 )
                                 // リサイズハンドル: 4辺+4隅の8方向
-                                WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 60.dp, 20.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 60.dp, 20.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 20.dp, 60.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 20.dp, 60.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
+                                val commitResize: (WidgetGrid?, WidgetGrid) -> Unit = { old, g ->
+                                    widgetManager.setGridRect(id, g)
+                                    if (old != null) pendingGridUndo = GridUndo(listOf(id to old), "サイズ変更")
+                                }
+                                WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 60.dp, 20.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 60.dp, 20.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 20.dp, 60.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 20.dp, 60.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
                                 // リサイズ/移動中は現在の位置とサイズを表示
                                 if (resizingWidget == id || draggingWidget == id) {
                                     Box(
@@ -876,6 +902,28 @@ fun HomeGrid(
                     }
                 }
             }
+            // 移動/リサイズ直後の「元に戻す」バー
+            val gridUndo = pendingGridUndo
+            if (gridUndo != null && pendingUndo == null) {
+                Row(
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = 96.dp)
+                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(24.dp))
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${gridUndo.label}しました", color = Color.White, fontSize = 13.sp)
+                    TextButton(onClick = {
+                        pendingGridUndo = null
+                        gridUndo.items.forEach { (wid, g) ->
+                            dragRects[wid] = g
+                            widgetManager.setGridRect(wid, g)
+                        }
+                    }) {
+                        Text("元に戻す", color = Color(0xFF7FE3EE), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
             // 削除直後に「元に戻す」バーを出す
             val undoId = pendingUndo
             if (undoId != null) {
@@ -920,7 +968,7 @@ private fun BoxScope.WidgetResizeHandle(
     haptic: HapticFeedback,
     onStart: () -> Unit,
     onEnd: () -> Unit,
-    onCommit: (WidgetGrid) -> Unit
+    onCommit: (WidgetGrid?, WidgetGrid) -> Unit
 ) {
     Box(
         Modifier.align(alignment).size(w, h)
@@ -979,7 +1027,7 @@ private fun BoxScope.WidgetResizeHandle(
                     onDragEnd = {
                         onEnd()
                         val cur = dragRects[id]
-                        if (cur != null && cur != start) onCommit(cur)
+                        if (cur != null && cur != start) onCommit(start, cur)
                     },
                     onDragCancel = {
                         onEnd()
