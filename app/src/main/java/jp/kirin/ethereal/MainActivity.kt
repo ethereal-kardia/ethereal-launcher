@@ -31,7 +31,12 @@ class MainActivity : ComponentActivity() {
                 homeReset = homeResetState,
                 resumeTick = resumeTickState,
                 activity = this,
-                widgetManager = widgetManager
+                widgetManager = widgetManager,
+                onReloadApps = {
+                    lifecycleScope.launch {
+                        appsState.value = withContext(Dispatchers.IO) { AppRepository.load(this@MainActivity) }
+                    }
+                }
             )
         }
     }

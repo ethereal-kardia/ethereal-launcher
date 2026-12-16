@@ -392,6 +392,9 @@ private fun HiddenAppRow(
     isDisabled: Boolean,
     hidden: Boolean,
     busy: Boolean,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {},
     onToggleHidden: (Boolean) -> Unit,
     onSetEnabled: () -> Unit,
     onUninstall: () -> Unit
@@ -400,38 +403,44 @@ private fun HiddenAppRow(
         runCatching { app.icon.toBitmap(72, 72).asImageBitmap() }.getOrNull()
     }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        Modifier.fillMaxWidth()
+            .then(if (selecting) Modifier.clickable { onToggleSelect() } else Modifier)
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (selecting) {
+            Checkbox(checked = selected, onCheckedChange = { onToggleSelect() }, colors = DarkCheckboxColors)
+        }
         if (bmp != null) {
-            Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(32.dp))
+            Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(30.dp))
         }
-        Column(
-            Modifier.weight(1f).padding(start = 8.dp)
-                .then(if (!isDisabled) Modifier.clickable { onToggleHidden(!hidden) } else Modifier)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(app.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                if (isDisabled) {
-                    Text("無効", fontSize = 10.sp, color = DDanger, modifier = Modifier.padding(start = 6.dp))
-                }
-            }
-            Row {
-                TextButton(
-                    onClick = onSetEnabled,
-                    enabled = !busy,
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                    modifier = Modifier.height(28.dp)
-                ) { Text(if (isDisabled) "有効化" else "無効化", color = DAccent, fontSize = 11.sp, maxLines = 1) }
-                TextButton(
-                    onClick = onUninstall,
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                    modifier = Modifier.height(28.dp)
-                ) { Text("アンインストール", color = DDanger, fontSize = 11.sp, maxLines = 1) }
-            }
+        Text(
+            app.label,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f).padding(start = 8.dp)
+                .then(if (!selecting && !isDisabled) Modifier.clickable { onToggleHidden(!hidden) } else Modifier)
+        )
+        if (isDisabled) {
+            Text("無効", fontSize = 10.sp, color = DDanger, modifier = Modifier.padding(end = 4.dp))
         }
-        if (!isDisabled) {
-            Checkbox(checked = hidden, onCheckedChange = onToggleHidden, colors = DarkCheckboxColors)
+        if (!selecting) {
+            TextButton(
+                onClick = onSetEnabled,
+                enabled = !busy,
+                contentPadding = PaddingValues(horizontal = 6.dp),
+                modifier = Modifier.height(30.dp)
+            ) { Text(if (isDisabled) "有効化" else "無効化", color = DAccent, fontSize = 11.sp, maxLines = 1) }
+            TextButton(
+                onClick = onUninstall,
+                contentPadding = PaddingValues(horizontal = 6.dp),
+                modifier = Modifier.height(30.dp)
+            ) { Text("アンインストール", color = DDanger, fontSize = 11.sp, maxLines = 1) }
+            if (!isDisabled) {
+                Checkbox(checked = hidden, onCheckedChange = onToggleHidden, colors = DarkCheckboxColors)
+            }
         }
     }
 }
@@ -449,6 +458,9 @@ fun HiddenAppsDialog(
     var query by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var confirmUninstall by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // tick 更新で無効化中アプリを取り直す
     val disabledApps = remember(tick) {
@@ -456,8 +468,11 @@ fun HiddenAppsDialog(
     }
     val tokens = SearchUtil.tokens(query)
     val matches = { label: String -> SearchUtil.matches(label, tokens) }
-    val filtered = if (tokens.isEmpty()) apps else apps.filter { a -> matches(a.label) }
     val disabledFiltered = disabledApps.filter { a -> matches(a.label) }
+    val disabledKeys = disabledApps.map { it.component.flattenToString() }.toSet()
+    // 無効化済みは上の「無効化中」セクションに出すので通常一覧からは外す
+    val filtered = (if (tokens.isEmpty()) apps else apps.filter { a -> matches(a.label) })
+        .filter { !disabledKeys.contains(it.component.flattenToString()) }
     val listState = rememberLazyListState()
     // 無効化で先頭に項目が増えるとLazyColumnがキー維持でスクロールされ先頭が隠れる → 毎回先頭へ
     LaunchedEffect(tick) { if (tick > 0) listState.scrollToItem(0) }
@@ -487,6 +502,73 @@ fun HiddenAppsDialog(
         }
     }
 
+    // 選択中のアプリに一括適用（無効化 or アンインストール）
+    val batch: (Boolean) -> Unit = { disable ->
+        val target = (disabledFiltered + filtered).filter { selected.contains(it.component.flattenToString()) }
+        if (!busy && target.isNotEmpty()) {
+            busy = true
+            scope.launch {
+                var okCount = 0
+                var failCount = 0
+                val hiddenToDrop = mutableListOf<String>()
+                withContext(Dispatchers.IO) {
+                    for (a in target) {
+                        val pkg = a.component.packageName
+                        val ok = if (disable) {
+                            AppAdmin.setEnabled(pkg, false)
+                        } else {
+                            AppAdmin.uninstall(pkg)
+                        }
+                        if (ok) {
+                            okCount++
+                            if (disable) {
+                                val key = a.component.flattenToString()
+                                if (hiddenKeys.contains(key)) hiddenToDrop.add(key)
+                            }
+                        } else failCount++
+                    }
+                }
+                hiddenToDrop.forEach { onToggle(it, false) }
+                busy = false
+                selected = emptySet()
+                selecting = false
+                tick++
+                onChanged()
+                val verb = if (disable) "無効化" else "アンインストール"
+                Toast.makeText(
+                    ctx,
+                    if (failCount == 0) "${okCount}件を${verb}した" else "${okCount}件を${verb}、${failCount}件はできなかった",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    if (confirmUninstall) {
+        val names = (disabledFiltered + filtered)
+            .filter { selected.contains(it.component.flattenToString()) }
+            .map { it.label }
+        DarkDialog(
+            title = "まとめてアンインストール",
+            onDismiss = { confirmUninstall = false },
+            buttons = {
+                DialogTextButton("キャンセル", color = DDim, onClick = { confirmUninstall = false })
+                DialogTextButton("アンインストール", color = DDanger, onClick = {
+                    confirmUninstall = false
+                    batch(false)
+                })
+            }
+        ) {
+            Text(
+                "${names.size}件をアンインストールする。元には戻せない。\n\n" + names.joinToString("、"),
+                color = Color.White,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+        return
+    }
+
     DarkDialog(
         title = "非表示・無効化・アンインストール",
         onDismiss = onClose,
@@ -504,8 +586,45 @@ fun HiddenAppsDialog(
             Modifier.fillMaxWidth().padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("非表示: ${hiddenKeys.size}件", color = DDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = onShowAll) { Text("すべて戻す", color = DAccent, fontSize = 12.sp) }
+            Text(
+                if (selecting) "選択中: ${selected.size}件" else "非表示: ${hiddenKeys.size}件",
+                color = DDim, fontSize = 12.sp, modifier = Modifier.weight(1f)
+            )
+            if (selecting) {
+                val allKeys = (disabledFiltered + filtered).map { it.component.flattenToString() }.toSet()
+                TextButton(onClick = {
+                    selected = if (allKeys.isNotEmpty() && selected.containsAll(allKeys)) emptySet() else allKeys
+                }) { Text(if (allKeys.isNotEmpty() && selected.containsAll(allKeys)) "全解除" else "すべて選択", color = DAccent, fontSize = 12.sp) }
+                TextButton(onClick = { selecting = false; selected = emptySet() }) {
+                    Text("終了", color = DAccent, fontSize = 12.sp)
+                }
+            } else {
+                TextButton(onClick = { selecting = true; selected = emptySet() }) {
+                    Text("選択", color = DAccent, fontSize = 12.sp)
+                }
+                TextButton(onClick = onShowAll) { Text("すべて戻す", color = DAccent, fontSize = 12.sp) }
+            }
+        }
+        if (selecting) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TextButton(
+                    onClick = { batch(true) },
+                    enabled = selected.isNotEmpty() && !busy,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.height(32.dp)
+                ) { Text("無効化", color = if (selected.isNotEmpty() && !busy) DAccent else DDim, fontSize = 12.sp) }
+                TextButton(
+                    onClick = { confirmUninstall = true },
+                    enabled = selected.isNotEmpty() && !busy,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.height(32.dp)
+                ) { Text("アンインストール", color = if (selected.isNotEmpty() && !busy) DDanger else DDim, fontSize = 12.sp) }
+                if (busy) Text("処理中…", color = DDim, fontSize = 12.sp)
+            }
         }
         if (disabledFiltered.isNotEmpty()) {
             Text(
@@ -517,11 +636,15 @@ fun HiddenAppsDialog(
         }
         LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
             items(disabledFiltered, key = { "d_" + it.component.flattenToString() }) { app ->
+                val key = app.component.flattenToString()
                 HiddenAppRow(
                     app = app,
                     isDisabled = true,
                     hidden = false,
                     busy = busy,
+                    selecting = selecting,
+                    selected = selected.contains(key),
+                    onToggleSelect = { selected = if (selected.contains(key)) selected - key else selected + key },
                     onToggleHidden = {},
                     onSetEnabled = { setEnabled(app, true) },
                     onUninstall = { AppRepository.uninstall(ctx, app) }
@@ -534,6 +657,9 @@ fun HiddenAppsDialog(
                     isDisabled = false,
                     hidden = hiddenKeys.contains(key),
                     busy = busy,
+                    selecting = selecting,
+                    selected = selected.contains(key),
+                    onToggleSelect = { selected = if (selected.contains(key)) selected - key else selected + key },
                     onToggleHidden = { onToggle(key, it) },
                     onSetEnabled = { setEnabled(app, false) },
                     onUninstall = { AppRepository.uninstall(ctx, app) }

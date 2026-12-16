@@ -20,6 +20,12 @@ object AppAdmin {
             !out.contains("Error", ignoreCase = true)
     }.getOrDefault(false)
 
+    /** アプリをアンインストール（root必須・--user 0）。成功で true */
+    fun uninstall(pkg: String): Boolean {
+        if (!PKG.matches(pkg)) return false
+        return runSu("pm uninstall --user 0 $pkg")
+    }
+
     /** アプリを無効/有効化（root必須）。成功で true */
     fun setEnabled(pkg: String, enabled: Boolean): Boolean {
         if (!PKG.matches(pkg)) return false

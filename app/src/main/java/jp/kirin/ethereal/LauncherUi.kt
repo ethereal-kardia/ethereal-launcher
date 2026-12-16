@@ -148,7 +148,7 @@ fun gridItemKey(item: GridItem): String = when (item) {
 }
 
 @Composable
-fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity: Context, widgetManager: WidgetHostManager) {
+fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity: Context, widgetManager: WidgetHostManager, onReloadApps: () -> Unit = {}) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     // ホームの検索バーから開いたときだけ検索欄にフォーカスしてキーボードを出す
     var drawerFocusSearch by remember { mutableStateOf(false) }
@@ -570,7 +570,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 AppVisibility.setHidden(activity, key, hide)
                 refreshTick++
             },
-            onChanged = { refreshTick++ },
+            onChanged = { refreshTick++; onReloadApps() },
             onShowAll = {
                 hidden.forEach { AppVisibility.setHidden(activity, it, false) }
                 refreshTick++
