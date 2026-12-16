@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -128,6 +130,8 @@ fun HomeGrid(
         var draggingWidget by remember { mutableStateOf<Int?>(null) }
         // ドラッグ中の位置が他ウィジェットと重なっているか（赤枠フィードバック用）
         var dragConflictWidget by remember { mutableStateOf<Int?>(null) }
+        // 重なっている相手のウィジェットID（相手側も赤枠でハイライト）
+        var dragConflictPartner by remember { mutableStateOf<Int?>(null) }
         // リサイズハンドル操作中のウィジェットID（サイズ表示チップ用）
         var resizingWidget by remember { mutableStateOf<Int?>(null) }
         // pointerInput のコルーチンから最新の配置を読むための共有マップ（状態ではない）
@@ -140,6 +144,13 @@ fun HomeGrid(
 
         val effective = LinkedHashMap<Int, WidgetGrid>()
         val occupied = HashSet<Long>()
+
+        fun conflictPartnerOf(cand: WidgetGrid, self: Int): Int? =
+            latestRects.entries.firstOrNull { (oid, o) ->
+                oid != self &&
+                    cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
+                    cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
+            }?.key
 
         fun inBounds(r: WidgetGrid): Boolean =
             r.col >= 0 && r.row >= 0 && r.spanX >= 1 && r.spanY >= 1 && r.col + r.spanX <= columns
@@ -339,8 +350,10 @@ fun HomeGrid(
                                     }
                                     if (conflict) {
                                         dragConflictWidget = wid
+                                        dragConflictPartner = conflictPartnerOf(cand, wid)
                                     } else {
                                         dragConflictWidget = null
+                                        dragConflictPartner = null
                                         dragRects[wid] = cand
                                     }
                                 }
@@ -356,6 +369,7 @@ fun HomeGrid(
                                         cur.row < o.row + o.spanY && cur.row + cur.spanY > o.row
                                 })
                                 dragConflictWidget = null
+                                dragConflictPartner = null
                                 if (st != null && cur != null && cur != st && !conflict) {
                                     widgetManager.setGridRect(wid, cur)
                                 } else if (st != null) {
@@ -406,6 +420,23 @@ fun HomeGrid(
                 }
             ) {
                 Box(Modifier.fillMaxWidth().height(canvasHeight)) {
+                // 編集/ドラッグ中はグリッドのガイド線を薄く出す（マス目に合わせやすく）
+                if (editingWidget != null || draggingWidget != null) {
+                    Canvas(Modifier.matchParentSize()) {
+                        val lineColor = Color.White.copy(alpha = 0.07f)
+                        val x0 = 8f * density
+                        var gx = x0
+                        while (gx <= size.width) {
+                            drawLine(lineColor, Offset(gx, 0f), Offset(gx, size.height), 1f)
+                            gx += cellWpx
+                        }
+                        var gy = 0f
+                        while (gy <= size.height) {
+                            drawLine(lineColor, Offset(0f, gy), Offset(size.width, gy), 1f)
+                            gy += cellHpx
+                        }
+                    }
+                }
                 // 編集モード中は余白タップで解除（このキャンバスは必ずビューポート以上ある）
                 if (editingWidget != null) {
                     Box(
@@ -554,12 +585,33 @@ fun HomeGrid(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            // 長押しドラッグ中は枠線だけ表示（タッチを奪わないよう pointerInput 無し）
+                            // 長押しドラッグ中は枠線+位置チップだけ表示（タッチを奪わないよう pointerInput 無し）
                             if (draggingWidget == id) {
                                 val borderColor = if (dragConflictWidget == id) Color(0xFFFF5252) else Color(0xFF7FE3EE)
                                 Box(
                                     Modifier.matchParentSize()
-                                        .border(3.dp, borderColor, RoundedCornerShape(12.dp))
+                                        .border(3.dp, borderColor, RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        Modifier.background(
+                                            if (dragConflictWidget == id) Color(0xCCFF5252) else Color.Black.copy(alpha = 0.72f),
+                                            RoundedCornerShape(8.dp)
+                                        ).padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            if (dragConflictWidget == id) "ここには置けない"
+                                            else "列${r.col + 1} 行${r.row + 1}  ${r.spanX}×${r.spanY}",
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                            }
+                            // ドラッグ位置が重なっている相手ウィジェットも赤枠で示す
+                            if (dragConflictPartner == id) {
+                                Box(
+                                    Modifier.matchParentSize()
+                                        .border(3.dp, Color(0xFFFF5252), RoundedCornerShape(12.dp))
                                 )
                             }
                             // 編集モード: 枠線 + 本体ドラッグで移動 + 削除/サイズ変更ハンドル
@@ -578,6 +630,7 @@ fun HomeGrid(
                                             var accY = 0f
                                             detectDragGestures(
                                                 onDragStart = {
+                                                    draggingWidget = id
                                                     start = dragRects[id] ?: latestRects[id]
                                                     accX = 0f
                                                     accY = 0f
@@ -600,8 +653,10 @@ fun HomeGrid(
                                                     }
                                                     if (conflict) {
                                                         dragConflictWidget = id
+                                                        dragConflictPartner = conflictPartnerOf(cand, id)
                                                     } else {
                                                         dragConflictWidget = null
+                                                        dragConflictPartner = null
                                                         dragRects[id] = cand
                                                     }
                                                 },
@@ -611,12 +666,14 @@ fun HomeGrid(
                                                     val cur = dragRects[id]
                                                     val conflict = dragConflictWidget == id
                                                     dragConflictWidget = null
+                                                    dragConflictPartner = null
                                                     if (st != null && cur != null) {
                                                         if (conflict) dragRects[id] = st else widgetManager.setGridRect(id, cur)
                                                     }
                                                 },
                                                 onDragCancel = {
                                                     dragConflictWidget = null
+                                                    dragConflictPartner = null
                                                     val st = start
                                                     if (st != null) dragRects[id] = st
                                                 }
@@ -632,14 +689,21 @@ fun HomeGrid(
                                 WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
                                 WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
                                 WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
-                                // リサイズ中は現在のサイズ（列×行）を表示
-                                if (resizingWidget == id) {
+                                // リサイズ/移動中は現在の位置とサイズを表示
+                                if (resizingWidget == id || draggingWidget == id) {
                                     Box(
                                         Modifier.align(Alignment.Center)
-                                            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                                            .background(
+                                                if (dragConflictWidget == id) Color(0xCCFF5252) else Color.Black.copy(alpha = 0.72f),
+                                                RoundedCornerShape(8.dp)
+                                            )
                                             .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Text("${r.spanX}×${r.spanY}", color = Color.White)
+                                        Text(
+                                            if (dragConflictWidget == id) "ここには置けない"
+                                            else "列${r.col + 1} 行${r.row + 1}  ${r.spanX}×${r.spanY}",
+                                            color = Color.White
+                                        )
                                     }
                                 }
                             }
