@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -54,6 +55,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Dock
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -667,67 +678,72 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             }
             if (l2.isEmpty()) null else Triple(pkg, appLabel, l2)
         }
-        AlertDialog(
-            onDismissRequest = { pickerOpen = false },
-            title = { Text("ウィジェットを追加") },
-            text = {
-                Column(Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = pickerQuery,
-                        onValueChange = { pickerQuery = it },
-                        singleLine = true,
-                        label = { Text("アプリ・ウィジェットを検索") },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                    )
-                    if (filtered.isEmpty()) {
-                        Text(if (q.isEmpty()) "ウィジェットが見つからなかった" else "「$q」に一致するウィジェットはない")
-                        return@Column
-                    }
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        filtered.forEach { (pkg, appLabel, list) ->
-                            item(key = "header/$pkg", span = { GridItemSpan(maxLineSpan) }) {
-                                Text(
-                                    "$appLabel (${list.size})",
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                                )
-                            }
-                            items(list, key = { it.provider.flattenToString() + "/" + safeWidgetLabel(it, pm) }) { info ->
-                                Column(
-                                    Modifier.fillMaxWidth()
-                                        .clickable {
-                                            pickerOpen = false
-                                            startBind(info)
-                                        }
-                                        .padding(4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Box(Modifier.fillMaxWidth().height(96.dp)) {
-                                        WidgetPreviewCard(info, activity, 140, 90)
+        DarkDialog(
+            title = "ウィジェットを追加",
+            onDismiss = { pickerOpen = false },
+            maxWidth = 560.dp,
+            buttons = {
+                DialogTextButton("キャンセル", onClick = { pickerOpen = false })
+            }
+        ) {
+            DarkSearchField(
+                value = pickerQuery,
+                onValueChange = { pickerQuery = it },
+                placeholder = "アプリ・ウィジェットを検索",
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+            )
+            if (filtered.isEmpty()) {
+                Text(
+                    if (q.isEmpty()) "ウィジェットが見つからなかった" else "「$q」に一致するウィジェットはない",
+                    color = DDim,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    filtered.forEach { (pkg, appLabel, list) ->
+                        item(key = "header/$pkg", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                "$appLabel (${list.size})",
+                                color = DAccent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                letterSpacing = 1.sp,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                            )
+                        }
+                        items(list, key = { it.provider.flattenToString() + "/" + safeWidgetLabel(it, pm) }) { info ->
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clickable {
+                                        pickerOpen = false
+                                        startBind(info)
                                     }
-                                    Text(
-                                        safeWidgetLabel(info, pm),
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
+                                    .padding(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(Modifier.fillMaxWidth().height(96.dp)) {
+                                    WidgetPreviewCard(info, activity, 140, 90)
                                 }
+                                Text(
+                                    safeWidgetLabel(info, pm),
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { pickerOpen = false }) { Text("キャンセル") }
             }
-        )
+        }
     }
 
     // フォルダの中身ダイアログ
@@ -1551,18 +1567,56 @@ fun AppDialog(
     onToggleDock: () -> Unit = {},
     scopeLabel: String
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(app.label) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+    val accent = Color(0xFF3FB8C9)
+    ScrimDialog(onDismiss = onDismiss) {
+        Surface(
+            Modifier.widthIn(max = 380.dp).fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFF12171C),
+            contentColor = Color.White,
+            shadowElevation = 16.dp
+        ) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+                // ヘッダー: アイコン + アプリ名
+                Row(
+                    Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val iconBmp = remember(app.component) {
+                        runCatching { app.icon.toBitmap(108, 108).asImageBitmap() }.getOrNull()
+                    }
+                    if (iconBmp != null) {
+                        Image(
+                            bitmap = iconBmp,
+                            contentDescription = null,
+                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                    }
+                    Text(
+                        app.label,
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 14.dp).weight(1f)
+                    )
+                }
                 val shortcuts by produceState(initialValue = emptyList<AppShortcut>(), app.component.packageName) {
                     value = withContext(Dispatchers.IO) {
                         ShortcutsHelper.shortcuts(ctx, app.component.packageName)
                     }
                 }
                 if (shortcuts.isNotEmpty()) {
-                    Text("ショートカット", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color.Gray)
+                    Text(
+                        "ショートカット",
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 4.dp)
+                    )
                     shortcuts.forEach { sc ->
                         Row(
                             Modifier.fillMaxWidth()
@@ -1570,42 +1624,44 @@ fun AppDialog(
                                     ShortcutsHelper.launch(ctx, app.component.packageName, sc.id)
                                     onDismiss()
                                 }
-                                .padding(vertical = 6.dp),
+                                .padding(horizontal = 24.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val bmp = remember(sc.id) { sc.icon?.let { runCatching { it.toBitmap(64, 64).asImageBitmap() }.getOrNull() } }
+                            val bmp = remember(sc.id) { sc.icon?.let { runCatching { it.toBitmap(72, 72).asImageBitmap() }.getOrNull() } }
                             if (bmp != null) {
-                                Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(28.dp).padding(end = 4.dp))
+                                Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)))
                             }
-                            Text(sc.label, fontSize = 14.sp)
+                            Text(
+                                sc.label,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(start = if (bmp != null) 12.dp else 0.dp)
+                            )
                         }
                     }
-                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.07f), modifier = Modifier.padding(vertical = 4.dp))
                 }
-                TextButton(onClick = { AppRepository.openAppInfo(ctx, app); onDismiss() }) {
-                    Text("アプリ情報")
+                AppDialogRow(Icons.Default.Home, if (isFavorite) "ホームから外す" else "ホームに追加", accent) { onToggleFavorite(); onDismiss() }
+                AppDialogRow(Icons.Default.Dock, if (inDock) "ドックから外す" else "ドックに追加", accent) { onToggleDock(); onDismiss() }
+                AppDialogRow(Icons.Default.DriveFileMove, "${scopeLabel}のフォルダへ移動", accent) { onMoveFolder(); onDismiss() }
+                AppDialogRow(Icons.Default.Info, "アプリ情報", accent) { AppRepository.openAppInfo(ctx, app); onDismiss() }
+                AppDialogRow(Icons.Default.VisibilityOff, "非表示にする", accent) { onHide(); onDismiss() }
+                AppDialogRow(Icons.Default.Delete, "アンインストール", Color(0xFFE57373)) { AppRepository.uninstall(ctx, app); onDismiss() }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(end = 12.dp)) {
+                    Text("閉じる", color = Color.White.copy(alpha = 0.7f))
                 }
-                TextButton(onClick = { AppRepository.uninstall(ctx, app); onDismiss() }) {
-                    Text("アンインストール")
-                }
-                TextButton(onClick = onToggleFavorite) {
-                    Text(if (isFavorite) "ホームから外す" else "ホームに追加")
-                }
-                TextButton(onClick = onToggleDock) {
-                    Text(if (inDock) "ドックから外す" else "ドックに追加")
-                }
-                TextButton(onClick = onMoveFolder) {
-                    Text("${scopeLabel}のフォルダへ移動")
-                }
-                TextButton(onClick = onHide) {
-                    Text("非表示にする")
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("キャンセル")
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun AppDialogRow(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+    }
 }
