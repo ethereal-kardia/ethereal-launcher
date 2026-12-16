@@ -164,6 +164,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             if (res.resultCode != android.app.Activity.RESULT_OK) {
                 widgetManager.discard(id)
                 pendingId = -1
+                android.widget.Toast.makeText(activity, "ウィジェットを追加できなかった", android.widget.Toast.LENGTH_SHORT).show()
             } else {
                 val ci = widgetManager.configureIntent(id)
                 if (ci != null) {

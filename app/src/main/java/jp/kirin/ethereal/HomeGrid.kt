@@ -984,6 +984,7 @@ private fun BoxScope.WidgetResizeHandle(
                 contentDescription = "サイズ変更($hLabel$vLabel)"
             }
             .pointerInput(id, dirH, dirV, cellWpx, cellHpx) {
+                var lastStepKey = ""
                 var start: WidgetGrid? = null
                 var accX = 0f
                 var accY = 0f
@@ -1037,6 +1038,12 @@ private fun BoxScope.WidgetResizeHandle(
                         } else {
                             onConflict(false, null)
                             dragRects[id] = cand
+                            // 1マス拡縮するたびに軽い触覚フィードバック
+                            val stepKey = "${cand.col},${cand.row},${cand.spanX},${cand.spanY}"
+                            if (stepKey != lastStepKey) {
+                                lastStepKey = stepKey
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                         }
                     },
                     onDragEnd = {
