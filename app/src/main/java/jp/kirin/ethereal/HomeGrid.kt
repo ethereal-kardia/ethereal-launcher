@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetHostView
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +51,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -103,6 +108,10 @@ fun HomeGrid(
         var editingWidget by remember { mutableStateOf<Int?>(null) }
         // 長押し確定〜指を離すまでのドラッグ中ウィジェットID（この間はAndroid側ビューへタッチを渡し続ける）
         var draggingWidget by remember { mutableStateOf<Int?>(null) }
+        // ドラッグ中の位置が他ウィジェットと重なっているか（赤枠フィードバック用）
+        var dragConflictWidget by remember { mutableStateOf<Int?>(null) }
+        // リサイズハンドル操作中のウィジェットID（サイズ表示チップ用）
+        var resizingWidget by remember { mutableStateOf<Int?>(null) }
         // pointerInput のコルーチンから最新の配置を読むための共有マップ（状態ではない）
         val latestRects = remember { mutableMapOf<Int, WidgetGrid>() }
         val latestColumns = remember { intArrayOf(columns) }
@@ -226,6 +235,13 @@ fun HomeGrid(
                 val h = (r.spanY * cellHdp - 4).toInt().coerceAtLeast(20)
                 widgetManager.updateWidgetOptions(id, w, h)
             }
+            // 自動配置されたウィジェットはその位置を確定保存する（他のウィジェットが動いて空きができても勝手に移動しない）
+            widgetViews.forEach { hv ->
+                val id = hv.appWidgetId
+                if (dragRects[id] == null && widgetManager.gridRect(id) == null) {
+                    effective[id]?.let { widgetManager.setGridRect(id, it) }
+                }
+            }
         }
 
         val scrollState = rememberScrollState()
@@ -260,14 +276,23 @@ fun HomeGrid(
                             // 長押し判定は WidgetTouchShield(Android側)が担う（ウィジェット自身がDOWNを消費しても検知できる）。
                             // シールドが長押しを検知したら draggingWidget が立つので、ここで指に追従して移動＆スクロール抑止。
                             val wid = hitId
+                            val edgePx = 72f * density
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
                                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                                 val st = shieldStartRects[wid]
                                 if (draggingWidget == wid && st != null) {
                                     c.consume()
+                                    // 画面端に近づいたら自動スクロール（位置計算はコンテンツ座標で行う）
+                                    val vy = c.position.y
+                                    val vh = size.height.toFloat()
+                                    if (vy < edgePx) {
+                                        scrollState.dispatchRawDelta(-max(8f, (edgePx - vy) * 0.3f))
+                                    } else if (vy > vh - edgePx) {
+                                        scrollState.dispatchRawDelta(max(8f, (vy - (vh - edgePx)) * 0.3f))
+                                    }
                                     val dx = c.position.x - down.position.x
-                                    val dy = c.position.y - down.position.y
+                                    val dy = (c.position.y + scrollState.value) - cy
                                     val cols = latestColumns[0]
                                     val nc = (st.col + (dx / cellWpx).roundToInt())
                                         .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
@@ -278,7 +303,12 @@ fun HomeGrid(
                                             cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
                                             cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
                                     }
-                                    if (!conflict) dragRects[wid] = cand
+                                    if (conflict) {
+                                        dragConflictWidget = wid
+                                    } else {
+                                        dragConflictWidget = null
+                                        dragRects[wid] = cand
+                                    }
                                 }
                                 if (!c.pressed) break
                             }
@@ -286,11 +316,12 @@ fun HomeGrid(
                                 draggingWidget = null
                                 val st = shieldStartRects[wid]
                                 val cur = dragRects[wid]
-                                val conflict = cur != null && latestRects.any { (oid, o) ->
+                                val conflict = dragConflictWidget == wid || (cur != null && latestRects.any { (oid, o) ->
                                     oid != wid &&
                                         cur.col < o.col + o.spanX && cur.col + cur.spanX > o.col &&
                                         cur.row < o.row + o.spanY && cur.row + cur.spanY > o.row
-                                }
+                                })
+                                dragConflictWidget = null
                                 if (st != null && cur != null && cur != st && !conflict) {
                                     widgetManager.setGridRect(wid, cur)
                                 } else if (st != null) {
@@ -488,13 +519,15 @@ fun HomeGrid(
                             }
                             // 長押しドラッグ中は枠線だけ表示（タッチを奪わないよう pointerInput 無し）
                             if (draggingWidget == id) {
+                                val borderColor = if (dragConflictWidget == id) Color(0xFFFF5252) else Color(0xFF7FE3EE)
                                 Box(
                                     Modifier.matchParentSize()
-                                        .border(2.dp, Color(0xFF7FE3EE), RoundedCornerShape(12.dp))
+                                        .border(3.dp, borderColor, RoundedCornerShape(12.dp))
                                 )
                             }
                             // 編集モード: 枠線 + 本体ドラッグで移動 + 削除/サイズ変更ハンドル
                             if (editing) {
+                                val haptic = LocalHapticFeedback.current
                                 Box(
                                     Modifier.matchParentSize()
                                         .border(2.dp, Color(0xFF7FE3EE), RoundedCornerShape(12.dp))
@@ -511,6 +544,7 @@ fun HomeGrid(
                                                     start = dragRects[id] ?: latestRects[id]
                                                     accX = 0f
                                                     accY = 0f
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 },
                                                 onDrag = { change, drag ->
                                                     val st = start ?: return@detectDragGestures
@@ -521,21 +555,31 @@ fun HomeGrid(
                                                     val nc = (st.col + (accX / cellWpx).roundToInt())
                                                         .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
                                                     val nr = (st.row + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
-                                                    dragRects[id] = st.copy(col = nc, row = nr)
+                                                    val cand = st.copy(col = nc, row = nr)
+                                                    val conflict = latestRects.any { (oid, o) ->
+                                                        oid != id &&
+                                                            cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
+                                                            cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
+                                                    }
+                                                    if (conflict) {
+                                                        dragConflictWidget = id
+                                                    } else {
+                                                        dragConflictWidget = null
+                                                        dragRects[id] = cand
+                                                    }
                                                 },
                                                 onDragEnd = {
+                                                    draggingWidget = null
                                                     val st = start
                                                     val cur = dragRects[id]
+                                                    val conflict = dragConflictWidget == id
+                                                    dragConflictWidget = null
                                                     if (st != null && cur != null) {
-                                                        val conflict = latestRects.any { (oid, o) ->
-                                                            oid != id &&
-                                                                cur.col < o.col + o.spanX && cur.col + cur.spanX > o.col &&
-                                                                cur.row < o.row + o.spanY && cur.row + cur.spanY > o.row
-                                                        }
                                                         if (conflict) dragRects[id] = st else widgetManager.setGridRect(id, cur)
                                                     }
                                                 },
                                                 onDragCancel = {
+                                                    dragConflictWidget = null
                                                     val st = start
                                                     if (st != null) dragRects[id] = st
                                                 }
@@ -543,14 +587,24 @@ fun HomeGrid(
                                         }
                                 )
                                 // リサイズハンドル: 4辺+4隅の8方向
-                                WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 48.dp, 16.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 48.dp, 16.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 16.dp, 48.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 16.dp, 48.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 28.dp, 28.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 28.dp, 28.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 28.dp, 28.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
-                                WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 28.dp, 28.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 60.dp, 20.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 60.dp, 20.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 20.dp, 60.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 20.dp, 60.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, { resizingWidget = id }, { resizingWidget = null }) { widgetManager.setGridRect(id, it) }
+                                // リサイズ中は現在のサイズ（列×行）を表示
+                                if (resizingWidget == id) {
+                                    Box(
+                                        Modifier.align(Alignment.Center)
+                                            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("${r.spanX}×${r.spanY}", color = Color.White)
+                                    }
+                                }
                             }
                         }
                     }
@@ -595,6 +649,9 @@ private fun BoxScope.WidgetResizeHandle(
     latestColumns: IntArray,
     latestRects: Map<Int, WidgetGrid>,
     dragRects: MutableMap<Int, WidgetGrid>,
+    haptic: HapticFeedback,
+    onStart: () -> Unit,
+    onEnd: () -> Unit,
     onCommit: (WidgetGrid) -> Unit
 ) {
     Box(
@@ -614,6 +671,8 @@ private fun BoxScope.WidgetResizeHandle(
                         start = dragRects[id] ?: latestRects[id]
                         accX = 0f
                         accY = 0f
+                        onStart()
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     },
                     onDrag = { change, drag ->
                         val st = start ?: return@detectDragGestures
@@ -650,10 +709,12 @@ private fun BoxScope.WidgetResizeHandle(
                         if (!conflict) dragRects[id] = cand
                     },
                     onDragEnd = {
+                        onEnd()
                         val cur = dragRects[id]
                         if (cur != null && cur != start) onCommit(cur)
                     },
                     onDragCancel = {
+                        onEnd()
                         start?.let { dragRects[id] = it }
                     }
                 )
@@ -679,6 +740,7 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
     private val fire = Runnable {
         if (armed && !fired) {
             fired = true
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             // ウィジェット側に押下継続をキャンセルさせる
             val cancel = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, downX, downY, 0)
             super.dispatchTouchEvent(cancel)
