@@ -165,7 +165,7 @@ fun SettingsDialog(
                                             enabled = !updateBusy && !updateChecking,
                                             colors = ButtonDefaults.buttonColors(containerColor = SAccent, contentColor = SOnAccent)
                                         ) { 
-                                            Text(if (updateBusy) "ダウンロード中…" else "v$updateVersion に更新") 
+                                            Text(if (updateBusy) "ダウンロード中…" else "v$updateVersion に更新する") 
                                         }
                                     }
                                     OutlinedButton(onClick = onCheckUpdate, enabled = !updateBusy && !updateChecking) { 

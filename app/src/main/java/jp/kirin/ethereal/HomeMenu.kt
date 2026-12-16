@@ -26,6 +26,9 @@ fun HomeMenu(
     onSelectDockApps: () -> Unit,
     onManageHidden: () -> Unit,
     onResetIconLayout: () -> Unit = {},
+    homePages: Int = 2,
+    maxHomePages: Int = 5,
+    onAddHomePage: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     ScrimDialog(onDismiss = onDismiss) {
@@ -81,6 +84,20 @@ fun HomeMenu(
                     Text("非表示のアプリを選択", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
                 }
                 
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable(enabled = homePages < maxHomePages, onClick = onAddHomePage)
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = if (homePages < maxHomePages) Color(0xFF3FB8C9) else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(22.dp))
+                    Text(
+                        if (homePages < maxHomePages) "ページを追加 ($homePages/$maxHomePages)" else "ページを追加 ($homePages/$maxHomePages 上限)",
+                        color = if (homePages < maxHomePages) Color.White else Color.White.copy(alpha = 0.4f),
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(start = 16.dp).weight(1f)
+                    )
+                }
                 Row(
                     Modifier.fillMaxWidth().clickable(onClick = onResetIconLayout).padding(horizontal = 24.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically

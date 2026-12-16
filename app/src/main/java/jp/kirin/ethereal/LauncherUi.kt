@@ -11,6 +11,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -119,7 +124,6 @@ import androidx.core.graphics.drawable.toBitmap
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -381,7 +385,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                     val ok = runCatching { activity.startActivity(UpdateChecker.installIntent(activity, file)) }.isSuccess
                     updateMsg = if (ok) "インストーラを開いた" else "インストーラを開けなかった"
                 } else {
-                    updateMsg = "ダウンロード失敗"
+                    updateMsg = "ダウンロードに失敗しました"
                 }
                 updateCheckMsg = updateMsg
             }
@@ -588,6 +592,16 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 homeMenuOpen = false
                 android.widget.Toast.makeText(activity, "アイコン配置を整列し直した", android.widget.Toast.LENGTH_SHORT).show()
             },
+            homePages = homePages,
+            maxHomePages = SettingsStore.MAX_HOME_PAGES,
+            onAddHomePage = {
+                if (homePages < SettingsStore.MAX_HOME_PAGES) {
+                    homePages += 1
+                    SettingsStore.setHomePages(activity, homePages)
+                    android.widget.Toast.makeText(activity, "ページを追加した (${homePages}/${SettingsStore.MAX_HOME_PAGES})", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                homeMenuOpen = false
+            },
             onDismiss = { homeMenuOpen = false }
         )
     }
@@ -672,7 +686,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                                 // 「×」で閉じた後でも設定から再確認したらバナーを復活させる
                                 SettingsStore.setDismissedUpdateVersion(activity, "")
                                 updateMsg = null
-                                updateCheckMsg = "新しいバージョン v${res.info?.version} が見つかった"
+                                updateCheckMsg = "新しいバージョン v${res.info?.version} があります"
                             }
                             UpdateStatus.UP_TO_DATE -> updateCheckMsg = "最新版です (v$ver)"
                             UpdateStatus.FAILED -> updateCheckMsg = "確認失敗（通信エラー）"
@@ -976,13 +990,13 @@ fun HomeContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    updateMsg ?: if (updateBusy) "ダウンロード中…" else "新しいバージョン v$updateVersion が利用可能",
+                    updateMsg ?: if (updateBusy) "ダウンロード中…" else "新しいバージョン v$updateVersion があります",
                     color = Color.White,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
                 )
                 if (!updateBusy) {
-                    TextButton(onClick = onUpdate) { Text(if (updateMsg == null) "更新" else "再試行", color = Color.White) }
+                    TextButton(onClick = onUpdate) { Text(if (updateMsg == null) "更新する" else "もう一度試す", color = Color.White) }
                 }
                 IconButton(onClick = onDismissUpdate, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "更新通知を閉じる", tint = Color.White)
@@ -1060,6 +1074,8 @@ fun HomeContent(
             }
         }
         Box(Modifier.fillMaxWidth().weight(1f).combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null, // アイコンのタップでも親に波及するため全画面リップルを消す
             onClick = {},
             onDoubleClick = onOpenDrawer
         )) {
@@ -1382,6 +1398,7 @@ fun LauncherGrid(
     var dragKey by remember { mutableStateOf<String?>(null) }
     var overKey by remember { mutableStateOf<String?>(null) }
     val currentEntries by rememberUpdatedState(entries)
+    val haptic = LocalHapticFeedback.current
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -1421,7 +1438,15 @@ fun LauncherGrid(
             if (reorderable && onReorder != null) {
                 Box(
                     Modifier.fillMaxWidth()
+                        .animateItem(
+                            placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f)
+                        )
                         .onGloballyPositioned { boundsMap[key] = it.boundsInRoot() }
+                        .graphicsLayer {
+                            val d = dragKey == key || overKey == key && dragKey != null
+                            scaleX = if (d) 1.07f else 1f
+                            scaleY = if (d) 1.07f else 1f
+                        }
                         .background(
                             when {
                                 dragKey == key -> Color.White.copy(alpha = 0.30f)
@@ -1434,6 +1459,7 @@ fun LauncherGrid(
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 val lp = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 dragKey = key
                                 overKey = null
                                 while (true) {
@@ -1463,7 +1489,7 @@ fun LauncherGrid(
                         }
                 ) { cell() }
             } else {
-                cell()
+                Box(Modifier.fillMaxWidth().animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))) { cell() }
             }
         }
     }

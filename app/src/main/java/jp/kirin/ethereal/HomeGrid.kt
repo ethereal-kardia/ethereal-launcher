@@ -424,6 +424,15 @@ fun HomeGrid(
         val scrollState = scrollStateIn ?: fallbackScroll
         val hScroll = rememberScrollState()
         val pageWpx = viewportWdp.value * density
+        var prevPageCount by remember { mutableStateOf(pageCount) }
+        // ページ追加直後は新しいページへスライドして見せる
+        LaunchedEffect(pageCount, pageWpx) {
+            if (pageCount > prevPageCount && pageWpx > 0f) {
+                kotlinx.coroutines.delay(80)
+                hScroll.animateScrollTo(((pageCount - 1) * pageWpx).toInt().coerceIn(0, hScroll.maxValue))
+            }
+            prevPageCount = pageCount
+        }
         // 横ページはスナップ（ページ区切りを維持）。縦は連続スクロール
         LaunchedEffect(pageCount, pageWpx) {
             if (pageCount > 1 && pageWpx > 0f) {
