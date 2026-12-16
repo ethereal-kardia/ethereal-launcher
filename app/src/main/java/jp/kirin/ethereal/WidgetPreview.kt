@@ -88,7 +88,7 @@ fun WidgetPreviewCard(info: AppWidgetProviderInfo, ctx: Context, widthDp: Int = 
         if (b != null) {
             Image(
                 bitmap = b.asImageBitmap(),
-                contentDescription = info.loadLabel(ctx.packageManager).toString(),
+                contentDescription = safeWidgetLabel(info, ctx.packageManager),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )

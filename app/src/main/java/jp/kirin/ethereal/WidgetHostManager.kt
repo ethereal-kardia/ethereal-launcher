@@ -67,9 +67,18 @@ class WidgetHostManager(private val context: Context) {
             saveSize(id, defaultWidthDp(), defaultHeightDp(info))
         }
         val (w, h) = sizeOf(id)
-        manager.updateAppWidgetOptions(id, options(w, h))
-        val v = host.createView(context, id, info)
-        v.setAppWidget(id, info)
+        // 提供元ウィジェットのRemoteViewsインフレ等で例外を投げるアプリがあるため、
+        // ここで捕まえてIDを破棄する（ランチャー本体を落とさない）
+        val v = try {
+            manager.updateAppWidgetOptions(id, options(w, h))
+            val view = host.createView(context, id, info)
+            view.setAppWidget(id, info)
+            view
+        } catch (t: Throwable) {
+            android.util.Log.w("EtherealWidget", "createView failed for $id (${info.provider})", t)
+            discard(id)
+            return false
+        }
         ids.add(id)
         hostViews.add(v)
         save()

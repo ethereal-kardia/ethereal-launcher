@@ -111,6 +111,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+
+/** 提供元によってはラベル解決で例外を投げるため安全に取得する */
+fun safeWidgetLabel(info: android.appwidget.AppWidgetProviderInfo, pm: android.content.pm.PackageManager): String =
+    runCatching { info.loadLabel(pm).toString() }.getOrNull()
+        ?: info.provider.className.substringAfterLast('.')
+
 data class SelectedApp(val app: AppEntry, val scope: String)
 
 sealed interface GridItem {
@@ -156,18 +162,37 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     val dockKeys = remember(dockTick) { DockStore.list(activity) }
     var dockPickerOpen by remember { mutableStateOf(false) }
 
+    // ウィジェット追加の失敗通知と、configure画面起動の安全ラッパー
+    // (提供元の configure Activity が無い/起動できない場合に ActivityNotFoundException で落ちるのを防ぐ)
+    fun widgetToast(msg: String) {
+        android.widget.Toast.makeText(activity, msg, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    fun addWidgetOrToast(id: Int) {
+        if (widgetManager.addView(id)) {
+            widgetTick++
+        } else {
+            widgetToast("このウィジェットは追加できなかった")
+        }
+    }
+
     // 設定Activityの結果待ち: OKならビュー追加、キャンセルならID破棄
     val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val id = pendingId
         pendingId = -1
         if (id >= 0) {
             if (res.resultCode == android.app.Activity.RESULT_OK) {
-                widgetManager.addView(id)
-                widgetTick++
+                addWidgetOrToast(id)
             } else {
                 widgetManager.discard(id)
             }
         }
+    }
+
+    // 起動できたら true。起動できなければIDは残したまま false
+    fun launchConfigureOrFalse(id: Int): Boolean {
+        val ci = widgetManager.configureIntent(id) ?: return false
+        return runCatching { configureLauncher.launch(ci) }.isSuccess
     }
 
     // ウィジェットbind許可ダイアログの結果待ち
@@ -177,16 +202,10 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             if (res.resultCode != android.app.Activity.RESULT_OK) {
                 widgetManager.discard(id)
                 pendingId = -1
-                android.widget.Toast.makeText(activity, "ウィジェットを追加できなかった", android.widget.Toast.LENGTH_SHORT).show()
-            } else {
-                val ci = widgetManager.configureIntent(id)
-                if (ci != null) {
-                    configureLauncher.launch(ci)
-                } else {
-                    widgetManager.addView(id)
-                    widgetTick++
-                    pendingId = -1
-                }
+                widgetToast("ウィジェットを追加できなかった")
+            } else if (!launchConfigureOrFalse(id)) {
+                pendingId = -1
+                addWidgetOrToast(id)
             }
         }
     }
@@ -194,19 +213,26 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     // 提供元を選んだ後のバインド〜追加フロー
     fun startBind(info: AppWidgetProviderInfo) {
         val id = widgetManager.allocate()
-        if (widgetManager.tryBind(id, info)) {
-            val ci = widgetManager.configureIntent(id)
-            if (ci != null) {
-                pendingId = id
-                configureLauncher.launch(ci)
+        if (id < 0) {
+            widgetToast("このウィジェットは追加できなかった")
+            return
+        }
+        val bound = runCatching { widgetManager.tryBind(id, info) }.getOrDefault(false)
+        if (bound) {
+            if (!launchConfigureOrFalse(id)) {
+                addWidgetOrToast(id)
             } else {
-                widgetManager.addView(id)
-                widgetTick++
+                pendingId = id
             }
         } else {
             // 許可ダイアログ(ACTION_APPWIDGET_BIND)を出す
             pendingId = id
-            bindLauncher.launch(widgetManager.bindIntent(id, info))
+            val launched = runCatching { bindLauncher.launch(widgetManager.bindIntent(id, info)) }.isSuccess
+            if (!launched) {
+                pendingId = -1
+                runCatching { widgetManager.discard(id) }
+                widgetToast("このウィジェットは追加できなかった")
+            }
         }
     }
 
@@ -628,14 +654,14 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 val appLabel = runCatching {
                     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
                 }.getOrDefault(pkg)
-                Triple(pkg, appLabel, list.sortedBy { it.loadLabel(pm).toString() })
+                Triple(pkg, appLabel, list.sortedBy { safeWidgetLabel(it, pm) })
             }
             .sortedBy { it.second.lowercase() }
         val q = pickerQuery.trim()
         val filtered = if (q.isEmpty()) groups else groups.mapNotNull { (pkg, appLabel, list) ->
             val l2 = list.filter {
                 appLabel.contains(q, ignoreCase = true) ||
-                    it.loadLabel(pm).toString().contains(q, ignoreCase = true)
+                    safeWidgetLabel(it, pm).contains(q, ignoreCase = true)
             }
             if (l2.isEmpty()) null else Triple(pkg, appLabel, l2)
         }
@@ -670,7 +696,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                                     modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                                 )
                             }
-                            items(list, key = { it.provider.flattenToString() + "/" + it.loadLabel(pm) }) { info ->
+                            items(list, key = { it.provider.flattenToString() + "/" + safeWidgetLabel(it, pm) }) { info ->
                                 Column(
                                     Modifier.fillMaxWidth()
                                         .clickable {
@@ -684,7 +710,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                                         WidgetPreviewCard(info, activity, 140, 90)
                                     }
                                     Text(
-                                        info.loadLabel(pm).toString(),
+                                        safeWidgetLabel(info, pm),
                                         fontSize = 12.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
