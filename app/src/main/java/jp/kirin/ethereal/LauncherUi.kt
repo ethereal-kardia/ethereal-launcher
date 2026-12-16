@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -817,7 +818,10 @@ fun HomeContent(
                 Text("アプリを検索", color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp))
             }
         }
-        Box(Modifier.fillMaxWidth().weight(1f).combinedClickable(onClick = {}, onLongClick = onOpenMenu, onDoubleClick = onOpenDrawer)) {
+        Box(Modifier.fillMaxWidth().weight(1f).combinedClickable(
+            onClick = {},
+            onDoubleClick = onOpenDrawer
+        )) {
             if (entries.isEmpty() && widgetViews.isEmpty()) {
                 Column(
                     Modifier.align(Alignment.Center).padding(24.dp),
@@ -851,6 +855,7 @@ fun HomeContent(
                     onFolderClick = { sc, f -> onOpenFolder(sc, f) },
                     onRemoveWidget = onRemoveWidget,
                     onOpenDrawer = onOpenDrawer,
+                    onEmptyLongPress = onOpenMenu,
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 )
             }
@@ -895,13 +900,8 @@ fun DrawerContent(
     onHideApps: (List<String>) -> Unit,
     onOpenFolder: (String, AppFolder) -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().imePadding()) {
         val focusRequester = remember { FocusRequester() }
-        val keyboard = LocalSoftwareKeyboardController.current
-        LaunchedEffect(Unit) {
-            focusRequester.requestFocus()
-            keyboard?.show()
-        }
         val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val filtered = if (tokens.isEmpty()) apps else apps.filter { app ->
             tokens.all { app.label.contains(it, ignoreCase = true) }

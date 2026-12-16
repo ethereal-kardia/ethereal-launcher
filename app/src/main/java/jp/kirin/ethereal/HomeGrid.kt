@@ -76,6 +76,7 @@ fun HomeGrid(
     onFolderClick: (String, AppFolder) -> Unit,
     onRemoveWidget: (Int) -> Unit,
     onOpenDrawer: () -> Unit = {},
+    onEmptyLongPress: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val s = scale.coerceIn(0, 4)
@@ -195,7 +196,8 @@ fun HomeGrid(
             if (r.row + r.spanY - 1 > maxRow) maxRow = r.row + r.spanY - 1
         }
         val totalRows = (maxRow + 1).coerceAtLeast(1)
-        val canvasHeight = (cellHdp * totalRows + 8f).dp
+        // 画面より短くてもキャンバスを最小ビューポート高まで広げる（余白タップで編集解除できるように）
+        val canvasHeight = (maxOf(cellHdp * totalRows + 8f, maxHeight.value)).dp
 
         latestRects.clear()
         latestRects.putAll(effective)
@@ -215,29 +217,97 @@ fun HomeGrid(
         }
 
         val scrollState = rememberScrollState()
-        Box(
-            Modifier.fillMaxSize().verticalScroll(scrollState).pointerInput(Unit) {
-                // ホームの余白を上スワイプでドロワー（Novaのスワイプアップ相当）。内容がスクロールしない時だけ
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var totalY = 0f
-                    var fired = false
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!c.pressed) break
-                        // アイコン/ウィジェット等が消費した動きは無視
-                        if (!c.isConsumed) totalY += c.positionChange().y
-                        if (!fired && totalY < -90f && scrollState.maxValue == 0 && ev.changes.count { it.pressed } == 1) {
-                            fired = true
-                            onOpenDrawer()
+        Box(Modifier.fillMaxSize()) {
+            // 編集モード中は画面のどこをタップしても解除（ウィジェット本体/ハンドル以外）
+            if (editingWidget != null) {
+                Box(
+                    Modifier.matchParentSize().clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { editingWidget = null }
+                )
+            }
+            Box(
+                Modifier.fillMaxSize().verticalScroll(scrollState).pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        // ウィジェット領域の判定（コンテンツ座標。スクロール分を足す）
+                        val cx = down.position.x
+                        val cy = down.position.y + scrollState.value
+                        var hitId = -1
+                        latestRects.forEach { (wid, r) ->
+                            val x0 = 8f * density + r.col * cellWpx
+                            val y0 = r.row * cellHpx
+                            if (cx >= x0 && cx < x0 + r.spanX * cellWpx && cy >= y0 && cy < y0 + r.spanY * cellHpx) hitId = wid
+                        }
+                        // アイコン/フォルダのセル上か
+                        val cellCol = ((cx - 8f * density) / cellWpx).toInt()
+                        val cellRow = (cy / cellHpx).toInt()
+                        val hitIcon = latestItemPositions.values.any { it.first == cellCol && it.second == cellRow }
+                        if (hitId >= 0) {
+                            // ウィジェット長押し→編集モード（Initialで観測、子の操作は消費しない）
+                            val lp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
+                                    if (!c.pressed) return@withTimeoutOrNull false
+                                    if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull false
+                                }
+                                @Suppress("UNREACHABLE_CODE")
+                                false
+                            }
+                            if (lp == null) {
+                                editingWidget = hitId
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    c.consume()
+                                    if (!c.pressed) break
+                                }
+                            }
+                        } else if (hitIcon) {
+                            // アイコン/フォルダは各セルのジェスチャに任せる
+                        } else {
+                            // 余白の長押し→ホームメニュー（アイコン/ウィジェット長押しと競合しないよう個別判定）
+                            val lp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
+                                    if (!c.pressed) return@withTimeoutOrNull false
+                                    if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull false
+                                }
+                                @Suppress("UNREACHABLE_CODE")
+                                false
+                            }
+                            if (lp == null) {
+                                onEmptyLongPress()
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    c.consume()
+                                    if (!c.pressed) break
+                                }
+                            } else {
+                                // 長押しでない時は上スワイプ等をMainパスで観測
+                                var totalY = 0f
+                                var fired = false
+                                while (true) {
+                                    val ev = awaitPointerEvent()
+                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!c.pressed) break
+                                    if (!c.isConsumed) totalY += c.positionChange().y
+                                    if (!fired && totalY < -90f && scrollState.maxValue == 0 && ev.changes.count { it.pressed } == 1) {
+                                        fired = true
+                                        onOpenDrawer()
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
-        ) {
-            Box(Modifier.fillMaxWidth().height(canvasHeight)) {
-                // 編集モード中は背景タップで解除
+            ) {
+                Box(Modifier.fillMaxWidth().height(canvasHeight)) {
+                // 編集モード中は余白タップで解除（このキャンバスは必ずビューポート以上ある）
                 if (editingWidget != null) {
                     Box(
                         Modifier.matchParentSize().clickable(
@@ -363,36 +433,6 @@ fun HomeGrid(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            // 通常時: 長押しを検知して編集モードへ（Initialパスで観測、子の操作は邪魔しない）
-                            if (!editing) {
-                                Box(
-                                    Modifier.matchParentSize().pointerInput(id) {
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                            val lp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                                while (true) {
-                                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
-                                                    if (!c.pressed) return@withTimeoutOrNull false
-                                                    if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull false
-                                                }
-                                                @Suppress("UNREACHABLE_CODE")
-                                                false
-                                            }
-                                            if (lp == null) {
-                                                editingWidget = id
-                                                // 指を離すまで消費してウィジェット側の反応を抑止
-                                                while (true) {
-                                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                    c.consume()
-                                                    if (!c.pressed) break
-                                                }
-                                            }
-                                        }
-                                    }
-                                )
-                            }
                             // 編集モード: 枠線 + 本体ドラッグで移動 + 削除/サイズ変更ハンドル
                             if (editing) {
                                 Box(
@@ -503,6 +543,8 @@ fun HomeGrid(
                         }
                     }
                 }
+
+            }
             }
         }
     }
