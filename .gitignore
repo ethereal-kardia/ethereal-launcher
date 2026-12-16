@@ -5,3 +5,4 @@ local.properties
 .worker*.log
 .keystore/
 keystore.properties
+tmp_shots/
