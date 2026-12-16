@@ -1168,15 +1168,17 @@ fun DrawerContent(
     ) {
         val focusRequester = remember { FocusRequester() }
         val tokens = SearchUtil.tokens(query)
+        // 一致の強い順（先頭一致→区切り直後→部分一致）に並べる
         val filtered = if (tokens.isEmpty()) apps else apps.filter { app ->
             SearchUtil.matches(app.label, tokens)
-        }
+        }.sortedBy { SearchUtil.rank(it.label, tokens) }
+        val folderMatches = if (tokens.isEmpty()) emptyList() else folders.filter { SearchUtil.matches(it.name, tokens) }
         val folderKeys = remember(folders) { folders.flatMap { it.keys }.toSet() }
         val ungrouped = if (tokens.isEmpty()) apps.filter { !folderKeys.contains(it.component.flattenToString()) } else filtered
         val entries = if (tokens.isEmpty()) {
             folders.map { GridItem.FolderItem("drawer", it) } + ungrouped.map { GridItem.AppItem(it) }
         } else {
-            ungrouped.map { GridItem.AppItem(it) }
+            folderMatches.map { GridItem.FolderItem("drawer", it) } + ungrouped.map { GridItem.AppItem(it) }
         }
         // ドロワーの並び順（保存済みの順序を優先、新規はデフォルト順のまま後ろに付く）
         var orderTick by remember { mutableIntStateOf(0) }
@@ -1207,6 +1209,13 @@ fun DrawerContent(
                 onValueChange = onQueryChange,
                 singleLine = true,
                 placeholder = { Text("アプリを検索", color = Color.White.copy(alpha = 0.7f)) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Default.Close, contentDescription = "検索をクリア", tint = Color.White.copy(alpha = 0.7f))
+                        }
+                    }
+                },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     // 検索キーで先頭候補をそのまま起動

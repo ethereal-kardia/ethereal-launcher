@@ -150,6 +150,13 @@ internal fun DarkSearchField(
         onValueChange = onValueChange,
         singleLine = true,
         placeholder = { Text(placeholder, color = DDim) },
+        trailingIcon = {
+            if (value.isNotEmpty()) {
+                IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "検索をクリア", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                }
+            }
+        },
         shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Color.White,

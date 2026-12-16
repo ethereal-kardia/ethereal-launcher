@@ -25,4 +25,24 @@ object SearchUtil {
     }
 
     fun matches(label: String, query: String): Boolean = matches(label, tokens(query))
+
+    /**
+     * 一致の強さで並べ替えるためのスコア（小さいほど上位）。一致しなければ Int.MAX_VALUE。
+     * ラベル先頭がトークンで始まる = 0、単語の区切り直後 = 1、それ以外の部分一致 = 2 の合計。
+     */
+    fun rank(label: String, tokens: List<String>): Int {
+        if (tokens.isEmpty()) return 0
+        val n = normalize(label)
+        var score = 0
+        for (t in tokens) {
+            val i = n.indexOf(t)
+            if (i < 0) return Int.MAX_VALUE
+            score += when {
+                i == 0 -> 0
+                n[i - 1] == ' ' || n[i - 1] == '-' || n[i - 1] == '_' || n[i - 1] == '.' -> 1
+                else -> 2
+            }
+        }
+        return score
+    }
 }
