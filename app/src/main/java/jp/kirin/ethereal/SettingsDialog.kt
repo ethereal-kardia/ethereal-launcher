@@ -42,6 +42,9 @@ fun SettingsDialog(
     onDrawerLabelsVisibleChange: (Boolean) -> Unit,
     onIconScaleChange: (Int) -> Unit,
     onWidgetPaddingChange: (Int) -> Unit,
+    backupMsg: String? = null,
+    onBackup: () -> Unit = {},
+    onRestore: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val iconLabels = listOf("小", "中", "大", "特大", "最大")
@@ -146,6 +149,24 @@ fun SettingsDialog(
                         )
                     }
                 }
+
+                Text("バックアップと復元", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onBackup) { Text("バックアップ") }
+                    TextButton(onClick = onRestore) { Text("復元") }
+                    if (backupMsg != null) {
+                        Text(backupMsg, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    }
+                }
+                Text(
+                    "配置・フォルダ・非表示・設定をJSONに保存/復元（ウィジェット本体は対象外）",
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
             }
         },
         confirmButton = {

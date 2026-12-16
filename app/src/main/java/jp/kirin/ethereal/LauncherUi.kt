@@ -226,6 +226,43 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     // ホーム固定アプリ（初期状態は空。ドロワーから追加したアプリだけ並ぶ）
     var favTick by remember { mutableIntStateOf(0) }
     val favKeys = remember(favTick) { Favorites.list(activity) }
+    // 設定のバックアップ/復元（SAF）
+    var backupMsg by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                activity.contentResolver.openOutputStream(uri)?.use { it.write(BackupManager.export(activity).toByteArray()) } != null
+            }.getOrDefault(false)
+            backupMsg = if (ok) "バックアップを保存した" else "バックアップ失敗"
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val data = runCatching {
+                activity.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()
+            val ok = data != null && BackupManager.importJson(activity, data)
+            if (ok) {
+                // 画面状態を読み直す
+                columns = SettingsStore.gridColumns(activity)
+                drawerColumns = SettingsStore.drawerColumns(activity)
+                clockVisible = SettingsStore.clockVisible(activity)
+                homeLabelsVisible = SettingsStore.homeLabelsVisible(activity)
+                drawerLabelsVisible = SettingsStore.drawerLabelsVisible(activity)
+                iconScale = SettingsStore.iconScale(activity)
+                widgetPadding = SettingsStore.widgetPadding(activity)
+                gridRows = SettingsStore.gridRows(activity)
+                searchVisible = SettingsStore.searchVisible(activity)
+                refreshTick++
+                favTick++
+                folderTick++
+                backupMsg = "復元した"
+            } else {
+                backupMsg = "復元失敗"
+            }
+        }
+    }
+
     val homeFolderKeys = remember(homeFolders) { homeFolders.flatMap { it.keys }.toSet() }
     val homeApps = remember(visibleApps, favKeys, homeFolderKeys) {
         favKeys.filter { !homeFolderKeys.contains(it) }
@@ -457,6 +494,9 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onDrawerLabelsVisibleChange = { drawerLabelsVisible = it; SettingsStore.setDrawerLabelsVisible(activity, it) },
             onIconScaleChange = { iconScale = it; SettingsStore.setIconScale(activity, it) },
             onWidgetPaddingChange = { widgetPadding = it; SettingsStore.setWidgetPadding(activity, it) },
+            backupMsg = backupMsg,
+            onBackup = { exportLauncher.launch("ethereal-backup.json") },
+            onRestore = { importLauncher.launch(arrayOf("application/json")) },
             onDismiss = { settingsOpen = false }
         )
     }
