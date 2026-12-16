@@ -12,6 +12,8 @@
     <uses-permission
         android:name="android.permission.BIND_APPWIDGET"
         tools:ignore="ProtectedPermissions" />
+    <!-- ホームのスワイプダウンで通知シェードを下ろすため -->
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
 
     <!-- Android 11+ のパッケージ可視性: ウィジェット提供元を列挙するため -->
     <queries>

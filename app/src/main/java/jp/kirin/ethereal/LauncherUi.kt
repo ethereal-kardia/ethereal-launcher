@@ -13,6 +13,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.delay
@@ -106,6 +110,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -118,6 +123,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -129,6 +135,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+
+/** 通知シェードを下ろす（スワイプダウンで通知。EXPAND_STATUS_BAR権限が必要） */
+fun expandNotificationPanel(ctx: Context) {
+    runCatching {
+        val svc = ctx.getSystemService("statusbar")
+        svc?.javaClass?.getMethod("expandNotificationsPanel")?.invoke(svc)
+    }
+}
 
 /** 提供元によってはラベル解決で例外を投げるため安全に取得する */
 fun safeWidgetLabel(info: android.appwidget.AppWidgetProviderInfo, pm: android.content.pm.PackageManager): String =
@@ -951,7 +965,14 @@ fun HomeContent(
     val dockEffThick = if (dockThickness > 0) dockThickness else dockAutoThick
     val dockInsetDp = dockEffThick + 12
     val homeScroll = rememberScrollState()
-    Box(Modifier.fillMaxSize()) {
+    val haptic = LocalHapticFeedback.current
+    val pinchScope = rememberCoroutineScope()
+    val onPinchCb by rememberUpdatedState(onPinch)
+    // 2本指ピンチ中のホーム縮小（1.0→0.84）と拡大中心
+    var pinchZoom by remember { mutableStateOf(1f) }
+    var pinchOrigin by remember { mutableStateOf(TransformOrigin.Center) }
+    var homeBoxSize by remember { mutableStateOf(IntSize.Zero) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { homeBoxSize = it.size }) {
     Column(
         Modifier.fillMaxSize().statusBarsPadding()
             .then(
@@ -962,24 +983,65 @@ fun HomeContent(
                     else -> Modifier.padding(end = dockInsetDp.dp)
                 }
             )
+            .graphicsLayer {
+                scaleX = pinchZoom
+                scaleY = pinchZoom
+                transformOrigin = pinchOrigin
+                alpha = 0.55f + 0.45f * ((pinchZoom - 0.84f) / 0.16f).coerceIn(0f, 1f)
+            }
             .pointerInput(Unit) {
-                // 2本指ピンチでメニューを開く（指の開閉どちらでも）
+                // 2本指ピンチイン（つまむ）でホームを縮小表示し、離すとホームメニューを開く。
+                // ピンチアウト（広げる）や2本指スワイプでは反応しない
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    var fired = false
-                    var initial = 0f
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var startDist = 0f
+                    var pinching = false
+                    var triggered = false
                     while (true) {
-                        val event = awaitPointerEvent()
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
                         val pts = event.changes.filter { it.pressed }
                         if (pts.isEmpty()) break
-                        if (pts.size >= 2) {
-                            val dist = (pts[0].position - pts[1].position).getDistance()
-                            if (initial == 0f) initial = dist
-                            if (!fired && kotlin.math.abs(dist - initial) > 100f) {
-                                fired = true
-                                onPinch()
+                        if (pts.size == 2) {
+                            // 2本指の間は子（アイコン等）にイベントを渡さない（長押し誤爆防止）
+                            event.changes.forEach { it.consume() }
+                            val a = pts[0].position
+                            val b = pts[1].position
+                            val dist = (a - b).getDistance().coerceAtLeast(1f)
+                            if (startDist == 0f) startDist = dist
+                            val ratio = dist / startDist
+                            // 2本指が広がる向きは無視
+                            if (!pinching && ratio < 0.94f) pinching = true
+                            if (pinching) {
+                                pinchZoom = ratio.coerceIn(0.84f, 1f)
+                                if (homeBoxSize.width > 0 && homeBoxSize.height > 0) {
+                                    val mid = (a + b) / 2f
+                                    pinchOrigin = TransformOrigin(
+                                        (mid.x / homeBoxSize.width).coerceIn(0f, 1f),
+                                        (mid.y / homeBoxSize.height).coerceIn(0f, 1f)
+                                    )
+                                }
+                                if (!triggered && ratio < 0.87f) {
+                                    triggered = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                event.changes.forEach { it.consume() }
                             }
-                            if (fired) event.changes.forEach { it.consume() }
+                        } else if (pts.size > 2 && pinching) {
+                            break
+                        }
+                    }
+                    if (pinching) {
+                        val from = pinchZoom
+                        val fire = triggered
+                        pinchScope.launch {
+                            animate(
+                                initialValue = from,
+                                targetValue = 1f,
+                                animationSpec = tween(140, easing = FastOutSlowInEasing)
+                            ) { v, _ -> pinchZoom = v }
+                            pinchZoom = 1f
+                            pinchOrigin = TransformOrigin.Center
+                            if (fire) onPinchCb()
                         }
                     }
                 }
@@ -1012,21 +1074,28 @@ fun HomeContent(
             Modifier.fillMaxWidth()
                 .heightIn(min = 60.dp)
                 .pointerInput(Unit) {
-                    // ヘッダー上の上スワイプでドロワーを開く
+                    // ヘッダー上の上スワイプでドロワー、下スワイプで通知シェード
                     var total = 0f
+                    var fired = false
                     detectVerticalDragGestures(
-                        onDragStart = { total = 0f },
+                        onDragStart = { total = 0f; fired = false },
                         onDragEnd = {
-                            if (total < -60f) onOpenDrawer()
+                            if (!fired) {
+                                if (total < -60f) onOpenDrawer()
+                                else if (total > 60f) expandNotificationPanel(ctx)
+                            }
                             total = 0f
                         },
                         onDragCancel = { total = 0f }
                     ) { change, dragAmount ->
                         change.consume()
                         total += dragAmount
-                        if (total < -60f) {
+                        if (!fired && total < -60f) {
+                            fired = true
                             onOpenDrawer()
-                            total = 0f
+                        } else if (!fired && total > 60f) {
+                            fired = true
+                            expandNotificationPanel(ctx)
                         }
                     }
                 }

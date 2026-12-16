@@ -633,9 +633,14 @@ fun HomeGrid(
                                     val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                                     if (!c.pressed) break
                                     if (!c.isConsumed) totalY += c.positionChange().y
-                                    if (!fired && totalY < -90f && scrollState.maxValue == 0 && ev.changes.count { it.pressed } == 1) {
+                                    val single = ev.changes.count { it.pressed } == 1
+                                    if (!fired && single && totalY < -90f && scrollState.maxValue == 0) {
                                         fired = true
                                         onOpenDrawer()
+                                    }
+                                    if (!fired && single && totalY > 90f && scrollState.value == 0) {
+                                        fired = true
+                                        expandNotificationPanel(ctx)
                                     }
                                 }
                             }
