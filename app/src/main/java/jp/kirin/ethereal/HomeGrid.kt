@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -628,6 +629,13 @@ fun HomeGrid(
                             Modifier.offset(x = (8 + cellWdp * r.col).dp, y = (cellHdp * r.row).dp)
                                 .width((cellWdp * r.spanX).dp)
                                 .height((cellHdp * r.spanY).dp)
+                                // ドラッグ中は持ち上がったように少し大きく
+                                .graphicsLayer {
+                                    val lifted = draggingWidget == id
+                                    scaleX = if (lifted) 1.03f else 1f
+                                    scaleY = if (lifted) 1.03f else 1f
+                                    alpha = if (lifted) 0.94f else 1f
+                                }
                         ) {
                             Box(
                                 Modifier.fillMaxSize().padding(horizontal = widgetPadding.dp, vertical = 2.dp)
