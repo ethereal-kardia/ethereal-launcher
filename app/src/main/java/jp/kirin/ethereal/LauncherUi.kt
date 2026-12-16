@@ -646,6 +646,14 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 }
                 homeMenuOpen = false
             },
+            onRemoveHomePage = {
+                if (homePages > 1) {
+                    homePages -= 1
+                    SettingsStore.setHomePages(activity, homePages)
+                    android.widget.Toast.makeText(activity, "最後のページを削除した ($homePages)", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                homeMenuOpen = false
+            },
             onDismiss = { homeMenuOpen = false }
         )
     }

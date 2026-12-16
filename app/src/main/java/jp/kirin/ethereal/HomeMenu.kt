@@ -29,6 +29,7 @@ fun HomeMenu(
     homePages: Int = 2,
     maxHomePages: Int = 5,
     onAddHomePage: () -> Unit = {},
+    onRemoveHomePage: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     ScrimDialog(onDismiss = onDismiss, dismissOnPinchOut = true) {
@@ -97,6 +98,15 @@ fun HomeMenu(
                         fontSize = 15.sp,
                         modifier = Modifier.padding(start = 16.dp).weight(1f)
                     )
+                }
+                if (homePages > 1) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = onRemoveHomePage).padding(horizontal = 24.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
+                        Text("最後のページを削除 ($homePages)", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                    }
                 }
                 Row(
                     Modifier.fillMaxWidth().clickable(onClick = onResetIconLayout).padding(horizontal = 24.dp, vertical = 14.dp),

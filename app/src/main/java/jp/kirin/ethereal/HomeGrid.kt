@@ -619,7 +619,25 @@ fun HomeGrid(
                                 editingWidget = wid
                             }
                         } else if (hitIcon) {
-                            // アイコン/フォルダは各セルのジェスチャに任せる
+                            // アイコン/フォルダのドラッグは各セルに任せるが、
+                            // 指の素早い上下スワイプは余白と同じく通知シェード/ドロワーへ（Nova風）
+                            var totalY = 0f
+                            var fired = false
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!c.pressed) break
+                                if (!c.isConsumed) totalY += c.positionChange().y
+                                val single = ev.changes.count { it.pressed } == 1
+                                if (!fired && single && totalY < -90f && scrollState.maxValue == 0) {
+                                    fired = true
+                                    onOpenDrawer()
+                                }
+                                if (!fired && single && totalY > 90f && scrollState.value == 0) {
+                                    fired = true
+                                    expandNotificationPanel(ctx)
+                                }
+                            }
                         } else {
                             // 余白の長押し→ホームメニュー（アイコン/ウィジェット長押しと競合しないよう個別判定）
                             val lp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
