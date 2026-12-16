@@ -10,12 +10,14 @@ object SettingsStore {
     const val MIN_ROWS = 3
     const val MAX_ROWS = 12
     const val DEFAULT_ROWS = 5
-    const val DEFAULT_WIDGET_PADDING = 8
+    const val DEFAULT_WIDGET_PADDING = 16
+    const val DEFAULT_SUBGRID_STEP = 2
 
     private const val KEY_GRID_COLUMNS = "grid_columns"
     private const val KEY_GRID_ROWS = "grid_rows"
     private const val KEY_SEARCH_VISIBLE = "search_visible"
     private const val KEY_WIDGET_PADDING = "widget_padding"
+    private const val KEY_SUBGRID_STEP = "subgrid_step"
     private const val KEY_DRAWER_COLUMNS = "drawer_columns"
     private const val KEY_CLOCK_VISIBLE = "clock_visible"
     private const val KEY_LABELS_VISIBLE = "labels_visible"
@@ -165,6 +167,20 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putInt(KEY_WIDGET_PADDING, dp.coerceIn(0, 32))
+            .apply()
+    }
+
+    /** ウィジェット配置/リサイズのスナップ単位（1=1/4セル, 2=1/2セル, 4=1セル） */
+    fun subgridStep(ctx: Context): Int {
+        val v = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getInt(KEY_SUBGRID_STEP, DEFAULT_SUBGRID_STEP)
+        return if (v == 1 || v == 2 || v == 4) v else DEFAULT_SUBGRID_STEP
+    }
+
+    fun setSubgridStep(ctx: Context, step: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_SUBGRID_STEP, if (step == 1 || step == 2 || step == 4) step else 2)
             .apply()
     }
 }

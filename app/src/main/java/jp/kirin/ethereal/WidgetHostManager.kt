@@ -10,6 +10,9 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import kotlin.math.max
 
+/** 1セルを4サブ単位に分割した座標系（1/4グリッド配置用）。WidgetGrid の col/row/spanX/spanY はこの単位。 */
+const val GRID_SUB = 4
+
 data class WidgetGrid(val col: Int, val row: Int, val spanX: Int, val spanY: Int)
 
 
@@ -166,16 +169,27 @@ class WidgetHostManager(private val context: Context) {
     fun gridRect(id: Int): WidgetGrid? {
         val raw = prefs.getString(gridKey(id), null) ?: return null
         val p = raw.split(",")
-        if (p.size != 4) return null
-        val c = p[0].toIntOrNull() ?: return null
-        val r = p[1].toIntOrNull() ?: return null
-        val sx = p[2].toIntOrNull() ?: return null
-        val sy = p[3].toIntOrNull() ?: return null
-        return WidgetGrid(c, r, sx, sy)
+        if (p.size == 5 && p[0] == "u") {
+            // 現行形式 "u,col,row,spanX,spanY"（サブ単位）
+            val c = p[1].toIntOrNull() ?: return null
+            val r = p[2].toIntOrNull() ?: return null
+            val sx = p[3].toIntOrNull() ?: return null
+            val sy = p[4].toIntOrNull() ?: return null
+            return WidgetGrid(c, r, sx, sy)
+        }
+        if (p.size == 4) {
+            // 旧形式（セル単位）→ サブ単位へ移行
+            val c = p[0].toIntOrNull() ?: return null
+            val r = p[1].toIntOrNull() ?: return null
+            val sx = p[2].toIntOrNull() ?: return null
+            val sy = p[3].toIntOrNull() ?: return null
+            return WidgetGrid(c * GRID_SUB, r * GRID_SUB, sx * GRID_SUB, sy * GRID_SUB)
+        }
+        return null
     }
 
     fun setGridRect(id: Int, g: WidgetGrid) {
-        prefs.edit().putString(gridKey(id), "${g.col},${g.row},${g.spanX},${g.spanY}").apply()
+        prefs.edit().putString(gridKey(id), "u,${g.col},${g.row},${g.spanX},${g.spanY}").apply()
     }
 
     /** 提供元の最小サイズ(dp) */

@@ -140,6 +140,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var drawerLabelsVisible by remember { mutableStateOf(SettingsStore.drawerLabelsVisible(activity)) }
     var iconScale by remember { mutableIntStateOf(SettingsStore.iconScale(activity)) }
     var widgetPadding by remember { mutableIntStateOf(SettingsStore.widgetPadding(activity)) }
+    var subgridStep by remember { mutableIntStateOf(SettingsStore.subgridStep(activity)) }
     var gridRows by remember { mutableIntStateOf(SettingsStore.gridRows(activity)) }
     var searchVisible by remember { mutableStateOf(SettingsStore.searchVisible(activity)) }
 
@@ -253,6 +254,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 drawerLabelsVisible = SettingsStore.drawerLabelsVisible(activity)
                 iconScale = SettingsStore.iconScale(activity)
                 widgetPadding = SettingsStore.widgetPadding(activity)
+                subgridStep = SettingsStore.subgridStep(activity)
                 gridRows = SettingsStore.gridRows(activity)
                 searchVisible = SettingsStore.searchVisible(activity)
                 refreshTick++
@@ -396,6 +398,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             labelsVisible = homeLabelsVisible,
             iconScale = iconScale,
             widgetPadding = widgetPadding,
+            subgridStep = subgridStep,
             onHideClock = {
                 clockVisible = false
                 SettingsStore.setClockVisible(activity, false)
@@ -495,6 +498,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             drawerLabelsVisible = drawerLabelsVisible,
             iconScale = iconScale,
             widgetPadding = widgetPadding,
+            subgridStep = subgridStep,
             onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it) },
             onGridRowsChange = { gridRows = it; SettingsStore.setGridRows(activity, it) },
             onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
@@ -504,6 +508,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onDrawerLabelsVisibleChange = { drawerLabelsVisible = it; SettingsStore.setDrawerLabelsVisible(activity, it) },
             onIconScaleChange = { iconScale = it; SettingsStore.setIconScale(activity, it) },
             onWidgetPaddingChange = { widgetPadding = it; SettingsStore.setWidgetPadding(activity, it) },
+            onSubgridStepChange = { subgridStep = it; SettingsStore.setSubgridStep(activity, it) },
             backupMsg = backupMsg,
             onBackup = { exportLauncher.launch("ethereal-backup.json") },
             onRestore = { importLauncher.launch(arrayOf("application/json")) },
@@ -744,6 +749,7 @@ fun HomeContent(
     labelsVisible: Boolean,
     iconScale: Int,
     widgetPadding: Int,
+    subgridStep: Int,
     onHideClock: () -> Unit,
     onHideSearch: () -> Unit,
     widgetViews: List<AppWidgetHostView>,
@@ -903,6 +909,7 @@ fun HomeContent(
                     labelsVisible = labelsVisible,
                     scale = iconScale,
                     widgetPadding = widgetPadding,
+                    subgridStep = subgridStep,
                     widgetViews = widgetViews,
                     widgetManager = widgetManager,
                     onAppClick = { AppRepository.launch(ctx, it) },

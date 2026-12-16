@@ -83,6 +83,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * ウィジェットは左上ハンドルで移動、右下ハンドルでスパン単位のリサイズ。位置はWidgetHostManagerに永続化。
  * アプリ/フォルダはウィジェットが占有していないマスへ行優先で自動整列する。
  */
+/** サブ単位をセル単位の表示文字列へ（1.0→"1", 1.5→"1.5", 1.25→"1.25"） */
+private fun fmtUnits(v: Float): String {
+    val r = kotlin.math.round(v * 100f) / 100f
+    return if (r == kotlin.math.floor(r)) r.toInt().toString() else r.toString()
+}
+
 /** 移動/リサイズのUndo情報（対象ウィジェットと元の配置） */
 private data class GridUndo(val items: List<Pair<Int, WidgetGrid>>, val label: String)
 
@@ -97,6 +103,7 @@ fun HomeGrid(
     labelsVisible: Boolean,
     scale: Int,
     widgetPadding: Int,
+    subgridStep: Int,
     widgetViews: List<AppWidgetHostView>,
     widgetManager: WidgetHostManager,
     onAppClick: (AppEntry) -> Unit,
@@ -117,6 +124,14 @@ fun HomeGrid(
         val cellWdp = max(1f, ((maxWidth - 16.dp) / columns).value)
         val cellWpx = cellWdp * density
         val cellHpx = cellHdp * density
+        // サブグリッド: 1セルを GRID_SUB 分割し、配置/サイズはサブ単位の整数で扱う
+        val sub = GRID_SUB
+        val step = subgridStep.coerceIn(1, sub) // スナップ単位（1=1/4セル, 2=1/2セル, 4=1セル）
+        val unitWdp = cellWdp / sub
+        val unitHdp = cellHdp / sub
+        val unitWpx = cellWpx / sub
+        val unitHpx = cellHpx / sub
+        fun snapUnits(px: Float, unitPx: Float): Int = (px / unitPx / step).roundToInt() * step
         val dragRects = remember { mutableStateMapOf<Int, WidgetGrid>() }
         // 長押しドラッグ開始時点の配置（Android側シールドからのドラッグ計算用）
         val shieldStartRects = remember { mutableMapOf<Int, WidgetGrid>() }
@@ -167,8 +182,8 @@ fun HomeGrid(
         var resizingWidget by remember { mutableStateOf<Int?>(null) }
         // pointerInput のコルーチンから最新の配置を読むための共有マップ（状態ではない）
         val latestRects = remember { mutableMapOf<Int, WidgetGrid>() }
-        val latestColumns = remember { intArrayOf(columns) }
-        latestColumns[0] = columns
+        val latestColumns = remember { intArrayOf(columns * sub) }
+        latestColumns[0] = columns * sub
         // アイコン/フォルダのドラッグ中位置と最新配置
         val dragPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
         val latestItemPositions = remember { mutableMapOf<String, Pair<Int, Int>>() }
@@ -198,8 +213,8 @@ fun HomeGrid(
             val cols = latestColumns[0]
             var best: WidgetGrid? = null
             var bestD = Int.MAX_VALUE
-            for (rr in 0..24) {
-                for (cc in 0..(cols - o.spanX)) {
+            for (rr in 0..(24 * sub) step sub) {
+                for (cc in 0..(cols - o.spanX) step sub) {
                     val nr = WidgetGrid(cc, rr, o.spanX, o.spanY)
                     if (nr.col < selfCand.col + selfCand.spanX && nr.col + nr.spanX > selfCand.col &&
                         nr.row < selfCand.row + selfCand.spanY && nr.row + nr.spanY > selfCand.row) continue
@@ -225,7 +240,7 @@ fun HomeGrid(
         }
 
         fun inBounds(r: WidgetGrid): Boolean =
-            r.col >= 0 && r.row >= 0 && r.spanX >= 1 && r.spanY >= 1 && r.col + r.spanX <= columns
+            r.col >= 0 && r.row >= 0 && r.spanX >= 1 && r.spanY >= 1 && r.col + r.spanX <= columns * sub
 
         fun overlapsAny(r: WidgetGrid, ignoreId: Int): Boolean =
             effective.any { (id, o) ->
@@ -237,8 +252,13 @@ fun HomeGrid(
         fun fitsFree(r: WidgetGrid): Boolean = inBounds(r) && !overlapsAny(r, -1)
 
         fun mark(r: WidgetGrid) {
-            for (rr in r.row until r.row + r.spanY) {
-                for (cc in r.col until r.col + r.spanX) {
+            // サブ単位の矩形が覆うセルを占有マーク（アイコン配置の衝突用）
+            val c0 = r.col / sub
+            val c1 = (r.col + r.spanX - 1) / sub
+            val r0 = r.row / sub
+            val r1 = (r.row + r.spanY - 1) / sub
+            for (rr in r0..r1) {
+                for (cc in c0..c1) {
                     occupied.add(rr * 1000L + cc)
                 }
             }
@@ -246,12 +266,12 @@ fun HomeGrid(
 
         fun findFree(sx: Int, sy: Int): WidgetGrid {
             var row = 0
-            while (row < 500) {
-                for (col in 0..(columns - sx)) {
+            while (row < 500 * sub) {
+                for (col in 0..(columns * sub - sx) step sub) {
                     val cand = WidgetGrid(col, row, sx, sy)
                     if (fitsFree(cand)) return cand
                 }
-                row++
+                row += sub
             }
             return WidgetGrid(0, row, sx, sy)
         }
@@ -260,14 +280,14 @@ fun HomeGrid(
         widgetViews.forEach { hv ->
             val id = hv.appWidgetId
             val minDp = widgetManager.infoMinSizeDp(id)
-            val defSX = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns)
-            val defSY = ceil(minDp.second / cellHdp).toInt().coerceIn(1, 8)
+            val defSX = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns) * sub
+            val defSY = ceil(minDp.second / cellHdp).toInt().coerceIn(1, 8) * sub
             val dragged = dragRects[id]
             val base = dragged ?: widgetManager.gridRect(id)
             val rect: WidgetGrid = if (base != null) {
-                val sx = base.spanX.coerceIn(1, columns)
-                val sy = base.spanY.coerceIn(1, 16)
-                val c = base.col.coerceIn(0, (columns - sx).coerceAtLeast(0))
+                val sx = base.spanX.coerceIn(1, columns * sub)
+                val sy = base.spanY.coerceIn(1, 16 * sub)
+                val c = base.col.coerceIn(0, (columns * sub - sx).coerceAtLeast(0))
                 val fixed = WidgetGrid(c, base.row.coerceAtLeast(0), sx, sy)
                 if (dragged != null || fitsFree(fixed)) fixed else findFree(defSX, defSY)
             } else {
@@ -315,7 +335,8 @@ fun HomeGrid(
             if (pr > maxRow) maxRow = pr
         }
         effective.forEach { (_, r) ->
-            if (r.row + r.spanY - 1 > maxRow) maxRow = r.row + r.spanY - 1
+            val bottomCell = (r.row + r.spanY - 1) / sub
+            if (bottomCell > maxRow) maxRow = bottomCell
         }
         val totalRows = (maxRow + 1).coerceAtLeast(1)
         // 画面より短くてもキャンバスを最小ビューポート高まで広げる（余白タップで編集解除できるように）
@@ -332,8 +353,8 @@ fun HomeGrid(
         } + "|" + columns + "|" + s
         LaunchedEffect(layoutKey) {
             effective.forEach { (id, r) ->
-                val w = (r.spanX * cellWdp - widgetPadding * 2).toInt().coerceAtLeast(40)
-                val h = (r.spanY * cellHdp - 4).toInt().coerceAtLeast(20)
+                val w = (r.spanX * unitWdp - widgetPadding * 2).toInt().coerceAtLeast(40)
+                val h = (r.spanY * unitHdp - widgetPadding * 2).toInt().coerceAtLeast(20)
                 widgetManager.updateWidgetOptions(id, w, h)
             }
             // 自動配置されたウィジェットはその位置を確定保存する（他のウィジェットが動いて空きができても勝手に移動しない）
@@ -368,7 +389,7 @@ fun HomeGrid(
                 val r = added.mapNotNull { effective[it] }.firstOrNull()
                 if (r != null) {
                     kotlinx.coroutines.delay(150)
-                    val target = (r.row * cellHpx).toInt().coerceIn(0, scrollState.maxValue)
+                    val target = (r.row * unitHpx).toInt().coerceIn(0, scrollState.maxValue)
                     scrollState.animateScrollTo(target)
                 }
             }
@@ -388,7 +409,7 @@ fun HomeGrid(
             }
             Box(
                 Modifier.fillMaxSize().onGloballyPositioned { vpOrigin = it.localToRoot(Offset.Zero) }
-                    .verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, density) {
+                    .verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, density, subgridStep) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         // ウィジェット領域の判定（pointerInputはスクロール後のコンテンツ座標を受け取る）
@@ -396,9 +417,9 @@ fun HomeGrid(
                         val cy = down.position.y
                         var hitId = -1
                         latestRects.forEach { (wid, r) ->
-                            val x0 = 8f * density + r.col * cellWpx
-                            val y0 = r.row * cellHpx
-                            if (cx >= x0 && cx < x0 + r.spanX * cellWpx && cy >= y0 && cy < y0 + r.spanY * cellHpx) hitId = wid
+                            val x0 = 8f * density + r.col * unitWpx
+                            val y0 = r.row * unitHpx
+                            if (cx >= x0 && cx < x0 + r.spanX * unitWpx && cy >= y0 && cy < y0 + r.spanY * unitHpx) hitId = wid
                         }
                         // アイコン/フォルダのセル上か
                         val cellCol = ((cx - 8f * density) / cellWpx).toInt()
@@ -429,9 +450,9 @@ fun HomeGrid(
                                     val dx = c.position.x - down.position.x
                                     val dy = c.position.y - cy
                                     val cols = latestColumns[0]
-                                    val nc = (st.col + (dx / cellWpx).roundToInt())
+                                    val nc = (st.col + snapUnits(dx, unitWpx))
                                         .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
-                                    val nr = (st.row + (dy / cellHpx).roundToInt()).coerceAtLeast(0)
+                                    val nr = (st.row + snapUnits(dy, unitHpx)).coerceAtLeast(0)
                                     val cand = st.copy(col = nc, row = nr)
                                     val conflict = latestRects.any { (oid, o) ->
                                         oid != wid &&
@@ -540,16 +561,22 @@ fun HomeGrid(
                 if (editingWidget != null || draggingWidget != null) {
                     Canvas(Modifier.matchParentSize()) {
                         val lineColor = Color.White.copy(alpha = 0.07f)
+                        val subColor = Color.White.copy(alpha = 0.03f)
+                        val showSub = step < sub
                         val x0 = 8f * density
                         var gx = x0
+                        var ix = 0
                         while (gx <= size.width) {
-                            drawLine(lineColor, Offset(gx, 0f), Offset(gx, size.height), 1f)
-                            gx += cellWpx
+                            drawLine(if (showSub && ix % sub != 0) subColor else lineColor, Offset(gx, 0f), Offset(gx, size.height), 1f)
+                            gx += unitWpx
+                            ix++
                         }
                         var gy = 0f
+                        var iy = 0
                         while (gy <= size.height) {
-                            drawLine(lineColor, Offset(0f, gy), Offset(size.width, gy), 1f)
-                            gy += cellHpx
+                            drawLine(if (showSub && iy % sub != 0) subColor else lineColor, Offset(0f, gy), Offset(size.width, gy), 1f)
+                            gy += unitHpx
+                            iy++
                         }
                     }
                 }
@@ -607,8 +634,7 @@ fun HomeGrid(
                                             c.consume()
                                             accX = c.position.x - down.position.x
                                             accY = c.position.y - down.position.y
-                                            val cols = latestColumns[0]
-                                            val nc = (startPos.first + (accX / cellWpx).roundToInt()).coerceIn(0, cols - 1)
+                                            val nc = (startPos.first + (accX / cellWpx).roundToInt()).coerceIn(0, columns - 1)
                                             val nr = (startPos.second + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
                                             if (abs(accX) > cellWpx * 0.25f || abs(accY) > cellHpx * 0.25f) moved = true
                                             if (nc != startPos.first || nr != startPos.second) moved = true
@@ -619,9 +645,10 @@ fun HomeGrid(
                                             dragPositions.remove(itemKey)
                                             onLong()
                                         } else {
+                                            // アイコンはセル単位位置。ウィジェットのサブ単位矩形と重なるか（セルが矩形に重なるか）
                                             val conflict = latestRects.any { (_, o) ->
-                                                cur.first >= o.col && cur.first < o.col + o.spanX &&
-                                                    cur.second >= o.row && cur.second < o.row + o.spanY
+                                                o.col < (cur.first + 1) * sub && o.col + o.spanX > cur.first * sub &&
+                                                    o.row < (cur.second + 1) * sub && o.row + o.spanY > cur.second * sub
                                             } || latestItemPositions.any { (k, p) ->
                                                 k != itemKey && p.first == cur.first && p.second == cur.second
                                             }
@@ -664,9 +691,9 @@ fun HomeGrid(
                     val editing = editingWidget == id
                     key(id) {
                         Box(
-                            Modifier.offset(x = (8 + cellWdp * r.col).dp, y = (cellHdp * r.row).dp)
-                                .width((cellWdp * r.spanX).dp)
-                                .height((cellHdp * r.spanY).dp)
+                            Modifier.offset(x = 8.dp + (unitWdp * r.col).dp, y = (unitHdp * r.row).dp)
+                                .width((unitWdp * r.spanX).dp)
+                                .height((unitHdp * r.spanY).dp)
                                 // ドラッグ中は持ち上がったように少し大きく
                                 .graphicsLayer {
                                     val lifted = draggingWidget == id
@@ -676,7 +703,7 @@ fun HomeGrid(
                                 }
                         ) {
                             Box(
-                                Modifier.fillMaxSize().padding(horizontal = widgetPadding.dp, vertical = 2.dp)
+                                Modifier.fillMaxSize().padding(widgetPadding.dp)
                             ) {
                                 AndroidView(
                                     factory = { c ->
@@ -730,7 +757,7 @@ fun HomeGrid(
                                     ) {
                                         Text(
                                             if (dragConflictWidget == id) "ここには置けない"
-                                            else "列${r.col + 1} 行${r.row + 1}  ${r.spanX}×${r.spanY}",
+                                            else "列${fmtUnits(r.col / sub.toFloat() + 1f)} 行${fmtUnits(r.row / sub.toFloat() + 1f)}  ${fmtUnits(r.spanX / sub.toFloat())}×${fmtUnits(r.spanY / sub.toFloat())}",
                                             color = Color.White
                                         )
                                     }
@@ -754,7 +781,7 @@ fun HomeGrid(
                                 Box(
                                     Modifier.matchParentSize()
                                         .onGloballyPositioned { widgetRootOrigin[id] = it.localToRoot(Offset.Zero) }
-                                        .pointerInput(id, cellWpx, cellHpx) {
+                                        .pointerInput(id, cellWpx, cellHpx, subgridStep) {
                                             var start: WidgetGrid? = null
                                             var accX = 0f
                                             var accY = 0f
@@ -779,7 +806,7 @@ fun HomeGrid(
                                                     accX += drag.x
                                                     accY += drag.y
                                                     // 画面端に近づいたら自動スクロール
-                                                    val vpY = ((latestRects[id]?.row ?: st.row) * cellHpx) + startOff.y + accY - scrollState.value
+                                                    val vpY = ((latestRects[id]?.row ?: st.row) * unitHpx) + startOff.y + accY - scrollState.value
                                                     dragOverTrash = overTrash(startRoot.x + startOff.x + accX, startRoot.y + startOff.y + accY)
                                                     val vh = viewportHpx
                                                     val edgePx = 72f * density
@@ -789,10 +816,10 @@ fun HomeGrid(
                                                         scrollState.dispatchRawDelta(max(8f, (vpY - (vh - edgePx)) * 0.3f))
                                                     }
                                                     val cols = latestColumns[0]
-                                                    val nc = (st.col + (accX / cellWpx).roundToInt())
+                                                    val nc = (st.col + snapUnits(accX, unitWpx))
                                                         .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
                                                     val dyCanvas = accY + (scrollState.value - scroll0)
-                                                    val nr = (st.row + (dyCanvas / cellHpx).roundToInt()).coerceAtLeast(0)
+                                                    val nr = (st.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
                                                     val cand = st.copy(col = nc, row = nr)
                                                     val conflict = latestRects.any { (oid, o) ->
                                                         oid != id &&
@@ -864,14 +891,14 @@ fun HomeGrid(
                                     widgetManager.setGridRect(id, g)
                                     if (old != null) pendingGridUndo = GridUndo(listOf(id to old), "サイズ変更")
                                 }
-                                WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 60.dp, 20.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 60.dp, 20.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 20.dp, 60.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 20.dp, 60.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 32.dp, 32.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 20.dp, 60.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 20.dp, 60.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
                                 // リサイズ/移動中は現在の位置とサイズを表示
                                 if (resizingWidget == id || draggingWidget == id) {
                                     Box(
@@ -884,7 +911,7 @@ fun HomeGrid(
                                     ) {
                                         Text(
                                             if (dragConflictWidget == id) "ここには置けない"
-                                            else "列${r.col + 1} 行${r.row + 1}  ${r.spanX}×${r.spanY}",
+                                            else "列${fmtUnits(r.col / sub.toFloat() + 1f)} 行${fmtUnits(r.row / sub.toFloat() + 1f)}  ${fmtUnits(r.spanX / sub.toFloat())}×${fmtUnits(r.spanY / sub.toFloat())}",
                                             color = Color.White
                                         )
                                     }
@@ -1032,8 +1059,9 @@ private fun BoxScope.WidgetResizeHandle(
     alignment: Alignment,
     w: Dp,
     h: Dp,
-    cellWpx: Float,
-    cellHpx: Float,
+    unitWpx: Float,
+    unitHpx: Float,
+    step: Int,
     latestColumns: IntArray,
     latestRects: Map<Int, WidgetGrid>,
     dragRects: MutableMap<Int, WidgetGrid>,
@@ -1051,7 +1079,7 @@ private fun BoxScope.WidgetResizeHandle(
                 val vLabel = when { dirV < 0 -> "上"; dirV > 0 -> "下"; else -> "中" }
                 contentDescription = "サイズ変更($hLabel$vLabel)"
             }
-            .pointerInput(id, dirH, dirV, cellWpx, cellHpx) {
+            .pointerInput(id, dirH, dirV, unitWpx, unitHpx, step) {
                 var lastStepKey = ""
                 var start: WidgetGrid? = null
                 var accX = 0f
@@ -1070,8 +1098,8 @@ private fun BoxScope.WidgetResizeHandle(
                         accX += drag.x
                         accY += drag.y
                         val cols = latestColumns[0]
-                        val dX = (accX / cellWpx).roundToInt()
-                        val dY = (accY / cellHpx).roundToInt()
+                        val dX = (accX / unitWpx / step).roundToInt() * step
+                        val dY = (accY / unitHpx / step).roundToInt() * step
                         var c = st.col
                         var sx = st.spanX
                         var r = st.row
@@ -1084,7 +1112,7 @@ private fun BoxScope.WidgetResizeHandle(
                             sx = st.col + st.spanX - nc
                         }
                         if (dirV > 0) {
-                            sy = (st.spanY + dY).coerceIn(1, 16)
+                            sy = (st.spanY + dY).coerceIn(1, 16 * GRID_SUB)
                         } else if (dirV < 0) {
                             val nr = (st.row + dY).coerceIn(0, st.row + st.spanY - 1)
                             r = nr

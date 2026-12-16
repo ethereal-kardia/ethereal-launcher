@@ -33,6 +33,7 @@ fun SettingsDialog(
     drawerLabelsVisible: Boolean,
     iconScale: Int,
     widgetPadding: Int,
+    subgridStep: Int,
     onColumnsChange: (Int) -> Unit,
     onGridRowsChange: (Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
@@ -42,6 +43,7 @@ fun SettingsDialog(
     onDrawerLabelsVisibleChange: (Boolean) -> Unit,
     onIconScaleChange: (Int) -> Unit,
     onWidgetPaddingChange: (Int) -> Unit,
+    onSubgridStepChange: (Int) -> Unit,
     backupMsg: String? = null,
     onBackup: () -> Unit = {},
     onRestore: () -> Unit = {},
@@ -147,11 +149,25 @@ fun SettingsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(0, 8, 16, 24).forEach { pad ->
+                    listOf(0, 8, 16, 24, 32).forEach { pad ->
                         ColumnChoice(
                             label = "${pad}dp",
                             selected = pad == widgetPadding,
                             onClick = { onWidgetPaddingChange(pad) }
+                        )
+                    }
+                }
+
+                Text("配置の細かさ", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(4 to "1セル", 2 to "1/2", 1 to "1/4").forEach { (v, label) ->
+                        ColumnChoice(
+                            label = label,
+                            selected = v == subgridStep,
+                            onClick = { onSubgridStepChange(v) }
                         )
                     }
                 }
