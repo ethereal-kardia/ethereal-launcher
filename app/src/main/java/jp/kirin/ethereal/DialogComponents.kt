@@ -89,8 +89,8 @@ fun AppMultiSelectDialog(
 ) {
     var selected by remember { mutableStateOf(initialSelected) }
     var query by remember { mutableStateOf("") }
-    val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    val filtered = if (tokens.isEmpty()) apps else apps.filter { a -> tokens.all { a.label.contains(it, ignoreCase = true) } }
+    val tokens = SearchUtil.tokens(query)
+    val filtered = if (tokens.isEmpty()) apps else apps.filter { a -> SearchUtil.matches(a.label, tokens) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -268,7 +268,10 @@ private fun HiddenAppRow(
         if (bmp != null) {
             Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(32.dp))
         }
-        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+        Column(
+            Modifier.weight(1f).padding(start = 8.dp)
+                .then(if (!isDisabled) Modifier.clickable { onToggleHidden(!hidden) } else Modifier)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
                 if (isDisabled) {
@@ -313,8 +316,8 @@ fun HiddenAppsDialog(
     val disabledApps = remember(tick) {
         runCatching { AppRepository.loadDisabled(ctx) }.getOrDefault(emptyList())
     }
-    val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    val matches = { label: String -> tokens.all { label.contains(it, ignoreCase = true) } }
+    val tokens = SearchUtil.tokens(query)
+    val matches = { label: String -> SearchUtil.matches(label, tokens) }
     val filtered = if (tokens.isEmpty()) apps else apps.filter { a -> matches(a.label) }
     val disabledFiltered = disabledApps.filter { a -> matches(a.label) }
     val listState = rememberLazyListState()

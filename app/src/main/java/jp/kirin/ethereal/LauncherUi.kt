@@ -660,10 +660,10 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             }
             .sortedBy { it.second.lowercase() }
         val q = pickerQuery.trim()
+        val qt = SearchUtil.tokens(q)
         val filtered = if (q.isEmpty()) groups else groups.mapNotNull { (pkg, appLabel, list) ->
             val l2 = list.filter {
-                appLabel.contains(q, ignoreCase = true) ||
-                    safeWidgetLabel(it, pm).contains(q, ignoreCase = true)
+                SearchUtil.matches(appLabel, qt) || SearchUtil.matches(safeWidgetLabel(it, pm), qt)
             }
             if (l2.isEmpty()) null else Triple(pkg, appLabel, l2)
         }
@@ -1131,9 +1131,9 @@ fun DrawerContent(
 ) {
     Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().imePadding()) {
         val focusRequester = remember { FocusRequester() }
-        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens = SearchUtil.tokens(query)
         val filtered = if (tokens.isEmpty()) apps else apps.filter { app ->
-            tokens.all { app.label.contains(it, ignoreCase = true) }
+            SearchUtil.matches(app.label, tokens)
         }
         val folderKeys = remember(folders) { folders.flatMap { it.keys }.toSet() }
         val ungrouped = if (tokens.isEmpty()) apps.filter { !folderKeys.contains(it.component.flattenToString()) } else filtered
