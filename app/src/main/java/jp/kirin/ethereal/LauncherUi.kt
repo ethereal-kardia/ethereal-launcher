@@ -654,6 +654,12 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 }
                 homeMenuOpen = false
             },
+            overview = {
+                HomeOverviewStrip(appsByKey = appsByKey, onSelectPage = { p ->
+                    homeMenuOpen = false
+                    HomeOverviewBus.jumpRequest = p
+                })
+            },
             onDismiss = { homeMenuOpen = false }
         )
     }

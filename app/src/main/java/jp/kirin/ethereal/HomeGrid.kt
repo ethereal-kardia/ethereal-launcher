@@ -467,6 +467,29 @@ fun HomeGrid(
                 if (pageCount > 1 && pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1) else 0
             }
         }
+        // ピンチインのページ俯瞰（オーバービュー）用に現在のレイアウトを書き出す
+        val snapshotSig = placements.joinToString(",") { it.second + ":" + it.third[0] + "," + it.third[1] } +
+            "|" + effective.values.joinToString(";") { "${it.col},${it.row},${it.spanX},${it.spanY}" } +
+            "|" + pageCount + "|" + columns + "|" + rowsMin + "|" + sub
+        LaunchedEffect(snapshotSig, currentPage) {
+            HomeOverviewBus.snapshot = OverviewSnapshot(
+                pageCount = pageCount,
+                columns = columns,
+                rows = maxOf(rowsMin, (placements.maxOfOrNull { it.third[1] } ?: 0) + 1),
+                sub = sub,
+                currentPage = currentPage,
+                items = placements.map { OverviewItem(it.second, it.third[0], it.third[1]) },
+                widgets = effective.values.map { OverviewWidget(it.col, it.row, it.spanX, it.spanY) }
+            )
+        }
+        // オーバービューでページをタップされたらそのページへスライド
+        LaunchedEffect(HomeOverviewBus.jumpRequest) {
+            val pg = HomeOverviewBus.jumpRequest ?: return@LaunchedEffect
+            HomeOverviewBus.jumpRequest = null
+            if (pageWpx > 0f) dotScope.launch {
+                hScroll.animateScrollTo((pg * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue))
+            }
+        }
         // 新しく追加されたウィジェットまで自動スクロールして見えるようにする
         val knownWidgetIds = remember { widgetViews.map { it.appWidgetId }.toMutableList() }
         LaunchedEffect(widgetViews) {

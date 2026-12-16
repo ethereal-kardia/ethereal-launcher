@@ -1,6 +1,8 @@
 package jp.kirin.ethereal
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -30,6 +32,7 @@ fun HomeMenu(
     maxHomePages: Int = 5,
     onAddHomePage: () -> Unit = {},
     onRemoveHomePage: () -> Unit = {},
+    overview: (@Composable () -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     ScrimDialog(onDismiss = onDismiss, dismissOnPinchOut = true) {
@@ -41,8 +44,9 @@ fun HomeMenu(
             contentColor = Color.White,
             shadowElevation = 16.dp
         ) {
-            Column(Modifier.padding(vertical = 8.dp)) {
+            Column(Modifier.padding(vertical = 8.dp).verticalScroll(rememberScrollState())) {
                 Text("ホームメニュー", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 8.dp))
+                overview?.invoke()
                 
                 // 各項目: MenuRow(icon: ImageVector, label: String, onClick: () -> Unit)
                 Row(
