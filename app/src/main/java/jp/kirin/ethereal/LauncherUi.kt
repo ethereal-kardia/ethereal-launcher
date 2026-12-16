@@ -540,6 +540,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     // ウィジェットピッカー（プレビュー付き）
     if (pickerOpen) {
         val pm = activity.packageManager
+        var pickerQuery by remember { mutableStateOf("") }
         // アプリごとにグループ化して見出しを付ける
         val groups = widgetManager.providers()
             .groupBy { it.provider.packageName }
@@ -550,20 +551,37 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 Triple(pkg, appLabel, list.sortedBy { it.loadLabel(pm).toString() })
             }
             .sortedBy { it.second.lowercase() }
+        val q = pickerQuery.trim()
+        val filtered = if (q.isEmpty()) groups else groups.mapNotNull { (pkg, appLabel, list) ->
+            val l2 = list.filter {
+                appLabel.contains(q, ignoreCase = true) ||
+                    it.loadLabel(pm).toString().contains(q, ignoreCase = true)
+            }
+            if (l2.isEmpty()) null else Triple(pkg, appLabel, l2)
+        }
         AlertDialog(
             onDismissRequest = { pickerOpen = false },
             title = { Text("ウィジェットを追加") },
             text = {
-                if (groups.isEmpty()) {
-                    Text("ウィジェットが見つからなかった")
-                } else {
+                Column(Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = pickerQuery,
+                        onValueChange = { pickerQuery = it },
+                        singleLine = true,
+                        label = { Text("アプリ・ウィジェットを検索") },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    )
+                    if (filtered.isEmpty()) {
+                        Text(if (q.isEmpty()) "ウィジェットが見つからなかった" else "「$q」に一致するウィジェットはない")
+                        return@Column
+                    }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        groups.forEach { (pkg, appLabel, list) ->
+                        filtered.forEach { (pkg, appLabel, list) ->
                             item(key = "header/$pkg", span = { GridItemSpan(maxLineSpan) }) {
                                 Text(
                                     "$appLabel (${list.size})",
