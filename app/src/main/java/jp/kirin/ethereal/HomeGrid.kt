@@ -2,7 +2,12 @@ package jp.kirin.ethereal
 
 import android.appwidget.AppWidgetHostView
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -245,26 +250,9 @@ fun HomeGrid(
                         val cellRow = (cy / cellHpx).toInt()
                         val hitIcon = latestItemPositions.values.any { it.first == cellCol && it.second == cellRow }
                         if (hitId >= 0) {
-                            // ウィジェット長押し→編集モード（Initialで観測、子の操作は消費しない）
-                            val lp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                while (true) {
-                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
-                                    if (!c.pressed) return@withTimeoutOrNull false
-                                    if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull false
-                                }
-                                @Suppress("UNREACHABLE_CODE")
-                                false
-                            }
-                            if (lp == null) {
-                                editingWidget = hitId
-                                while (true) {
-                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                    c.consume()
-                                    if (!c.pressed) break
-                                }
-                            }
+                            // ウィジェットの長押し→編集モードは WidgetTouchShield(Android側)で検知する。
+                            // ウィジェット自身がDOWNを消費するとCompose側のポインタ入力に届かず、
+                            // ここの長押し判定に失敗する（時計/Google検索ウィジェット等）ため。
                         } else if (hitIcon) {
                             // アイコン/フォルダは各セルのジェスチャに任せる
                         } else {
@@ -426,9 +414,20 @@ fun HomeGrid(
                                 Modifier.fillMaxSize().padding(horizontal = widgetPadding.dp, vertical = 2.dp)
                             ) {
                                 AndroidView(
-                                    factory = { _ ->
+                                    factory = { c ->
                                         (hv.parent as? ViewGroup)?.removeView(hv)
-                                        hv
+                                        // ウィジェット自身が DOWN を消費すると Compose 側の長押し判定に届かないため、
+                                        // Android 側のラッパーで長押しを検知して編集モードへ入る
+                                        WidgetTouchShield(c).apply {
+                                            onLongPress = { editingWidget = id }
+                                            addView(
+                                                hv,
+                                                FrameLayout.LayoutParams(
+                                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                                )
+                                            )
+                                        }
                                     },
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -547,5 +546,67 @@ fun HomeGrid(
             }
             }
         }
+    }
+}
+
+/**
+ * AppWidgetHostView を包み、ウィジェット本体がタッチを消費しても長押しを検知する Android 側ラッパー。
+ * 長押し確定時は子へ ACTION_CANCEL を送ってウィジェット側の長押し処理を止め、以降のイベントを消費する。
+ */
+private class WidgetTouchShield(context: Context) : FrameLayout(context) {
+    var onLongPress: (() -> Unit)? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val timeout = ViewConfiguration.getLongPressTimeout().toLong()
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private var downX = 0f
+    private var downY = 0f
+    private var armed = false
+    private var fired = false
+
+    private val fire = Runnable {
+        if (armed && !fired) {
+            fired = true
+            // ウィジェット側に押下継続をキャンセルさせる
+            val cancel = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, downX, downY, 0)
+            super.dispatchTouchEvent(cancel)
+            cancel.recycle()
+            onLongPress?.invoke()
+        }
+    }
+
+    private fun disarm() {
+        armed = false
+        handler.removeCallbacks(fire)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                armed = true
+                fired = false
+                handler.removeCallbacks(fire)
+                handler.postDelayed(fire, timeout)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (armed && !fired && (abs(ev.x - downX) > slop || abs(ev.y - downY) > slop)) disarm()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                disarm()
+                if (fired) {
+                    fired = false
+                    return true
+                }
+            }
+        }
+        if (fired) return true // 長押し確定後のイベントはウィジェットに渡さない
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onDetachedFromWindow() {
+        disarm()
+        super.onDetachedFromWindow()
     }
 }
