@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,9 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -50,6 +50,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.abs
@@ -94,8 +97,12 @@ fun HomeGrid(
         val cellWpx = cellWdp * density
         val cellHpx = cellHdp * density
         val dragRects = remember(widgetViews) { mutableStateMapOf<Int, WidgetGrid>() }
+        // 長押しドラッグ開始時点の配置（Android側シールドからのドラッグ計算用）
+        val shieldStartRects = remember(widgetViews) { mutableMapOf<Int, WidgetGrid>() }
         // 長押しで編集モードに入ったウィジェットのID（null=通常）
         var editingWidget by remember { mutableStateOf<Int?>(null) }
+        // 長押し確定〜指を離すまでのドラッグ中ウィジェットID（この間はAndroid側ビューへタッチを渡し続ける）
+        var draggingWidget by remember { mutableStateOf<Int?>(null) }
         // pointerInput のコルーチンから最新の配置を読むための共有マップ（状態ではない）
         val latestRects = remember(widgetViews) { mutableMapOf<Int, WidgetGrid>() }
         val latestColumns = remember(widgetViews) { intArrayOf(columns) }
@@ -250,9 +257,48 @@ fun HomeGrid(
                         val cellRow = (cy / cellHpx).toInt()
                         val hitIcon = latestItemPositions.values.any { it.first == cellCol && it.second == cellRow }
                         if (hitId >= 0) {
-                            // ウィジェットの長押し→編集モードは WidgetTouchShield(Android側)で検知する。
-                            // ウィジェット自身がDOWNを消費するとCompose側のポインタ入力に届かず、
-                            // ここの長押し判定に失敗する（時計/Google検索ウィジェット等）ため。
+                            // 長押し判定は WidgetTouchShield(Android側)が担う（ウィジェット自身がDOWNを消費しても検知できる）。
+                            // シールドが長押しを検知したら draggingWidget が立つので、ここで指に追従して移動＆スクロール抑止。
+                            val wid = hitId
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                val st = shieldStartRects[wid]
+                                if (draggingWidget == wid && st != null) {
+                                    c.consume()
+                                    val dx = c.position.x - down.position.x
+                                    val dy = c.position.y - down.position.y
+                                    val cols = latestColumns[0]
+                                    val nc = (st.col + (dx / cellWpx).roundToInt())
+                                        .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
+                                    val nr = (st.row + (dy / cellHpx).roundToInt()).coerceAtLeast(0)
+                                    val cand = st.copy(col = nc, row = nr)
+                                    val conflict = latestRects.any { (oid, o) ->
+                                        oid != wid &&
+                                            cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
+                                            cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
+                                    }
+                                    if (!conflict) dragRects[wid] = cand
+                                }
+                                if (!c.pressed) break
+                            }
+                            if (draggingWidget == wid) {
+                                draggingWidget = null
+                                val st = shieldStartRects[wid]
+                                val cur = dragRects[wid]
+                                val conflict = cur != null && latestRects.any { (oid, o) ->
+                                    oid != wid &&
+                                        cur.col < o.col + o.spanX && cur.col + cur.spanX > o.col &&
+                                        cur.row < o.row + o.spanY && cur.row + cur.spanY > o.row
+                                }
+                                if (st != null && cur != null && cur != st && !conflict) {
+                                    widgetManager.setGridRect(wid, cur)
+                                } else if (st != null) {
+                                    dragRects[wid] = st
+                                }
+                                shieldStartRects.remove(wid)
+                                editingWidget = wid
+                            }
                         } else if (hitIcon) {
                             // アイコン/フォルダは各セルのジェスチャに任せる
                         } else {
@@ -419,7 +465,15 @@ fun HomeGrid(
                                         // ウィジェット自身が DOWN を消費すると Compose 側の長押し判定に届かないため、
                                         // Android 側のラッパーで長押しを検知して編集モードへ入る
                                         WidgetTouchShield(c).apply {
-                                            onLongPress = { editingWidget = id }
+                                            // 長押し確定 → そのまま指を動かせば移動、離せば編集モード（8方向ハンドル表示）
+                                            // 移動の追従は Compose 側の pointerInput で行う（スクロール抑止も含めて）
+                                            onLongPress = {
+                                                latestRects[id]?.let {
+                                                    shieldStartRects[id] = it
+                                                    dragRects[id] = it
+                                                    draggingWidget = id
+                                                }
+                                            }
                                             addView(
                                                 hv,
                                                 FrameLayout.LayoutParams(
@@ -430,6 +484,13 @@ fun HomeGrid(
                                         }
                                     },
                                     modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            // 長押しドラッグ中は枠線だけ表示（タッチを奪わないよう pointerInput 無し）
+                            if (draggingWidget == id) {
+                                Box(
+                                    Modifier.matchParentSize()
+                                        .border(2.dp, Color(0xFF7FE3EE), RoundedCornerShape(12.dp))
                                 )
                             }
                             // 編集モード: 枠線 + 本体ドラッグで移動 + 削除/サイズ変更ハンドル
@@ -481,63 +542,15 @@ fun HomeGrid(
                                             )
                                         }
                                 )
-                                // 削除（右上）
-                                IconButton(
-                                    onClick = {
-                                        editingWidget = null
-                                        onRemoveWidget(id)
-                                    },
-                                    modifier = Modifier.align(Alignment.TopEnd).size(36.dp)
-                                        .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
-                                ) {
-                                    Icon(Icons.Default.Close, contentDescription = "ウィジェットを削除", tint = Color.White, modifier = Modifier.size(20.dp))
-                                }
-                                // リサイズハンドル（右下）
-                                Box(
-                                    Modifier.align(Alignment.BottomEnd).size(40.dp)
-                                        .background(Color(0xFF7FE3EE).copy(alpha = 0.85f), RoundedCornerShape(14.dp))
-                                        .pointerInput(id, cellWpx, cellHpx) {
-                                            var start: WidgetGrid? = null
-                                            var accX = 0f
-                                            var accY = 0f
-                                            detectDragGestures(
-                                                onDragStart = {
-                                                    start = dragRects[id] ?: latestRects[id]
-                                                    accX = 0f
-                                                    accY = 0f
-                                                },
-                                                onDrag = { change, drag ->
-                                                    val st = start ?: return@detectDragGestures
-                                                    change.consume()
-                                                    accX += drag.x
-                                                    accY += drag.y
-                                                    val cols = latestColumns[0]
-                                                    val nsx = (st.spanX + (accX / cellWpx).roundToInt())
-                                                        .coerceIn(1, (cols - st.col).coerceAtLeast(1))
-                                                    val nsy = (st.spanY + (accY / cellHpx).roundToInt()).coerceIn(1, 16)
-                                                    val cand = st.copy(spanX = nsx, spanY = nsy)
-                                                    val conflict = latestRects.any { (oid, o) ->
-                                                        oid != id &&
-                                                            cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
-                                                            cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                                                    }
-                                                    if (!conflict) dragRects[id] = cand
-                                                },
-                                                onDragEnd = {
-                                                    val cur = dragRects[id]
-                                                    val st = start
-                                                    if (cur != null && cur != st) widgetManager.setGridRect(id, cur)
-                                                },
-                                                onDragCancel = {
-                                                    val st = start
-                                                    if (st != null) dragRects[id] = st
-                                                }
-                                            )
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.OpenInFull, contentDescription = "サイズ変更", tint = Color.Black, modifier = Modifier.size(22.dp))
-                                }
+                                // リサイズハンドル: 4辺+4隅の8方向
+                                WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 48.dp, 16.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 48.dp, 16.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 16.dp, 48.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 16.dp, 48.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 28.dp, 28.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 28.dp, 28.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 28.dp, 28.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
+                                WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 28.dp, 28.dp, cellWpx, cellHpx, latestColumns, latestRects, dragRects) { widgetManager.setGridRect(id, it) }
                             }
                         }
                     }
@@ -545,8 +558,107 @@ fun HomeGrid(
 
             }
             }
+            // 編集中は画面下部に削除ボタンを出す（本体の8方向ハンドルと競合しないよう本体外に配置）
+            val editId = editingWidget
+            if (editId != null) {
+                IconButton(
+                    onClick = {
+                        editingWidget = null
+                        onRemoveWidget(editId)
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = 24.dp)
+                        .size(56.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = "ウィジェットを削除", tint = Color.White, modifier = Modifier.size(28.dp))
+                }
+            }
         }
     }
+}
+
+/**
+ * ウィジェット編集モードのリサイズハンドル。
+ * dirH: -1=左辺, 1=右辺, 0=無し / dirV: -1=上辺, 1=下辺, 0=無し。
+ */
+@Composable
+private fun BoxScope.WidgetResizeHandle(
+    id: Int,
+    dirH: Int,
+    dirV: Int,
+    alignment: Alignment,
+    w: Dp,
+    h: Dp,
+    cellWpx: Float,
+    cellHpx: Float,
+    latestColumns: IntArray,
+    latestRects: Map<Int, WidgetGrid>,
+    dragRects: MutableMap<Int, WidgetGrid>,
+    onCommit: (WidgetGrid) -> Unit
+) {
+    Box(
+        Modifier.align(alignment).size(w, h)
+            .background(Color(0xFF7FE3EE).copy(alpha = 0.9f), RoundedCornerShape(50))
+            .semantics {
+                val hLabel = when { dirH < 0 -> "左"; dirH > 0 -> "右"; else -> "中" }
+                val vLabel = when { dirV < 0 -> "上"; dirV > 0 -> "下"; else -> "中" }
+                contentDescription = "サイズ変更($hLabel$vLabel)"
+            }
+            .pointerInput(id, dirH, dirV, cellWpx, cellHpx) {
+                var start: WidgetGrid? = null
+                var accX = 0f
+                var accY = 0f
+                detectDragGestures(
+                    onDragStart = {
+                        start = dragRects[id] ?: latestRects[id]
+                        accX = 0f
+                        accY = 0f
+                    },
+                    onDrag = { change, drag ->
+                        val st = start ?: return@detectDragGestures
+                        change.consume()
+                        accX += drag.x
+                        accY += drag.y
+                        val cols = latestColumns[0]
+                        val dX = (accX / cellWpx).roundToInt()
+                        val dY = (accY / cellHpx).roundToInt()
+                        var c = st.col
+                        var sx = st.spanX
+                        var r = st.row
+                        var sy = st.spanY
+                        if (dirH > 0) {
+                            sx = (st.spanX + dX).coerceIn(1, (cols - st.col).coerceAtLeast(1))
+                        } else if (dirH < 0) {
+                            val nc = (st.col + dX).coerceIn(0, st.col + st.spanX - 1)
+                            c = nc
+                            sx = st.col + st.spanX - nc
+                        }
+                        if (dirV > 0) {
+                            sy = (st.spanY + dY).coerceIn(1, 16)
+                        } else if (dirV < 0) {
+                            val nr = (st.row + dY).coerceIn(0, st.row + st.spanY - 1)
+                            r = nr
+                            sy = st.row + st.spanY - nr
+                        }
+                        val cand = WidgetGrid(c, r, sx, sy)
+                        val conflict = latestRects.any { (oid, o) ->
+                            oid != id &&
+                                cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
+                                cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
+                        }
+                        if (!conflict) dragRects[id] = cand
+                    },
+                    onDragEnd = {
+                        val cur = dragRects[id]
+                        if (cur != null && cur != start) onCommit(cur)
+                    },
+                    onDragCancel = {
+                        start?.let { dragRects[id] = it }
+                    }
+                )
+            }
+    )
 }
 
 /**
@@ -591,7 +703,7 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
                 handler.postDelayed(fire, timeout)
             }
             MotionEvent.ACTION_MOVE -> {
-                if (armed && !fired && (abs(ev.x - downX) > slop || abs(ev.y - downY) > slop)) disarm()
+                if (!fired && armed && (abs(ev.x - downX) > slop || abs(ev.y - downY) > slop)) disarm()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 disarm()
