@@ -96,16 +96,16 @@ fun HomeGrid(
         val cellWdp = max(1f, ((maxWidth - 16.dp) / columns).value)
         val cellWpx = cellWdp * density
         val cellHpx = cellHdp * density
-        val dragRects = remember(widgetViews) { mutableStateMapOf<Int, WidgetGrid>() }
+        val dragRects = remember { mutableStateMapOf<Int, WidgetGrid>() }
         // 長押しドラッグ開始時点の配置（Android側シールドからのドラッグ計算用）
-        val shieldStartRects = remember(widgetViews) { mutableMapOf<Int, WidgetGrid>() }
+        val shieldStartRects = remember { mutableMapOf<Int, WidgetGrid>() }
         // 長押しで編集モードに入ったウィジェットのID（null=通常）
         var editingWidget by remember { mutableStateOf<Int?>(null) }
         // 長押し確定〜指を離すまでのドラッグ中ウィジェットID（この間はAndroid側ビューへタッチを渡し続ける）
         var draggingWidget by remember { mutableStateOf<Int?>(null) }
         // pointerInput のコルーチンから最新の配置を読むための共有マップ（状態ではない）
-        val latestRects = remember(widgetViews) { mutableMapOf<Int, WidgetGrid>() }
-        val latestColumns = remember(widgetViews) { intArrayOf(columns) }
+        val latestRects = remember { mutableMapOf<Int, WidgetGrid>() }
+        val latestColumns = remember { intArrayOf(columns) }
         latestColumns[0] = columns
         // アイコン/フォルダのドラッグ中位置と最新配置
         val dragPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
@@ -240,7 +240,7 @@ fun HomeGrid(
                 )
             }
             Box(
-                Modifier.fillMaxSize().verticalScroll(scrollState).pointerInput(Unit) {
+                Modifier.fillMaxSize().verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, density) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         // ウィジェット領域の判定（コンテンツ座標。スクロール分を足す）
