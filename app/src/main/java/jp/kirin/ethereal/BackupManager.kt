@@ -13,6 +13,7 @@ object BackupManager {
         "ethereal_home_layout",
         "ethereal_folders",
         "ethereal_favorites",
+        "ethereal_dock",
         "hidden_apps",
         "ethereal_drawer_order"
     )

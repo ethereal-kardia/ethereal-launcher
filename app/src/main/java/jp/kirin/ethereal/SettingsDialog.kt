@@ -34,6 +34,18 @@ fun SettingsDialog(
     iconScale: Int,
     widgetPadding: Int,
     subgridStep: Int,
+    homePages: Int = SettingsStore.DEFAULT_HOME_PAGES,
+    dockRows: Int = SettingsStore.DEFAULT_DOCK_ROWS,
+    dockThickness: Int = 0,
+    dockPosPortrait: Int = SettingsStore.DOCK_BOTTOM,
+    dockPosLandscape: Int = SettingsStore.DOCK_LEFT,
+    dockScrollWith: Boolean = false,
+    onHomePagesChange: (Int) -> Unit = {},
+    onDockRowsChange: (Int) -> Unit = {},
+    onDockThicknessReset: () -> Unit = {},
+    onDockPosPortraitChange: (Int) -> Unit = {},
+    onDockPosLandscapeChange: (Int) -> Unit = {},
+    onDockScrollWithChange: (Boolean) -> Unit = {},
     onColumnsChange: (Int) -> Unit,
     onGridRowsChange: (Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
@@ -172,6 +184,58 @@ fun SettingsDialog(
                     }
                 }
 
+                Text("ホームのページとドック", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
+                StepperRow(
+                    label = "ホームの横ページ数",
+                    value = "$homePages",
+                    canMinus = homePages > SettingsStore.MIN_HOME_PAGES,
+                    canPlus = homePages < SettingsStore.MAX_HOME_PAGES,
+                    onMinus = { onHomePagesChange(homePages - 1) },
+                    onPlus = { onHomePagesChange(homePages + 1) }
+                )
+                StepperRow(
+                    label = "ドックの段数",
+                    value = "$dockRows",
+                    canMinus = dockRows > SettingsStore.MIN_DOCK_ROWS,
+                    canPlus = dockRows < SettingsStore.MAX_DOCK_ROWS,
+                    onMinus = { onDockRowsChange(dockRows - 1) },
+                    onPlus = { onDockRowsChange(dockRows + 1) }
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("ドックの太さ", modifier = Modifier.weight(1f), fontSize = 14.sp)
+                    Text(
+                        if (dockThickness > 0) "${dockThickness}dp" else "自動 (${dockRows}段)",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                    if (dockThickness > 0) {
+                        TextButton(onClick = onDockThicknessReset) { Text("自動") }
+                    }
+                }
+                Text("ドックの位置（縦画面）", fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                DockPosRow(dockPosPortrait, onDockPosPortraitChange)
+                Text("ドックの位置（横画面）", fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                DockPosRow(dockPosLandscape, onDockPosLandscapeChange)
+                Text("ドックのスクロール", fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ColumnChoice(
+                        label = "固定（ホームだけスクロール）",
+                        selected = !dockScrollWith,
+                        onClick = { onDockScrollWithChange(false) }
+                    )
+                    ColumnChoice(
+                        label = "ドックごとスクロール",
+                        selected = dockScrollWith,
+                        onClick = { onDockScrollWithChange(true) }
+                    )
+                }
+
                 Text("アップデート", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -235,6 +299,27 @@ private fun StepperRow(
         TextButton(onClick = onMinus, enabled = canMinus) { Text("−", fontSize = 18.sp) }
         Text(value, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         TextButton(onClick = onPlus, enabled = canPlus) { Text("＋", fontSize = 18.sp) }
+    }
+}
+
+@Composable
+private fun DockPosRow(selected: Int, onChange: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        listOf(
+            SettingsStore.DOCK_BOTTOM to "下",
+            SettingsStore.DOCK_TOP to "上",
+            SettingsStore.DOCK_LEFT to "左",
+            SettingsStore.DOCK_RIGHT to "右"
+        ).forEach { (v, label) ->
+            ColumnChoice(
+                label = label,
+                selected = selected == v,
+                onClick = { onChange(v) }
+            )
+        }
     }
 }
 

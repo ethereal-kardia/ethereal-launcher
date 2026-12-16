@@ -11,17 +11,19 @@ fun HomeMenu(
     onOpenSettings: () -> Unit,
     onAddWidget: () -> Unit,
     onAddFolder: () -> Unit,
+    onSelectDockApps: () -> Unit,
     onManageHidden: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ethereal") },
+        title = { Text("ホームメニュー") },
         text = {
             Column {
                 TextButton(onClick = { onOpenSettings() }) { Text("設定") }
                 TextButton(onClick = { onAddWidget() }) { Text("ウィジェットを追加") }
                 TextButton(onClick = { onAddFolder() }) { Text("ホームにフォルダを作成") }
+                TextButton(onClick = { onSelectDockApps() }) { Text("ドックのアプリを選択") }
                 TextButton(onClick = { onManageHidden() }) { Text("非表示のアプリを選択") }
             }
         },

@@ -3,6 +3,7 @@ package jp.kirin.ethereal
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.res.Configuration
 import android.text.format.DateFormat
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
@@ -89,6 +90,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -143,6 +145,15 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var subgridStep by remember { mutableIntStateOf(SettingsStore.subgridStep(activity)) }
     var gridRows by remember { mutableIntStateOf(SettingsStore.gridRows(activity)) }
     var searchVisible by remember { mutableStateOf(SettingsStore.searchVisible(activity)) }
+    var homePages by remember { mutableIntStateOf(SettingsStore.homePages(activity)) }
+    var dockRows by remember { mutableIntStateOf(SettingsStore.dockRows(activity)) }
+    var dockThickness by remember { mutableIntStateOf(SettingsStore.dockThickness(activity)) }
+    var dockPosPortrait by remember { mutableIntStateOf(SettingsStore.dockPosPortrait(activity)) }
+    var dockPosLandscape by remember { mutableIntStateOf(SettingsStore.dockPosLandscape(activity)) }
+    var dockScrollWith by remember { mutableStateOf(SettingsStore.dockScrollWithContent(activity)) }
+    var dockTick by remember { mutableIntStateOf(0) }
+    val dockKeys = remember(dockTick) { DockStore.list(activity) }
+    var dockPickerOpen by remember { mutableStateOf(false) }
 
     // 設定Activityの結果待ち: OKならビュー追加、キャンセルならID破棄
     val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -257,9 +268,16 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 subgridStep = SettingsStore.subgridStep(activity)
                 gridRows = SettingsStore.gridRows(activity)
                 searchVisible = SettingsStore.searchVisible(activity)
+                homePages = SettingsStore.homePages(activity)
+                dockRows = SettingsStore.dockRows(activity)
+                dockThickness = SettingsStore.dockThickness(activity)
+                dockPosPortrait = SettingsStore.dockPosPortrait(activity)
+                dockPosLandscape = SettingsStore.dockPosLandscape(activity)
+                dockScrollWith = SettingsStore.dockScrollWithContent(activity)
                 refreshTick++
                 favTick++
                 folderTick++
+                dockTick++
                 backupMsg = "復元した"
             } else {
                 backupMsg = "復元失敗"
@@ -274,12 +292,13 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     }
 
     // Backキー: 一番上のレイヤーから順に閉じる（ドロワーを開いたままアプリから出ないように）
-    BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || openFolderRef != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || selected != null || drawerEdit || drawerOpen) {
+    BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || dockPickerOpen || openFolderRef != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || selected != null || drawerEdit || drawerOpen) {
         when {
             settingsOpen -> settingsOpen = false
             pickerOpen -> pickerOpen = false
             hiddenDialogOpen -> hiddenDialogOpen = false
             homeMenuOpen -> homeMenuOpen = false
+            dockPickerOpen -> dockPickerOpen = false
             openFolderRef != null -> openFolderRef = null
             assignTarget != null -> assignTarget = null
             pickAppsForFolder != null -> pickAppsForFolder = null
@@ -393,6 +412,15 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onLongPress = { selected = SelectedApp(it, "home") },
             columns = columns,
             rows = gridRows,
+            pages = homePages,
+            dockKeys = dockKeys,
+            dockRows = dockRows,
+            dockThickness = dockThickness,
+            dockPosPortrait = dockPosPortrait,
+            dockPosLandscape = dockPosLandscape,
+            dockScrollWith = dockScrollWith,
+            onDockThicknessPreview = { dockThickness = it },
+            onDockThicknessCommit = { SettingsStore.setDockThickness(activity, dockThickness) },
             clockVisible = clockVisible,
             searchVisible = searchVisible,
             labelsVisible = homeLabelsVisible,
@@ -456,6 +484,12 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 assignTarget = sel
                 selected = null
             },
+            inDock = dockKeys.contains(key),
+            onToggleDock = {
+                DockStore.setInDock(activity, key, !dockKeys.contains(key))
+                dockTick++
+                selected = null
+            },
             scopeLabel = if (sel.scope == "home") "ホーム" else "ドロワー"
         )
     }
@@ -482,8 +516,25 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onOpenSettings = { homeMenuOpen = false; settingsOpen = true },
             onAddWidget = { homeMenuOpen = false; pickerOpen = true },
             onAddFolder = { homeMenuOpen = false; pickAppsForFolder = "home" },
+            onSelectDockApps = { homeMenuOpen = false; dockPickerOpen = true },
             onManageHidden = { homeMenuOpen = false; hiddenDialogOpen = true },
             onDismiss = { homeMenuOpen = false }
+        )
+    }
+
+    if (dockPickerOpen) {
+        AppMultiSelectDialog(
+            title = "ドックに入れるアプリを選択",
+            apps = visibleApps,
+            initialSelected = dockKeys.toSet(),
+            onConfirm = { keys ->
+                // 既存の並び順を保ちつつ、新規は選択順（集合なので末尾）
+                val ordered = dockKeys.filter { it in keys } + keys.filter { it !in dockKeys }
+                DockStore.setList(activity, ordered)
+                dockTick++
+                dockPickerOpen = false
+            },
+            onDismiss = { dockPickerOpen = false }
         )
     }
 
@@ -499,6 +550,27 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             iconScale = iconScale,
             widgetPadding = widgetPadding,
             subgridStep = subgridStep,
+            homePages = homePages,
+            dockRows = dockRows,
+            dockThickness = dockThickness,
+            dockPosPortrait = dockPosPortrait,
+            dockPosLandscape = dockPosLandscape,
+            dockScrollWith = dockScrollWith,
+            onHomePagesChange = { homePages = it; SettingsStore.setHomePages(activity, it) },
+            onDockRowsChange = {
+                dockRows = it
+                SettingsStore.setDockRows(activity, it)
+                // 段数を変えたら太さは自動に戻す
+                dockThickness = 0
+                SettingsStore.setDockThickness(activity, 0)
+            },
+            onDockThicknessReset = {
+                dockThickness = 0
+                SettingsStore.setDockThickness(activity, 0)
+            },
+            onDockPosPortraitChange = { dockPosPortrait = it; SettingsStore.setDockPosPortrait(activity, it) },
+            onDockPosLandscapeChange = { dockPosLandscape = it; SettingsStore.setDockPosLandscape(activity, it) },
+            onDockScrollWithChange = { dockScrollWith = it; SettingsStore.setDockScrollWithContent(activity, it) },
             onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it) },
             onGridRowsChange = { gridRows = it; SettingsStore.setGridRows(activity, it) },
             onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
@@ -744,6 +816,15 @@ fun HomeContent(
     onOpenMenu: () -> Unit,
     columns: Int,
     rows: Int,
+    pages: Int = 1,
+    dockKeys: List<String> = emptyList(),
+    dockRows: Int = 1,
+    dockThickness: Int = 0,
+    dockPosPortrait: Int = SettingsStore.DOCK_BOTTOM,
+    dockPosLandscape: Int = SettingsStore.DOCK_LEFT,
+    dockScrollWith: Boolean = false,
+    onDockThicknessPreview: (Int) -> Unit = {},
+    onDockThicknessCommit: () -> Unit = {},
     clockVisible: Boolean,
     searchVisible: Boolean,
     labelsVisible: Boolean,
@@ -766,8 +847,25 @@ fun HomeContent(
     val entries = remember(folders, apps) {
         folders.map { GridItem.FolderItem("home", it) } + apps.map { GridItem.AppItem(it) }
     }
+    val configuration = LocalConfiguration.current
+    val dockPos = if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) dockPosLandscape else dockPosPortrait
+    val dockIconDp = listOf(36, 44, 52, 62, 72)[iconScale.coerceIn(0, 4)]
+    val dockHorizontal = dockIsHorizontal(dockPos)
+    val dockAutoThick = dockAutoThicknessDp(dockHorizontal, dockRows, dockIconDp, labelsVisible)
+    val dockEffThick = if (dockThickness > 0) dockThickness else dockAutoThick
+    val dockInsetDp = dockEffThick + 12
+    val homeScroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier.fillMaxSize().statusBarsPadding()
+            .then(
+                when (dockPos) {
+                    SettingsStore.DOCK_BOTTOM -> Modifier.padding(bottom = dockInsetDp.dp)
+                    SettingsStore.DOCK_TOP -> Modifier.padding(top = dockInsetDp.dp)
+                    SettingsStore.DOCK_LEFT -> Modifier.padding(start = dockInsetDp.dp)
+                    else -> Modifier.padding(end = dockInsetDp.dp)
+                }
+            )
             .pointerInput(Unit) {
                 // 2本指ピンチでメニューを開く（指の開閉どちらでも）
                 awaitEachGesture {
@@ -906,6 +1004,8 @@ fun HomeContent(
                     ctx = ctx,
                     columns = columns,
                     rowsMin = rows,
+                    pages = pages,
+                    scrollStateIn = homeScroll,
                     labelsVisible = labelsVisible,
                     scale = iconScale,
                     widgetPadding = widgetPadding,
@@ -935,6 +1035,36 @@ fun HomeContent(
                 Icon(Icons.Default.Apps, contentDescription = "アプリ一覧", tint = Color.White, modifier = Modifier.size(28.dp))
             }
         }
+    }
+    // ドック（片側に配置。長押しドラッグで太さ変更、設定で縦/横の位置を別々に選べる）
+    val dockAlign = when (dockPos) {
+        SettingsStore.DOCK_BOTTOM -> Alignment.BottomCenter
+        SettingsStore.DOCK_TOP -> Alignment.TopCenter
+        SettingsStore.DOCK_LEFT -> Alignment.CenterStart
+        else -> Alignment.CenterEnd
+    }
+    val dockEdgePadding = when (dockPos) {
+        SettingsStore.DOCK_BOTTOM -> Modifier.navigationBarsPadding()
+        SettingsStore.DOCK_TOP -> Modifier.statusBarsPadding()
+        else -> Modifier.statusBarsPadding().navigationBarsPadding()
+    }
+    HomeDock(
+        keys = dockKeys,
+        appsByKey = appsByKey,
+        position = dockPos,
+        rows = dockRows,
+        thicknessCustom = dockThickness,
+        labelsVisible = labelsVisible,
+        scale = iconScale,
+        scrollOffsetPx = if (dockScrollWith) homeScroll.value else 0,
+        onThicknessPreview = onDockThicknessPreview,
+        onThicknessCommit = onDockThicknessCommit,
+        onLaunch = { AppRepository.launch(ctx, it) },
+        modifier = Modifier
+            .align(dockAlign)
+            .then(dockEdgePadding)
+            .padding(8.dp)
+    )
     }
 }
 
@@ -1381,6 +1511,8 @@ fun AppDialog(
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onMoveFolder: () -> Unit,
+    inDock: Boolean = false,
+    onToggleDock: () -> Unit = {},
     scopeLabel: String
 ) {
     AlertDialog(
@@ -1422,6 +1554,9 @@ fun AppDialog(
                 }
                 TextButton(onClick = onToggleFavorite) {
                     Text(if (isFavorite) "ホームから外す" else "ホームに追加")
+                }
+                TextButton(onClick = onToggleDock) {
+                    Text(if (inDock) "ドックから外す" else "ドックに追加")
                 }
                 TextButton(onClick = onMoveFolder) {
                     Text("${scopeLabel}のフォルダへ移動")

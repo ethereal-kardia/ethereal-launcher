@@ -12,6 +12,19 @@ object SettingsStore {
     const val DEFAULT_ROWS = 5
     const val DEFAULT_WIDGET_PADDING = 16
     const val DEFAULT_SUBGRID_STEP = 2
+    const val MIN_HOME_PAGES = 1
+    const val MAX_HOME_PAGES = 5
+    const val DEFAULT_HOME_PAGES = 2
+    const val DOCK_BOTTOM = 0
+    const val DOCK_TOP = 1
+    const val DOCK_LEFT = 2
+    const val DOCK_RIGHT = 3
+    const val MIN_DOCK_ROWS = 1
+    const val MAX_DOCK_ROWS = 4
+    const val DEFAULT_DOCK_ROWS = 1
+    const val MIN_DOCK_THICKNESS = 56
+    const val MAX_DOCK_THICKNESS = 420
+    const val DEFAULT_DOCK_THICKNESS = 0 // 0 = 段数から自動
 
     private const val KEY_GRID_COLUMNS = "grid_columns"
     private const val KEY_GRID_ROWS = "grid_rows"
@@ -25,6 +38,12 @@ object SettingsStore {
     private const val KEY_DRAWER_LABELS_VISIBLE = "drawer_labels_visible"
     private const val KEY_DISMISSED_UPDATE = "dismissed_update_version"
     private const val KEY_ICON_SCALE = "icon_scale"
+    private const val KEY_HOME_PAGES = "home_pages"
+    private const val KEY_DOCK_ROWS = "dock_rows"
+    private const val KEY_DOCK_THICKNESS = "dock_thickness"
+    private const val KEY_DOCK_POS_PORTRAIT = "dock_pos_portrait"
+    private const val KEY_DOCK_POS_LANDSCAPE = "dock_pos_landscape"
+    private const val KEY_DOCK_SCROLL_WITH = "dock_scroll_with_content"
 
     fun gridColumns(ctx: Context): Int {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
@@ -181,6 +200,94 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putInt(KEY_SUBGRID_STEP, if (step == 1 || step == 2 || step == 4) step else 2)
+            .apply()
+    }
+
+    /** ホームの横ページ数 */
+    fun homePages(ctx: Context): Int {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getInt(KEY_HOME_PAGES, DEFAULT_HOME_PAGES)
+            .coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES)
+    }
+
+    fun setHomePages(ctx: Context, n: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_HOME_PAGES, n.coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES))
+            .apply()
+    }
+
+    /** ドックの段数（横ドックの行数 / 縦ドックの列数） */
+    fun dockRows(ctx: Context): Int {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getInt(KEY_DOCK_ROWS, DEFAULT_DOCK_ROWS)
+            .coerceIn(MIN_DOCK_ROWS, MAX_DOCK_ROWS)
+    }
+
+    fun setDockRows(ctx: Context, n: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_DOCK_ROWS, n.coerceIn(MIN_DOCK_ROWS, MAX_DOCK_ROWS))
+            .apply()
+    }
+
+    /** ドックの太さ dp（0=段数から自動、長押しドラッグで任意値に） */
+    fun dockThickness(ctx: Context): Int {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getInt(KEY_DOCK_THICKNESS, DEFAULT_DOCK_THICKNESS)
+            .coerceIn(0, MAX_DOCK_THICKNESS)
+    }
+
+    fun setDockThickness(ctx: Context, dp: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_DOCK_THICKNESS, if (dp <= 0) 0 else dp.coerceIn(MIN_DOCK_THICKNESS, MAX_DOCK_THICKNESS))
+            .apply()
+    }
+
+    private fun sanitizeDockPos(p: Int): Int =
+        if (p in DOCK_BOTTOM..DOCK_RIGHT) p else DOCK_BOTTOM
+
+    /** 縦画面のドック位置（下/上/左/右 = 0..3） */
+    fun dockPosPortrait(ctx: Context): Int {
+        return sanitizeDockPos(
+            ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+                .getInt(KEY_DOCK_POS_PORTRAIT, DOCK_BOTTOM)
+        )
+    }
+
+    fun setDockPosPortrait(ctx: Context, pos: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_DOCK_POS_PORTRAIT, sanitizeDockPos(pos))
+            .apply()
+    }
+
+    /** 横画面のドック位置（既定は左） */
+    fun dockPosLandscape(ctx: Context): Int {
+        return sanitizeDockPos(
+            ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+                .getInt(KEY_DOCK_POS_LANDSCAPE, DOCK_LEFT)
+        )
+    }
+
+    fun setDockPosLandscape(ctx: Context, pos: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_DOCK_POS_LANDSCAPE, sanitizeDockPos(pos))
+            .apply()
+    }
+
+    /** ドックごとホームのスクロールに追従するか（false=ドック固定でホームだけスクロール） */
+    fun dockScrollWithContent(ctx: Context): Boolean {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getBoolean(KEY_DOCK_SCROLL_WITH, false)
+    }
+
+    fun setDockScrollWithContent(ctx: Context, v: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DOCK_SCROLL_WITH, v)
             .apply()
     }
 }

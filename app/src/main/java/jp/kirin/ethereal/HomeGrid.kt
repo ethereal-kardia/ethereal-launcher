@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,11 +19,14 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,8 +35,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
@@ -51,8 +57,10 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -76,6 +84,8 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -113,6 +123,8 @@ fun HomeGrid(
     onWidgetsChanged: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onEmptyLongPress: () -> Unit = {},
+    pages: Int = 1,
+    scrollStateIn: ScrollState? = null,
     modifier: Modifier = Modifier
 ) {
     val s = scale.coerceIn(0, 4)
@@ -121,6 +133,9 @@ fun HomeGrid(
     val density = LocalDensity.current.density
 
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val pageCount = pages.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES)
+        val totalCols = columns * pageCount
+        val viewportWdp = maxWidth
         val cellWdp = max(1f, ((maxWidth - 16.dp) / columns).value)
         val cellWpx = cellWdp * density
         val cellHpx = cellHdp * density
@@ -182,11 +197,12 @@ fun HomeGrid(
         var resizingWidget by remember { mutableStateOf<Int?>(null) }
         // pointerInput のコルーチンから最新の配置を読むための共有マップ（状態ではない）
         val latestRects = remember { mutableMapOf<Int, WidgetGrid>() }
-        val latestColumns = remember { intArrayOf(columns * sub) }
-        latestColumns[0] = columns * sub
+        val latestColumns = remember { intArrayOf(totalCols * sub) }
+        latestColumns[0] = totalCols * sub
         // アイコン/フォルダのドラッグ中位置と最新配置
         val dragPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
         val latestItemPositions = remember { mutableMapOf<String, Pair<Int, Int>>() }
+        val cellOrigins = remember { mutableMapOf<String, Offset>() }
 
         val effective = LinkedHashMap<Int, WidgetGrid>()
         val occupied = HashSet<Long>()
@@ -240,7 +256,7 @@ fun HomeGrid(
         }
 
         fun inBounds(r: WidgetGrid): Boolean =
-            r.col >= 0 && r.row >= 0 && r.spanX >= 1 && r.spanY >= 1 && r.col + r.spanX <= columns * sub
+            r.col >= 0 && r.row >= 0 && r.spanX >= 1 && r.spanY >= 1 && r.col + r.spanX <= totalCols * sub
 
         fun overlapsAny(r: WidgetGrid, ignoreId: Int): Boolean =
             effective.any { (id, o) ->
@@ -267,7 +283,7 @@ fun HomeGrid(
         fun findFree(sx: Int, sy: Int): WidgetGrid {
             var row = 0
             while (row < 500 * sub) {
-                for (col in 0..(columns * sub - sx) step sub) {
+                for (col in 0..(totalCols * sub - sx) step sub) {
                     val cand = WidgetGrid(col, row, sx, sy)
                     if (fitsFree(cand)) return cand
                 }
@@ -285,9 +301,9 @@ fun HomeGrid(
             val dragged = dragRects[id]
             val base = dragged ?: widgetManager.gridRect(id)
             val rect: WidgetGrid = if (base != null) {
-                val sx = base.spanX.coerceIn(1, columns * sub)
+                val sx = base.spanX.coerceIn(1, totalCols * sub)
                 val sy = base.spanY.coerceIn(1, 16 * sub)
-                val c = base.col.coerceIn(0, (columns * sub - sx).coerceAtLeast(0))
+                val c = base.col.coerceIn(0, (totalCols * sub - sx).coerceAtLeast(0))
                 val fixed = WidgetGrid(c, base.row.coerceAtLeast(0), sx, sy)
                 if (dragged != null || fitsFree(fixed)) fixed else findFree(defSX, defSY)
             } else {
@@ -312,22 +328,44 @@ fun HomeGrid(
             if (saved != null) {
                 val c = saved.first
                 val r = saved.second
-                if (c in 0 until columns && r >= 0 && !occupied.contains(r * 1000L + c)) {
+                if (c in 0 until totalCols && r >= 0 && !occupied.contains(r * 1000L + c)) {
                     pc = c
                     pr = r
                     found = true
                 }
             }
             if (!found) {
-                while (!found && pr < 500) {
-                    for (c in 0 until columns) {
-                        if (!occupied.contains(pr * 1000L + c)) {
-                            pc = c
-                            found = true
-                            break
+                // ページ区切りを維持: 各ページの rowsMin 行ぶんを順に埋める（埋まったら下のページ帯へ）
+                val pageRows = rowsMin.coerceAtLeast(1)
+                var band = 0
+                while (!found && band < 100) {
+                    for (pg in 0 until pageCount) {
+                        for (r in band * pageRows until (band + 1) * pageRows) {
+                            for (c in pg * columns until (pg + 1) * columns) {
+                                if (!occupied.contains(r * 1000L + c)) {
+                                    pc = c
+                                    pr = r
+                                    found = true
+                                    break
+                                }
+                            }
+                            if (found) break
                         }
+                        if (found) break
                     }
-                    if (!found) pr++
+                    band++
+                }
+                if (!found) {
+                    // 保険: 通常の行優先
+                    var r = 0
+                    while (!found && r < 500) {
+                        for (c in 0 until totalCols) {
+                            if (!occupied.contains(r * 1000L + c)) {
+                                pc = c; pr = r; found = true; break
+                            }
+                        }
+                        r++
+                    }
                 }
             }
             occupied.add(pr * 1000L + pc)
@@ -377,7 +415,29 @@ fun HomeGrid(
             val dy = y - cy
             return dx * dx + dy * dy <= r * r
         }
-        val scrollState = rememberScrollState()
+        val fallbackScroll = rememberScrollState()
+        val scrollState = scrollStateIn ?: fallbackScroll
+        val hScroll = rememberScrollState()
+        val pageWpx = viewportWdp.value * density
+        // 横ページはスナップ（ページ区切りを維持）。縦は連続スクロール
+        LaunchedEffect(pageCount, pageWpx) {
+            if (pageCount > 1 && pageWpx > 0f) {
+                snapshotFlow { hScroll.value to hScroll.isScrollInProgress }
+                    .collectLatest { (_, scrolling) ->
+                        if (!scrolling) {
+                            delay(120)
+                            val p = (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
+                            val target = (p * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue)
+                            if (hScroll.value != target) hScroll.animateScrollTo(target)
+                        }
+                    }
+            }
+        }
+        val currentPage by remember(pageWpx, pageCount) {
+            derivedStateOf {
+                if (pageCount > 1 && pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1) else 0
+            }
+        }
         // 新しく追加されたウィジェットまで自動スクロールして見えるようにする
         val knownWidgetIds = remember { widgetViews.map { it.appWidgetId }.toMutableList() }
         LaunchedEffect(widgetViews) {
@@ -408,8 +468,12 @@ fun HomeGrid(
                 )
             }
             Box(
-                Modifier.fillMaxSize().onGloballyPositioned { vpOrigin = it.localToRoot(Offset.Zero) }
-                    .verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, density, subgridStep) {
+                Modifier.fillMaxSize().clipToBounds().horizontalScroll(hScroll, enabled = pageCount > 1)
+            ) {
+                Box(
+                    Modifier.width(viewportWdp * pageCount).fillMaxHeight()
+                        .onGloballyPositioned { vpOrigin = it.localToRoot(Offset.Zero) }
+                        .verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, pageCount, density, subgridStep) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         // ウィジェット領域の判定（pointerInputはスクロール後のコンテンツ座標を受け取る）
@@ -440,12 +504,20 @@ fun HomeGrid(
                                     c.consume()
                                     // 画面端に近づいたら自動スクロール（位置計算はコンテンツ座標で行う）
                                     val vy = c.position.y - scrollState.value
+                                    val vx = c.position.x - hScroll.value
                                     val vh = size.height.toFloat()
                                     dragOverTrash = overTrash(vpOrigin.x + c.position.x, vpOrigin.y + c.position.y)
                                     if (vy < edgePx) {
                                         scrollState.dispatchRawDelta(-max(8f, (edgePx - vy) * 0.3f))
                                     } else if (vy > vh - edgePx) {
                                         scrollState.dispatchRawDelta(max(8f, (vy - (vh - edgePx)) * 0.3f))
+                                    }
+                                    if (pageCount > 1) {
+                                        if (vx < edgePx) {
+                                            hScroll.dispatchRawDelta(-max(8f, (edgePx - vx) * 0.3f))
+                                        } else if (vx > pageWpx - edgePx) {
+                                            hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgePx)) * 0.3f))
+                                        }
                                     }
                                     val dx = c.position.x - down.position.x
                                     val dy = c.position.y - cy
@@ -608,11 +680,12 @@ fun HomeGrid(
                     Box(
                         Modifier.offset(x = 8.dp + (cellWdp * col).dp, y = (cellHdp * row).dp)
                             .width(cellWdp.dp).height(cellHdp.dp)
+                            .onGloballyPositioned { cellOrigins[itemKey] = it.localToRoot(Offset.Zero) }
                             .background(
                                 if (dragPositions.containsKey(itemKey)) Color.White.copy(alpha = 0.18f) else Color.Transparent,
                                 RoundedCornerShape(12.dp)
                             )
-                            .pointerInput(itemKey, cellWpx, cellHpx) {
+                            .pointerInput(itemKey, cellWpx, cellHpx, pageCount) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     val longPress = awaitLongPressOrCancellation(down.id)
@@ -634,7 +707,19 @@ fun HomeGrid(
                                             c.consume()
                                             accX = c.position.x - down.position.x
                                             accY = c.position.y - down.position.y
-                                            val nc = (startPos.first + (accX / cellWpx).roundToInt()).coerceIn(0, columns - 1)
+                                            // 画面端で横ページも自動スクロール（アイコンを他ページへ運べる）
+                                            if (pageCount > 1) {
+                                                val rootX = (cellOrigins[itemKey]?.x ?: 0f) + c.position.x
+                                                val edge = 72f * density
+                                                val left = rootOrigin.x + edge
+                                                val right = rootOrigin.x + rootSize.width - edge
+                                                if (rootX < left) {
+                                                    hScroll.dispatchRawDelta(-max(8f, (left - rootX) * 0.3f))
+                                                } else if (rootX > right) {
+                                                    hScroll.dispatchRawDelta(max(8f, (rootX - right) * 0.3f))
+                                                }
+                                            }
+                                            val nc = (startPos.first + (accX / cellWpx).roundToInt()).coerceIn(0, totalCols - 1)
                                             val nr = (startPos.second + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
                                             if (abs(accX) > cellWpx * 0.25f || abs(accY) > cellHpx * 0.25f) moved = true
                                             if (nc != startPos.first || nr != startPos.second) moved = true
@@ -922,6 +1007,26 @@ fun HomeGrid(
                 }
 
             }
+
+            }
+            }
+            // ページインジケータ（横ページが2枚以上のとき）
+            if (pageCount > 1) {
+                Row(
+                    Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    repeat(pageCount) { i ->
+                        Box(
+                            Modifier
+                                .size(if (i == currentPage) 8.dp else 6.dp)
+                                .background(
+                                    Color.White.copy(alpha = if (i == currentPage) 0.9f else 0.35f),
+                                    CircleShape
+                                )
+                        )
+                    }
+                }
             }
             // 編集中は画面下部に削除ボタンを出す（本体の8方向ハンドルと競合しないよう本体外に配置）
             // ロック中ウィジェット長押し時の解除バー

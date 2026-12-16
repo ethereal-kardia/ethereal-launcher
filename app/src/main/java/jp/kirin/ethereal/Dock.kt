@@ -1,0 +1,187 @@
+package jp.kirin.ethereal
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** ドックが横置き（下/上）か縦置き（左/右）か */
+fun dockIsHorizontal(position: Int): Boolean =
+    position == SettingsStore.DOCK_BOTTOM || position == SettingsStore.DOCK_TOP
+
+/** 1段あたりの太さ(横ドック=高さ / 縦ドック=幅) dp */
+fun dockRowCellDp(horizontal: Boolean, iconDp: Int, labelsVisible: Boolean): Int =
+    if (horizontal) iconDp + if (labelsVisible) 28 else 14
+    else iconDp + 16
+
+/** 段数から決まる自動の太さ dp */
+fun dockAutoThicknessDp(horizontal: Boolean, rows: Int, iconDp: Int, labelsVisible: Boolean): Int {
+    val r = rows.coerceIn(SettingsStore.MIN_DOCK_ROWS, SettingsStore.MAX_DOCK_ROWS)
+    return r * dockRowCellDp(horizontal, iconDp, labelsVisible) + 16
+}
+
+/**
+ * ホームのドック。指定した辺にアプリを並べる。
+ * 長押し→そのままドラッグで太さ（縦幅）を変更できる（離すと保存）。
+ */
+@Composable
+fun HomeDock(
+    keys: List<String>,
+    appsByKey: Map<String, AppEntry>,
+    position: Int,
+    rows: Int,
+    thicknessCustom: Int,
+    labelsVisible: Boolean,
+    scale: Int,
+    scrollOffsetPx: Int,
+    onThicknessPreview: (Int) -> Unit,
+    onThicknessCommit: () -> Unit,
+    onLaunch: (AppEntry) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val s = scale.coerceIn(0, 4)
+    val iconDp = listOf(36, 44, 52, 62, 72)[s]
+    val horizontal = dockIsHorizontal(position)
+    val autoThickness = dockAutoThicknessDp(horizontal, rows, iconDp, labelsVisible)
+    val effectiveThickness = if (thicknessCustom > 0) thicknessCustom else autoThickness
+    val density = LocalDensity.current.density
+    val haptic = LocalHapticFeedback.current
+    var resizing by remember { mutableStateOf(false) }
+    val curThickness by rememberUpdatedState(effectiveThickness)
+    val previewCb by rememberUpdatedState(onThicknessPreview)
+    val commitCb by rememberUpdatedState(onThicknessCommit)
+
+    val apps = remember(keys, appsByKey) { keys.mapNotNull { appsByKey[it] } }
+
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        modifier
+            .graphicsLayer { translationY = -scrollOffsetPx.toFloat() }
+            .then(
+                if (horizontal) Modifier.fillMaxWidth().height(effectiveThickness.dp)
+                else Modifier.fillMaxHeight().width(effectiveThickness.dp)
+            )
+            .background(Color.White.copy(alpha = if (resizing) 0.26f else 0.16f), shape)
+            .then(if (resizing) Modifier.border(2.dp, Color(0xFF7FE3EE), shape) else Modifier)
+            // 長押し→ドラッグで太さ変更。通常タップ/スクロールは子へ通す
+            .pointerInput(position) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val startT = curThickness
+                    val lp = awaitLongPressOrCancellation(down.id)
+                    if (lp != null) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        resizing = true
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            c.consume()
+                            val dPx = when (position) {
+                                SettingsStore.DOCK_BOTTOM -> -(c.position.y - down.position.y)
+                                SettingsStore.DOCK_TOP -> (c.position.y - down.position.y)
+                                SettingsStore.DOCK_LEFT -> (c.position.x - down.position.x)
+                                else -> -(c.position.x - down.position.x)
+                            }
+                            val next = (startT + dPx / density).toInt()
+                                .coerceIn(SettingsStore.MIN_DOCK_THICKNESS, SettingsStore.MAX_DOCK_THICKNESS)
+                            previewCb(next)
+                            if (!c.pressed) break
+                        }
+                        resizing = false
+                        commitCb()
+                    }
+                }
+            }
+            .padding(8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (apps.isEmpty()) {
+            Text(
+                "ドック\n長押しで太さ変更",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 14.sp
+            )
+        } else {
+            if (horizontal) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val cellDp = iconDp + 16
+                    val capacity = ((maxWidth.value - 8f) / cellDp).toInt().coerceAtLeast(1)
+                    // 段数に合わせて横方向の列数を決める（例: 6個・2段→3列×2段で中央寄せ）
+                    val perRow = minOf(capacity, ((apps.size + rows - 1) / rows.coerceAtLeast(1)).coerceAtLeast(1))
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(perRow),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(2.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(0.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly
+                    ) {
+                        items(apps, key = { it.component.flattenToString() }) { app ->
+                            AppCell(
+                                app,
+                                onLongPress = {},
+                                onLaunch = onLaunch,
+                                showLabel = labelsVisible,
+                                scale = s,
+                                maxIconDp = iconDp
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(rows.coerceIn(SettingsStore.MIN_DOCK_ROWS, SettingsStore.MAX_DOCK_ROWS)),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(2.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(0.dp)
+                ) {
+                    items(apps, key = { it.component.flattenToString() }) { app ->
+                        AppCell(
+                            app,
+                            onLongPress = {},
+                            onLaunch = onLaunch,
+                            showLabel = labelsVisible,
+                            scale = s,
+                            maxIconDp = iconDp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
