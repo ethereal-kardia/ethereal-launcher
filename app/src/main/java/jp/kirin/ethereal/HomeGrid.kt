@@ -114,6 +114,8 @@ fun HomeGrid(
         val dragRects = remember { mutableStateMapOf<Int, WidgetGrid>() }
         // 長押しドラッグ開始時点の配置（Android側シールドからのドラッグ計算用）
         val shieldStartRects = remember { mutableMapOf<Int, WidgetGrid>() }
+        // ドラッグ中の最新候補位置（重なり中でも保持し、離指時に相手を押しのけて確定する）
+        val dragLastCand = remember { mutableMapOf<Int, WidgetGrid>() }
         // 長押しで編集モードに入ったウィジェットのID（null=通常）
         var editingWidget by remember { mutableStateOf<Int?>(null) }
         // 削除したウィジェットのUndo用ID（6秒間は非表示にするだけで元に戻せる）
@@ -158,6 +160,47 @@ fun HomeGrid(
                     cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
                     cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
             }?.key
+
+        /**
+         * 離指時に重なっていたら、相手ウィジェットを近くの空きマスへ押しのけて両方確定する。
+         * 成功したら true（selfId は selfCand に、相手は空きマスに保存済み）。
+         */
+        fun displaceOnDrop(selfId: Int, selfCand: WidgetGrid): Boolean {
+            val partner = latestRects.entries.firstOrNull { (oid, o) ->
+                oid != selfId &&
+                    selfCand.col < o.col + o.spanX && selfCand.col + selfCand.spanX > o.col &&
+                    selfCand.row < o.row + o.spanY && selfCand.row + selfCand.spanY > o.row
+            } ?: return false
+            val pid = partner.key
+            val o = partner.value
+            val cols = latestColumns[0]
+            var best: WidgetGrid? = null
+            var bestD = Int.MAX_VALUE
+            for (rr in 0..24) {
+                for (cc in 0..(cols - o.spanX)) {
+                    val nr = WidgetGrid(cc, rr, o.spanX, o.spanY)
+                    if (nr.col < selfCand.col + selfCand.spanX && nr.col + nr.spanX > selfCand.col &&
+                        nr.row < selfCand.row + selfCand.spanY && nr.row + nr.spanY > selfCand.row) continue
+                    val bad = latestRects.any { (oid, oo) ->
+                        oid != selfId && oid != pid &&
+                            nr.col < oo.col + oo.spanX && nr.col + nr.spanX > oo.col &&
+                            nr.row < oo.row + oo.spanY && nr.row + nr.spanY > oo.row
+                    }
+                    if (bad) continue
+                    val d = kotlin.math.abs(rr - o.row) + kotlin.math.abs(cc - o.col)
+                    if (d < bestD) {
+                        bestD = d
+                        best = nr
+                    }
+                }
+            }
+            val spot = best ?: return false
+            dragRects[pid] = spot
+            widgetManager.setGridRect(pid, spot)
+            dragRects[selfId] = selfCand
+            widgetManager.setGridRect(selfId, selfCand)
+            return true
+        }
 
         fun inBounds(r: WidgetGrid): Boolean =
             r.col >= 0 && r.row >= 0 && r.spanX >= 1 && r.spanY >= 1 && r.col + r.spanX <= columns
@@ -330,11 +373,13 @@ fun HomeGrid(
                             // シールドが長押しを検知したら draggingWidget が立つので、ここで指に追従して移動＆スクロール抑止。
                             val wid = hitId
                             val edgePx = 72f * density
+                            var dragOwned = false
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
                                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                                 val st = shieldStartRects[wid]
                                 if (draggingWidget == wid && st != null) {
+                                    dragOwned = true
                                     c.consume()
                                     // 画面端に近づいたら自動スクロール（位置計算はコンテンツ座標で行う）
                                     val vy = c.position.y
@@ -356,6 +401,7 @@ fun HomeGrid(
                                             cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
                                             cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
                                     }
+                                    dragLastCand[wid] = cand
                                     if (conflict) {
                                         dragConflictWidget = wid
                                         dragConflictPartner = conflictPartnerOf(cand, wid)
@@ -367,10 +413,11 @@ fun HomeGrid(
                                 }
                                 if (!c.pressed) break
                             }
-                            if (draggingWidget == wid) {
+                            if (dragOwned && draggingWidget == wid) {
                                 draggingWidget = null
                                 val st = shieldStartRects[wid]
                                 val cur = dragRects[wid]
+                                val lastCand = dragLastCand[wid]
                                 val conflict = dragConflictWidget == wid || (cur != null && latestRects.any { (oid, o) ->
                                     oid != wid &&
                                         cur.col < o.col + o.spanX && cur.col + cur.spanX > o.col &&
@@ -378,7 +425,11 @@ fun HomeGrid(
                                 })
                                 dragConflictWidget = null
                                 dragConflictPartner = null
-                                if (st != null && cur != null && cur != st && !conflict) {
+                                dragLastCand.remove(wid)
+                                if (st != null && conflict && lastCand != null) {
+                                    // 重なり → 相手を空きマスへ押しのけて確定を試みる。ダメなら元位置へ戻す
+                                    if (!displaceOnDrop(wid, lastCand)) dragRects[wid] = st
+                                } else if (st != null && cur != null && cur != st && !conflict) {
                                     widgetManager.setGridRect(wid, cur)
                                 } else if (st != null) {
                                     dragRects[wid] = st
@@ -644,6 +695,7 @@ fun HomeGrid(
                                             var accY = 0f
                                             var startOff = Offset.Zero
                                             var scroll0 = 0
+                                            var lastCand: WidgetGrid? = null
                                             detectDragGestures(
                                                 onDragStart = { off ->
                                                     draggingWidget = id
@@ -679,6 +731,7 @@ fun HomeGrid(
                                                             cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
                                                             cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
                                                     }
+                                                    lastCand = cand
                                                     if (conflict) {
                                                         dragConflictWidget = id
                                                         dragConflictPartner = conflictPartnerOf(cand, id)
@@ -695,9 +748,16 @@ fun HomeGrid(
                                                     val conflict = dragConflictWidget == id
                                                     dragConflictWidget = null
                                                     dragConflictPartner = null
-                                                    if (st != null && cur != null) {
-                                                        if (conflict) dragRects[id] = st else widgetManager.setGridRect(id, cur)
+                                                    if (conflict) {
+                                                        // 重なり → 相手を空きマスへ押しのけて確定を試みる。ダメなら元位置へ戻す
+                                                        val lc = lastCand
+                                                        if (lc == null || !displaceOnDrop(id, lc)) {
+                                                            if (st != null) dragRects[id] = st
+                                                        }
+                                                    } else if (st != null && cur != null && cur != st) {
+                                                        widgetManager.setGridRect(id, cur)
                                                     }
+                                                    lastCand = null
                                                 },
                                                 onDragCancel = {
                                                     dragConflictWidget = null
