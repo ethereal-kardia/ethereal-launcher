@@ -24,4 +24,9 @@ object HomeLayoutStore {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().remove("p_$key").apply()
     }
+
+    /** 保存済みのアイコン配置をすべて消して自動整列に戻す */
+    fun clearAll(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    }
 }

@@ -99,6 +99,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -559,6 +560,12 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onAddFolder = { homeMenuOpen = false; pickAppsForFolder = "home" },
             onSelectDockApps = { homeMenuOpen = false; dockPickerOpen = true },
             onManageHidden = { homeMenuOpen = false; hiddenDialogOpen = true },
+            onResetIconLayout = {
+                HomeLayoutStore.clearAll(activity)
+                favTick++
+                homeMenuOpen = false
+                android.widget.Toast.makeText(activity, "アイコン配置を整列し直した", android.widget.Toast.LENGTH_SHORT).show()
+            },
             onDismiss = { homeMenuOpen = false }
         )
     }
@@ -1145,7 +1152,20 @@ fun DrawerContent(
     onHideApps: (List<String>) -> Unit,
     onOpenFolder: (String, AppFolder) -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().imePadding()) {
+    // 表示時にふわっと出す（透明度+わずかに下から）
+    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(1f, androidx.compose.animation.core.tween(150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    val enterDensity = LocalDensity.current.density
+    Column(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                alpha = enter.value
+                translationY = (1f - enter.value) * 24f * enterDensity
+            }
+            .background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().imePadding()
+    ) {
         val focusRequester = remember { FocusRequester() }
         val tokens = SearchUtil.tokens(query)
         val filtered = if (tokens.isEmpty()) apps else apps.filter { app ->

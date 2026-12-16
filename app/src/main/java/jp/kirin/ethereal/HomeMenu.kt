@@ -25,6 +25,7 @@ fun HomeMenu(
     onAddFolder: () -> Unit,
     onSelectDockApps: () -> Unit,
     onManageHidden: () -> Unit,
+    onResetIconLayout: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     ScrimDialog(onDismiss = onDismiss) {
@@ -80,6 +81,14 @@ fun HomeMenu(
                     Text("非表示のアプリを選択", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
                 }
                 
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onResetIconLayout).padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
+                    Text("アイコン配置を自動整列に戻す", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                }
+
                 // 最下部に閉じるボタン
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(end = 12.dp)) {
                     Text("閉じる", color = Color.White.copy(alpha = 0.7f))
