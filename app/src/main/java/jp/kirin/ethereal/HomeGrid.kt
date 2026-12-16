@@ -187,6 +187,8 @@ fun HomeGrid(
         var pressedKey by remember { mutableStateOf<String?>(null) }
         // 削除したウィジェットのUndo用ID（6秒間は非表示にするだけで元に戻せる）
         var pendingUndo by remember { mutableStateOf<Int?>(null) }
+        // 削除直前の配置（Undoで元の場所に戻すため）
+        var undoDeletedGrid by remember { mutableStateOf<Pair<Int, WidgetGrid>?>(null) }
         // ドラッグ中に削除ボタンの上まで持ってきたか（そのまま離すと削除）
         var dragOverTrash by remember { mutableStateOf(false) }
         LaunchedEffect(pendingUndo) {
@@ -583,9 +585,11 @@ fun HomeGrid(
                                 dragConflictWidget = null
                                 dragConflictPartner = null
                                 dragLastCand.remove(wid)
+                                val origGrid = shieldStartRects[wid]
                                 dragRects.remove(wid)
                                 shieldStartRects.remove(wid)
                                 pendingUndo = wid
+                                undoDeletedGrid = origGrid?.let { wid to it }
                                 widgetManager.hide(wid)
                                 onWidgetsChanged()
                             } else if (dragOwned && draggingWidget == wid) {
@@ -1031,6 +1035,7 @@ fun HomeGrid(
                                                         dragRects.remove(id)
                                                         shieldStartRects.remove(id)
                                                         pendingUndo = id
+                                                        undoDeletedGrid = latestRects[id]?.let { id to it }
                                                         widgetManager.hide(id)
                                                         onWidgetsChanged()
                                                         return@detectDragGestures
@@ -1267,6 +1272,11 @@ fun HomeGrid(
                     Text("ウィジェットを削除しました", color = Color.White, fontSize = 13.sp)
                     TextButton(onClick = {
                         pendingUndo = null
+                        undoDeletedGrid?.let { (uid, g) ->
+                            dragRects[uid] = g
+                            widgetManager.setGridRect(uid, g, landscape)
+                        }
+                        undoDeletedGrid = null
                         widgetManager.unhide(undoId)
                         onWidgetsChanged()
                     }) {
