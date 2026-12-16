@@ -1,10 +1,22 @@
 package jp.kirin.ethereal
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 
 @Composable
 fun HomeMenu(
@@ -15,20 +27,64 @@ fun HomeMenu(
     onManageHidden: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("ホームメニュー") },
-        text = {
-            Column {
-                TextButton(onClick = { onOpenSettings() }) { Text("設定") }
-                TextButton(onClick = { onAddWidget() }) { Text("ウィジェットを追加") }
-                TextButton(onClick = { onAddFolder() }) { Text("ホームにフォルダを作成") }
-                TextButton(onClick = { onSelectDockApps() }) { Text("ドックのアプリを選択") }
-                TextButton(onClick = { onManageHidden() }) { Text("非表示のアプリを選択") }
+    ScrimDialog(onDismiss = onDismiss) {
+        Surface(
+            Modifier.widthIn(max = 380.dp).fillMaxWidth()
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFF12171C),
+            contentColor = Color.White,
+            shadowElevation = 16.dp
+        ) {
+            Column(Modifier.padding(vertical = 8.dp)) {
+                Text("ホームメニュー", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 8.dp))
+                
+                // 各項目: MenuRow(icon: ImageVector, label: String, onClick: () -> Unit)
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onOpenSettings).padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Settings, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
+                    Text("設定", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                }
+                
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onAddWidget).padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Widgets, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
+                    Text("ウィジェットを追加", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                }
+                
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onAddFolder).padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.CreateNewFolder, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
+                    Text("ホームにフォルダを作成", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                }
+                
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onSelectDockApps).padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Apps, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
+                    Text("ドックのアプリを選択", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                }
+                
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onManageHidden).padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
+                    Text("非表示のアプリを選択", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                }
+                
+                // 最下部に閉じるボタン
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(end = 12.dp)) {
+                    Text("閉じる", color = Color.White.copy(alpha = 0.7f))
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("閉じる") }
         }
-    )
+    }
 }

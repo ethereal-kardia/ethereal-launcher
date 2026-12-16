@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -455,7 +456,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 updateInfo?.version?.let { SettingsStore.setDismissedUpdateVersion(activity, it) }
                 updateInfo = null
                 updateMsg = null
-            }
+            },
+            onOpenSettings = { settingsOpen = true }
         )
     }
 
@@ -842,7 +844,8 @@ fun HomeContent(
     updateBusy: Boolean,
     updateMsg: String?,
     onUpdate: () -> Unit,
-    onDismissUpdate: () -> Unit
+    onDismissUpdate: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val entries = remember(folders, apps) {
         folders.map { GridItem.FolderItem("home", it) } + apps.map { GridItem.AppItem(it) }
@@ -945,13 +948,18 @@ fun HomeContent(
                     delay(60_000L - (now.time % 60_000L))
                 }
             }
-            if (clockVisible) {
-                // 時計/日付を長押しで非表示（設定「時計を表示」で戻せる）
-                Column(
-                    Modifier.combinedClickable(onClick = {}, onLongClick = onHideClock)
-                ) {
-                    Text(time, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White)
-                    Text(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                if (clockVisible) {
+                    // 時計/日付を長押しで非表示（設定「時計を表示」で戻せる）
+                    Column(Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = onHideClock)) {
+                        Text(time, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White)
+                        Text(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White)
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Default.Settings, contentDescription = "設定", tint = Color.White.copy(alpha = 0.85f))
                 }
             }
         }
@@ -1144,6 +1152,9 @@ fun DrawerContent(
                 }),
                 modifier = Modifier.weight(1f).focusRequester(focusRequester)
             )
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Default.Settings, contentDescription = "設定", tint = Color.White)
+            }
             IconButton(onClick = onClose) {
                 Icon(Icons.Default.Close, contentDescription = "閉じる", tint = Color.White)
             }
@@ -1226,7 +1237,7 @@ fun DrawerContent(
                 modifier = Modifier.fillMaxWidth().weight(1f)
             )
         }
-        // フッター: 非表示アプリ / レイアウト編集 / 設定
+        // フッター: 非表示アプリ / レイアウト編集
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1237,9 +1248,6 @@ fun DrawerContent(
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onToggleEdit) {
                 Text(if (editMode) "完了" else "レイアウト編集", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
-            }
-            TextButton(onClick = onOpenSettings) {
-                Text("設定", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
             }
         }
     }
