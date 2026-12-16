@@ -2,14 +2,38 @@ package jp.kirin.ethereal
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONArray
 
 object AppVisibility {
     private const val PREFS = "hidden_apps"
     private const val KEY = "hidden"
 
+    /**
+     * hidden SET を読む。旧バックアップや別経路で文字列("[]" や改行区切り)として
+     * 保存されていた場合も救済し、StringSet に直してから返す。
+     * (getStringSet は型違いで ClassCastException を投げ、起動クラッシュループの原因になる)
+     */
     fun hiddenKeys(context: Context): Set<String> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return HashSet(prefs.getStringSet(KEY, emptySet()) ?: emptySet())
+        return try {
+            HashSet(prefs.getStringSet(KEY, emptySet()) ?: emptySet())
+        } catch (e: ClassCastException) {
+            val repaired = parseLegacy(prefs.all[KEY]?.toString())
+            prefs.edit().putStringSet(KEY, repaired).apply()
+            repaired
+        }
+    }
+
+    private fun parseLegacy(raw: String?): MutableSet<String> {
+        val set = HashSet<String>()
+        if (raw.isNullOrBlank()) return set
+        val arr = runCatching { JSONArray(raw) }.getOrNull()
+        if (arr != null) {
+            for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let { set.add(it) }
+        } else {
+            raw.split("\n").filter { it.isNotBlank() }.forEach { set.add(it.trim()) }
+        }
+        return set
     }
 
     fun isHidden(context: Context, componentKey: String): Boolean {
@@ -18,7 +42,7 @@ object AppVisibility {
 
     fun setHidden(context: Context, componentKey: String, hidden: Boolean) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val set = HashSet(prefs.getStringSet(KEY, emptySet()) ?: emptySet())
+        val set = HashSet(hiddenKeys(context))
         if (hidden) {
             set.add(componentKey)
         } else {

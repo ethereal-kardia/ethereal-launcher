@@ -1,6 +1,7 @@
 package jp.kirin.ethereal
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -25,7 +26,10 @@ object BackupManager {
         val files = JSONObject()
         FILES.forEach { name ->
             val obj = JSONObject()
-            prefs(ctx, name).all.forEach { (k, v) -> obj.put(k, v) }
+            prefs(ctx, name).all.forEach { (k, v) ->
+                // StringSet はそのまま入れると文字列化されて型が壊れるので JSON配列にする
+                if (v is Set<*>) obj.put(k, JSONArray(v.toList())) else obj.put(k, v)
+            }
             files.put(name, obj)
         }
         val root = JSONObject()
@@ -48,6 +52,11 @@ object BackupManager {
                     is Int -> ed.putInt(k, v)
                     is Long -> ed.putLong(k, v)
                     is String -> ed.putString(k, v)
+                    is JSONArray -> {
+                        val set = HashSet<String>()
+                        for (i in 0 until v.length()) v.optString(i).takeIf { it.isNotEmpty() }?.let { set.add(it) }
+                        ed.putStringSet(k, set)
+                    }
                     else -> {}
                 }
             }
