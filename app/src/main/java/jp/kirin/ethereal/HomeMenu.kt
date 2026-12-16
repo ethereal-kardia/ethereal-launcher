@@ -31,7 +31,7 @@ fun HomeMenu(
     onAddHomePage: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    ScrimDialog(onDismiss = onDismiss) {
+    ScrimDialog(onDismiss = onDismiss, dismissOnPinchOut = true) {
         Surface(
             Modifier.widthIn(max = 380.dp).fillMaxWidth()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},

@@ -1014,6 +1014,8 @@ fun HomeContent(
                     var startDist = 0f
                     var pinching = false
                     var triggered = false
+                    var twoStartMid: Offset? = null
+                    var lastMid = Offset.Zero
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val pts = event.changes.filter { it.pressed }
@@ -1023,6 +1025,9 @@ fun HomeContent(
                             event.changes.forEach { it.consume() }
                             val a = pts[0].position
                             val b = pts[1].position
+                            val mid = (a + b) / 2f
+                            if (twoStartMid == null) twoStartMid = mid
+                            lastMid = mid
                             val dist = (a - b).getDistance().coerceAtLeast(1f)
                             if (startDist == 0f) startDist = dist
                             val ratio = dist / startDist
@@ -1059,6 +1064,16 @@ fun HomeContent(
                             pinchZoom = 1f
                             pinchOrigin = TransformOrigin.Center
                             if (fire) onPinchCb()
+                        }
+                    } else {
+                        // ピンチでない2本指は上下スワイプでジェスチャ（Nova風: 下=通知シェード / 上=ドロワー）
+                        val sm = twoStartMid
+                        if (sm != null) {
+                            val dx = lastMid.x - sm.x
+                            val dy = lastMid.y - sm.y
+                            if (kotlin.math.abs(dy) > kotlin.math.abs(dx) && kotlin.math.abs(dy) > 90f) {
+                                if (dy > 0) expandNotificationPanel(ctx) else onOpenDrawer()
+                            }
                         }
                     }
                 }
@@ -1252,6 +1267,7 @@ fun HomeContent(
         onThicknessPreview = onDockThicknessPreview,
         onThicknessCommit = onDockThicknessCommit,
         onLaunch = { AppRepository.launch(ctx, it) },
+        onOpenDrawer = onOpenDrawer,
         modifier = Modifier
             .align(dockAlign)
             .then(dockEdgePadding)

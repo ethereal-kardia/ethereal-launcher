@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
@@ -70,7 +71,8 @@ fun HomeDock(
     onThicknessPreview: (Int) -> Unit,
     onThicknessCommit: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenDrawer: () -> Unit = {}
 ) {
     val s = scale.coerceIn(0, 4)
     val iconDp = listOf(36, 44, 52, 62, 72)[s]
@@ -122,6 +124,20 @@ fun HomeDock(
                         }
                         resizing = false
                         commitCb()
+                    } else {
+                        // ドック起点でも上スワイプでドロワーを開く（Nova風）
+                        var totalY = 0f
+                        var fired = false
+                        while (!fired) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!c.pressed) break
+                            totalY += c.positionChange().y
+                            if (totalY < -90f) {
+                                fired = true
+                                onOpenDrawer()
+                            }
+                        }
                     }
                 }
             }

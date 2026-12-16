@@ -56,6 +56,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -88,6 +89,7 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -431,6 +433,7 @@ fun HomeGrid(
         val fallbackScroll = rememberScrollState()
         val scrollState = scrollStateIn ?: fallbackScroll
         val hScroll = rememberScrollState()
+        val dotScope = rememberCoroutineScope()
         val pageWpx = viewportWdp.value * density
         var prevPageCount by remember { mutableStateOf(pageCount) }
         // ページ追加直後は新しいページへスライドして見せる
@@ -1080,6 +1083,15 @@ fun HomeGrid(
                         )
                         Box(
                             Modifier
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    dotScope.launch {
+                                        hScroll.animateScrollTo((i * pageWpx).toInt().coerceIn(0, hScroll.maxValue))
+                                    }
+                                }
+                                .padding(4.dp)
                                 .size(dotSize)
                                 .background(dotColor, CircleShape)
                         )

@@ -6,6 +6,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -17,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 
 /**
  * ランチャーのウィンドウ内に重ねて描くスクリム付きオーバーレイ。
@@ -27,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 fun ScrimDialog(
     onDismiss: () -> Unit,
     scrimAlpha: Float = 0.55f,
+    dismissOnPinchOut: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     BackHandler(onBack = onDismiss)
@@ -41,6 +46,30 @@ fun ScrimDialog(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onDismiss
+            )
+            .then(
+                if (dismissOnPinchOut) Modifier.pointerInput(Unit) {
+                    // 2本指ピンチアウト（広げる）で閉じる（Nova風）
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        var startDist = 0f
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val pts = ev.changes.filter { it.pressed }
+                            if (pts.isEmpty()) break
+                            if (pts.size >= 2) {
+                                val d = (pts[0].position - pts[1].position).getDistance().coerceAtLeast(1f)
+                                if (startDist == 0f) startDist = d
+                                if (d / startDist > 1.25f) {
+                                    onDismiss()
+                                    break
+                                }
+                            } else {
+                                startDist = 0f
+                            }
+                        }
+                    }
+                } else Modifier
             ),
         contentAlignment = Alignment.Center
     ) {
