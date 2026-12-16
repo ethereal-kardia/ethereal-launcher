@@ -56,6 +56,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -131,8 +133,15 @@ fun HomeGrid(
                 if (pendingGridUndo === u) pendingGridUndo = null
             }
         }
+        // 画面下中央の削除ボタン（ゴミ箱）の当たり判定に使う実座標（ルート座標系）
+        var rootOrigin by remember { mutableStateOf(Offset.Zero) }
+        var rootSize by remember { mutableStateOf(IntSize.Zero) }
+        var vpOrigin by remember { mutableStateOf(Offset.Zero) }
+        val widgetRootOrigin = remember { mutableStateMapOf<Int, Offset>() }
         // 削除したウィジェットのUndo用ID（6秒間は非表示にするだけで元に戻せる）
         var pendingUndo by remember { mutableStateOf<Int?>(null) }
+        // ドラッグ中に削除ボタンの上まで持ってきたか（そのまま離すと削除）
+        var dragOverTrash by remember { mutableStateOf(false) }
         LaunchedEffect(pendingUndo) {
             val uid = pendingUndo
             if (uid != null) {
@@ -337,6 +346,16 @@ fun HomeGrid(
         }
 
         val viewportHpx = maxHeight.value * density
+        // 削除ボタン中心（ルート座標系）: 外側Boxの下端から下パディング24dp+半分28dp
+        fun overTrash(x: Float, y: Float): Boolean {
+            if (rootSize.width == 0) return false
+            val cx = rootOrigin.x + rootSize.width / 2f
+            val cy = rootOrigin.y + rootSize.height - 52f * density
+            val r = 64f * density
+            val dx = x - cx
+            val dy = y - cy
+            return dx * dx + dy * dy <= r * r
+        }
         val scrollState = rememberScrollState()
         // 新しく追加されたウィジェットまで自動スクロールして見えるようにする
         val knownWidgetIds = remember { widgetViews.map { it.appWidgetId }.toMutableList() }
@@ -354,7 +373,10 @@ fun HomeGrid(
                 }
             }
         }
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onGloballyPositioned {
+            rootOrigin = it.localToRoot(Offset.Zero)
+            rootSize = it.size
+        }) {
             // 編集モード中は画面のどこをタップしても解除（ウィジェット本体/ハンドル以外）
             if (editingWidget != null || lockedMenuWidget != null) {
                 Box(
@@ -365,12 +387,13 @@ fun HomeGrid(
                 )
             }
             Box(
-                Modifier.fillMaxSize().verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, density) {
+                Modifier.fillMaxSize().onGloballyPositioned { vpOrigin = it.localToRoot(Offset.Zero) }
+                    .verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, density) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        // ウィジェット領域の判定（コンテンツ座標。スクロール分を足す）
+                        // ウィジェット領域の判定（pointerInputはスクロール後のコンテンツ座標を受け取る）
                         val cx = down.position.x
-                        val cy = down.position.y + scrollState.value
+                        val cy = down.position.y
                         var hitId = -1
                         latestRects.forEach { (wid, r) ->
                             val x0 = 8f * density + r.col * cellWpx
@@ -395,15 +418,16 @@ fun HomeGrid(
                                     dragOwned = true
                                     c.consume()
                                     // 画面端に近づいたら自動スクロール（位置計算はコンテンツ座標で行う）
-                                    val vy = c.position.y
+                                    val vy = c.position.y - scrollState.value
                                     val vh = size.height.toFloat()
+                                    dragOverTrash = overTrash(vpOrigin.x + c.position.x, vpOrigin.y + c.position.y)
                                     if (vy < edgePx) {
                                         scrollState.dispatchRawDelta(-max(8f, (edgePx - vy) * 0.3f))
                                     } else if (vy > vh - edgePx) {
                                         scrollState.dispatchRawDelta(max(8f, (vy - (vh - edgePx)) * 0.3f))
                                     }
                                     val dx = c.position.x - down.position.x
-                                    val dy = (c.position.y + scrollState.value) - cy
+                                    val dy = c.position.y - cy
                                     val cols = latestColumns[0]
                                     val nc = (st.col + (dx / cellWpx).roundToInt())
                                         .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
@@ -426,7 +450,21 @@ fun HomeGrid(
                                 }
                                 if (!c.pressed) break
                             }
-                            if (dragOwned && draggingWidget == wid) {
+                            if (dragOwned && draggingWidget == wid && dragOverTrash) {
+                                // ゴミ箱へドロップ→削除（6秒Undo付き）
+                                dragOverTrash = false
+                                draggingWidget = null
+                                editingWidget = null
+                                lockedMenuWidget = null
+                                dragConflictWidget = null
+                                dragConflictPartner = null
+                                dragLastCand.remove(wid)
+                                dragRects.remove(wid)
+                                shieldStartRects.remove(wid)
+                                pendingUndo = wid
+                                widgetManager.hide(wid)
+                                onWidgetsChanged()
+                            } else if (dragOwned && draggingWidget == wid) {
                                 draggingWidget = null
                                 val st = shieldStartRects[wid]
                                 val cur = dragRects[wid]
@@ -715,11 +753,13 @@ fun HomeGrid(
                                 // 本体を指でドラッグして移動（ウィジェット操作を無効化するオーバーレイ）
                                 Box(
                                     Modifier.matchParentSize()
+                                        .onGloballyPositioned { widgetRootOrigin[id] = it.localToRoot(Offset.Zero) }
                                         .pointerInput(id, cellWpx, cellHpx) {
                                             var start: WidgetGrid? = null
                                             var accX = 0f
                                             var accY = 0f
                                             var startOff = Offset.Zero
+                                            var startRoot = Offset.Zero
                                             var scroll0 = 0
                                             var lastCand: WidgetGrid? = null
                                             detectDragGestures(
@@ -727,6 +767,7 @@ fun HomeGrid(
                                                     draggingWidget = id
                                                     start = dragRects[id] ?: latestRects[id]
                                                     startOff = off
+                                                    startRoot = widgetRootOrigin[id] ?: Offset.Zero
                                                     scroll0 = scrollState.value
                                                     accX = 0f
                                                     accY = 0f
@@ -739,6 +780,7 @@ fun HomeGrid(
                                                     accY += drag.y
                                                     // 画面端に近づいたら自動スクロール
                                                     val vpY = ((latestRects[id]?.row ?: st.row) * cellHpx) + startOff.y + accY - scrollState.value
+                                                    dragOverTrash = overTrash(startRoot.x + startOff.x + accX, startRoot.y + startOff.y + accY)
                                                     val vh = viewportHpx
                                                     val edgePx = 72f * density
                                                     if (vpY < edgePx) {
@@ -769,6 +811,20 @@ fun HomeGrid(
                                                 },
                                                 onDragEnd = {
                                                     draggingWidget = null
+                                                    if (dragOverTrash) {
+                                                        // ゴミ箱へドロップ→削除（6秒Undo付き）
+                                                        dragOverTrash = false
+                                                        editingWidget = null
+                                                        lockedMenuWidget = null
+                                                        dragConflictWidget = null
+                                                        dragConflictPartner = null
+                                                        dragRects.remove(id)
+                                                        shieldStartRects.remove(id)
+                                                        pendingUndo = id
+                                                        widgetManager.hide(id)
+                                                        onWidgetsChanged()
+                                                        return@detectDragGestures
+                                                    }
                                                     val st = start
                                                     val cur = dragRects[id]
                                                     val conflict = dragConflictWidget == id
@@ -790,6 +846,7 @@ fun HomeGrid(
                                                     lastCand = null
                                                 },
                                                 onDragCancel = {
+                                                    dragOverTrash = false
                                                     dragConflictWidget = null
                                                     dragConflictPartner = null
                                                     val st = start
@@ -908,7 +965,10 @@ fun HomeGrid(
                         },
                         modifier = Modifier.padding(horizontal = 8.dp)
                             .size(56.dp)
-                            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                            .background(
+                                if (dragOverTrash) Color(0xFFE53935) else Color.Black.copy(alpha = 0.6f),
+                                RoundedCornerShape(28.dp)
+                            )
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = "ウィジェットを削除", tint = Color.White, modifier = Modifier.size(28.dp))
                     }
