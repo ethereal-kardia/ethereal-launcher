@@ -211,6 +211,9 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     val widgetViews = remember(widgetTick, resumeTick) { widgetManager.views() }
     var pickerOpen by remember { mutableStateOf(false) }
     var pendingId by remember { mutableStateOf(-1) }
+    // 追加した直後に「長押しドラッグで配置」待ちになっているウィジェットID。
+    // 自動配置せず浮かせておき、ユーザーが置き場所を決めるまで他のアイコン/ウィジェットを動かさない。
+    var pendingNewWidget by remember { mutableStateOf<Int?>(null) }
     // 設定（SettingsStore に永続化）
     var settingsOpen by remember { mutableStateOf(false) }
     // 縦向き/横向きでホームの配列(列数・行数・アイコン配置)を別々に保存する
@@ -247,6 +250,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
 
     fun addWidgetOrToast(id: Int) {
         if (widgetManager.addView(id)) {
+            pendingNewWidget = id
             widgetTick++
         } else {
             widgetToast("このウィジェットは追加できなかった")
@@ -565,6 +569,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onOpenMenu = { homeMenuOpen = true },
             widgetViews = widgetViews,
             widgetManager = widgetManager,
+            pendingNewWidget = pendingNewWidget,
+            onNewWidgetPlaced = { pendingNewWidget = null },
             onAddWidget = { pickerOpen = true },
             onRemoveWidget = { id ->
                 widgetManager.remove(id)
@@ -1152,6 +1158,8 @@ fun HomeContent(
     onHideSearch: () -> Unit,
     widgetViews: List<AppWidgetHostView>,
     widgetManager: WidgetHostManager,
+    pendingNewWidget: Int? = null,
+    onNewWidgetPlaced: () -> Unit = {},
     onAddWidget: () -> Unit,
     onRemoveWidget: (Int) -> Unit,
     onWidgetsChanged: () -> Unit,
@@ -1416,6 +1424,8 @@ fun HomeContent(
                     subgridStep = subgridStep,
                     widgetViews = widgetViews,
                     widgetManager = widgetManager,
+                    pendingNewWidget = pendingNewWidget,
+                    onNewWidgetPlaced = onNewWidgetPlaced,
                     onAppClick = { AppRepository.launch(ctx, it) },
                     onAppLongPress = onLongPress,
                     onFolderClick = { sc, f -> onOpenFolder(sc, f) },
