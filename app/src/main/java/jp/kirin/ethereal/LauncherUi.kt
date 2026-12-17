@@ -485,9 +485,14 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 } else {
                     val targetKey = targetItemKey.removePrefix("app:")
                     if (targetKey.isNotBlank() && targetKey != draggedKey) {
+                        // フォルダは重ねた相手（target）の位置を引き継ぐ（左上へ飛ばさない）
+                        val posPortrait = HomeLayoutStore.position(activity, "app:$targetKey", false)
+                        val posLandscape = HomeLayoutStore.position(activity, "app:$targetKey", true)
                         Favorites.setFavorite(activity, draggedKey, false)
                         Favorites.setFavorite(activity, targetKey, false)
-                        FolderStore.create(activity, "home", "フォルダ", listOf(draggedKey, targetKey))
+                        val created = FolderStore.create(activity, "home", "フォルダ", listOf(draggedKey, targetKey))
+                        posPortrait?.let { HomeLayoutStore.setPosition(activity, "folder:${created.id}", it.first, it.second, false) }
+                        posLandscape?.let { HomeLayoutStore.setPosition(activity, "folder:${created.id}", it.first, it.second, true) }
                         HomeLayoutStore.clear(activity, "app:$draggedKey", landscape)
                         HomeLayoutStore.clear(activity, "app:$draggedKey", !landscape)
                         HomeLayoutStore.clear(activity, "app:$targetKey", landscape)
