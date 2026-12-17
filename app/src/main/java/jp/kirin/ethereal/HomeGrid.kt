@@ -252,6 +252,13 @@ fun HomeGrid(
         val fallbackScroll = rememberScrollState()
         val scrollState = scrollStateIn ?: fallbackScroll
         val hScroll = rememberScrollState()
+        val pageWpx = viewportWdp.value * density
+        // 現在表示中のページ（新規ウィジェットの自動配置先に使う）
+        val currentPage by remember(pageWpx, pageCount) {
+            derivedStateOf {
+                if (pageCount > 1 && pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1) else 0
+            }
+        }
         val effective = LinkedHashMap<Int, WidgetGrid>()
         val occupied = HashSet<Long>()
 
@@ -328,16 +335,36 @@ fun HomeGrid(
             }
         }
 
-        fun findFree(sx: Int, sy: Int): WidgetGrid {
+        // 空きマスを探す。複数ページ時はページ境界をまたがないよう preferPage を先に、
+        // 満杯なら他ページを順に探す（ウィジェットがページの継ぎ目で切れないように）。
+        fun findFree(sx: Int, sy: Int, preferPage: Int = -1): WidgetGrid {
+            val perPage = columns * sub
+            val w = sx.coerceIn(1, perPage)
+            if (pageCount > 1) {
+                val order = if (preferPage in 0 until pageCount) {
+                    listOf(preferPage) + (0 until pageCount).filter { it != preferPage }
+                } else (0 until pageCount).toList()
+                for (pg in order) {
+                    val c0 = pg * perPage
+                    var row = 0
+                    while (row < 500 * sub) {
+                        for (col in c0..(c0 + perPage - w) step sub) {
+                            val cand = WidgetGrid(col, row, w, sy)
+                            if (fitsFree(cand)) return cand
+                        }
+                        row += sub
+                    }
+                }
+            }
             var row = 0
             while (row < 500 * sub) {
-                for (col in 0..(totalCols * sub - sx) step sub) {
-                    val cand = WidgetGrid(col, row, sx, sy)
+                for (col in 0..(totalCols * sub - w) step sub) {
+                    val cand = WidgetGrid(col, row, w, sy)
                     if (fitsFree(cand)) return cand
                 }
                 row += sub
             }
-            return WidgetGrid(0, row, sx, sy)
+            return WidgetGrid(0, row, w, sy)
         }
 
         // ウィジェットの配置を決める（ドラッグ中 → 保存値 → 自動配置）
@@ -353,9 +380,9 @@ fun HomeGrid(
                 val sy = base.spanY.coerceIn(1, 16 * sub)
                 val c = base.col.coerceIn(0, (totalCols * sub - sx).coerceAtLeast(0))
                 val fixed = WidgetGrid(c, base.row.coerceAtLeast(0), sx, sy)
-                if (dragged != null || fitsFree(fixed)) fixed else findFree(defSX, defSY)
+                if (dragged != null || fitsFree(fixed)) fixed else findFree(defSX, defSY, currentPage)
             } else {
-                findFree(defSX, defSY)
+                findFree(defSX, defSY, currentPage)
             }
             effective[id] = rect
             mark(rect)
@@ -503,7 +530,6 @@ fun HomeGrid(
             return dx * dx + dy * dy <= r * r
         }
         val dotScope = rememberCoroutineScope()
-        val pageWpx = viewportWdp.value * density
         var prevPageCount by remember { mutableStateOf(pageCount) }
         // ページ追加直後は新しいページへスライドして見せる
         LaunchedEffect(pageCount, pageWpx) {
@@ -525,11 +551,6 @@ fun HomeGrid(
                             if (hScroll.value != target) hScroll.animateScrollTo(target)
                         }
                     }
-            }
-        }
-        val currentPage by remember(pageWpx, pageCount) {
-            derivedStateOf {
-                if (pageCount > 1 && pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1) else 0
             }
         }
         // ピンチインのページ俯瞰（オーバービュー）用に現在のレイアウトを書き出す
@@ -568,6 +589,12 @@ fun HomeGrid(
                     kotlinx.coroutines.delay(150)
                     val target = (r.row * unitHpx).toInt().coerceIn(0, scrollState.maxValue)
                     scrollState.animateScrollTo(target)
+                    // 別ページに置かれた場合はそのページへも横スクロール
+                    val pg = (r.col / (columns * sub)).coerceIn(0, pageCount - 1)
+                    if (pageCount > 1 && pageWpx > 0f) {
+                        val want = (pg * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
+                        if (abs(hScroll.value - want) > 4) hScroll.animateScrollTo(want)
+                    }
                 }
             }
         }
