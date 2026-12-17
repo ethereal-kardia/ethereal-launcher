@@ -342,18 +342,23 @@ fun HomeGrid(
             val w = sx.coerceIn(1, perPage)
             if (pageCount > 1) {
                 // 現在ページ → 次のページ → 前のページ の順（ページが満杯なら隣のページへ流す）
+                // 1ページの高さは rowsMin 行ぶん（アイコン自動配置のページ帯と同じ）。そこに収まらなければ
+                // 次ページへ逃がし、全ページ満杯の時だけ下の無制限スキャンへフォールバックする。
+                val pageMaxRow = rowsMin.coerceAtLeast(1) * sub
                 val order = if (preferPage in 0 until pageCount) {
                     listOf(preferPage) + ((preferPage + 1) until pageCount) + (0 until preferPage)
                 } else (0 until pageCount).toList()
-                for (pg in order) {
-                    val c0 = pg * perPage
-                    var row = 0
-                    while (row < 500 * sub) {
-                        for (col in c0..(c0 + perPage - w) step sub) {
-                            val cand = WidgetGrid(col, row, w, sy)
-                            if (fitsFree(cand)) return cand
+                if (sy <= pageMaxRow) {
+                    for (pg in order) {
+                        val c0 = pg * perPage
+                        var row = 0
+                        while (row + sy <= pageMaxRow) {
+                            for (col in c0..(c0 + perPage - w) step sub) {
+                                val cand = WidgetGrid(col, row, w, sy)
+                                if (fitsFree(cand)) return cand
+                            }
+                            row += sub
                         }
-                        row += sub
                     }
                 }
             }
