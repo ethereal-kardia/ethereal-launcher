@@ -72,7 +72,8 @@ fun HomeDock(
     onThicknessCommit: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenDrawer: () -> Unit = {}
+    onOpenDrawer: () -> Unit = {},
+    onDrawerPull: (Float) -> Unit = {}
 ) {
     val s = scale.coerceIn(0, 4)
     val iconDp = listOf(36, 44, 52, 62, 72)[s]
@@ -80,6 +81,7 @@ fun HomeDock(
     val autoThickness = dockAutoThicknessDp(horizontal, rows, iconDp, labelsVisible)
     val effectiveThickness = if (thicknessCustom > 0) thicknessCustom else autoThickness
     val density = LocalDensity.current.density
+    val screenPx = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density
     val haptic = LocalHapticFeedback.current
     var resizing by remember { mutableStateOf(false) }
     val curThickness by rememberUpdatedState(effectiveThickness)
@@ -125,18 +127,27 @@ fun HomeDock(
                         resizing = false
                         commitCb()
                     } else {
-                        // ドック起点でも上スワイプでドロワーを開く（Nova風）
+                        // ドック起点でも上スワイプでドロワーを開く（Nova風・指に追従）
                         var totalY = 0f
-                        var fired = false
-                        while (!fired) {
+                        var pullLast = 0f
+                        val screenH = screenPx
+                        while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!c.pressed) break
                             totalY += c.positionChange().y
-                            if (totalY < -90f) {
-                                fired = true
-                                onOpenDrawer()
+                            if (!c.pressed) break
+                            if (totalY < -12f) {
+                                val pr = (-totalY / (screenH * 0.30f)).coerceIn(0f, 1f)
+                                if (kotlin.math.abs(pr - pullLast) > 0.02f) {
+                                    pullLast = pr
+                                    onDrawerPull(pr)
+                                }
                             }
+                        }
+                        if (totalY < -90f) {
+                            onOpenDrawer()
+                        } else if (pullLast > 0f) {
+                            onDrawerPull(0f)
                         }
                     }
                 }

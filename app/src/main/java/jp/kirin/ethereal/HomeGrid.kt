@@ -127,6 +127,7 @@ fun HomeGrid(
     onRemoveWidget: (Int) -> Unit,
     onWidgetsChanged: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
+    onDrawerPull: (Float) -> Unit = {},
     onEmptyLongPress: () -> Unit = {},
     onAddPage: () -> Unit = {},
     maxPages: Int = 5,
@@ -530,6 +531,7 @@ fun HomeGrid(
                         .verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, density, subgridStep) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        var drawerPullLast = 0f
                         // ウィジェット領域の判定（pointerInputはスクロール後のコンテンツ座標を受け取る）
                         val cx = down.position.x
                         val cy = down.position.y
@@ -655,17 +657,28 @@ fun HomeGrid(
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!c.pressed) break
+                                // UPイベントにも移動量が乗るので、離す判定より先に加算する
                                 if (!c.isConsumed) totalY += c.positionChange().y
+                                if (!c.pressed) break
                                 val single = ev.changes.count { it.pressed } == 1
-                                if (!fired && single && totalY < -90f && scrollState.maxValue == 0) {
-                                    fired = true
-                                    onOpenDrawer()
+                                if (single && totalY < -12f && scrollState.maxValue == 0) {
+                                    // 指の移動に追従してドロワーをせり上げる（Nova風）
+                                    val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
+                                    if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
+                                        drawerPullLast = pr
+                                        onDrawerPull(pr)
+                                    }
                                 }
                                 if (!fired && single && totalY > 90f && scrollState.value == 0) {
                                     fired = true
                                     expandNotificationPanel(ctx)
                                 }
+                            }
+                            if (totalY < -90f && scrollState.maxValue == 0) {
+                                onOpenDrawer()
+                            } else if (drawerPullLast > 0f) {
+                                drawerPullLast = 0f
+                                onDrawerPull(0f)
                             }
                         } else {
                             // 余白の長押し→ホームメニュー（アイコン/ウィジェット長押しと競合しないよう個別判定）
@@ -707,17 +720,27 @@ fun HomeGrid(
                                 while (true) {
                                     val ev = awaitPointerEvent()
                                     val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!c.pressed) break
                                     if (!c.isConsumed) totalY += c.positionChange().y
+                                    if (!c.pressed) break
                                     val single = ev.changes.count { it.pressed } == 1
-                                    if (!fired && single && totalY < -90f && scrollState.maxValue == 0) {
-                                        fired = true
-                                        onOpenDrawer()
+                                    if (single && totalY < -12f && scrollState.maxValue == 0) {
+                                        // 指の移動に追従してドロワーをせり上げる（Nova風）
+                                        val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
+                                        if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
+                                            drawerPullLast = pr
+                                            onDrawerPull(pr)
+                                        }
                                     }
                                     if (!fired && single && totalY > 90f && scrollState.value == 0) {
                                         fired = true
                                         expandNotificationPanel(ctx)
                                     }
+                                }
+                                if (totalY < -90f && scrollState.maxValue == 0) {
+                                    onOpenDrawer()
+                                } else if (drawerPullLast > 0f) {
+                                    drawerPullLast = 0f
+                                    onDrawerPull(0f)
                                 }
                             }
                         }

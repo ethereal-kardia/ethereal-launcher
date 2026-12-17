@@ -169,6 +169,8 @@ fun gridItemKey(item: GridItem): String = when (item) {
 @Composable
 fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity: Context, widgetManager: WidgetHostManager, onReloadApps: () -> Unit = {}) {
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    // ホームの上スワイプ中にドロワーを指へ追従させる進捗（0..1）
+    var drawerPull by remember { mutableStateOf(0f) }
     // ホームの検索バーから開いたときだけ検索欄にフォーカスしてキーボードを出す
     var drawerFocusSearch by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -438,8 +440,9 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             folders = homeFolders,
             appsByKey = appsByKey,
             ctx = activity,
-            onOpenDrawer = { drawerFocusSearch = false; drawerOpen = true },
-            onOpenSearch = { drawerFocusSearch = true; drawerOpen = true },
+            onOpenDrawer = { drawerFocusSearch = false; drawerPull = 0f; drawerOpen = true },
+            onOpenSearch = { drawerFocusSearch = true; drawerPull = 0f; drawerOpen = true },
+            onDrawerPull = { f -> drawerPull = f },
             onLongPress = { selected = SelectedApp(it, "home") },
             columns = columns,
             rows = gridRows,
@@ -506,19 +509,19 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 folderTick++
             }
         )
-        androidx.compose.animation.AnimatedVisibility(
-            visible = drawerOpen,
-            enter = androidx.compose.animation.slideInVertically(
-                animationSpec = androidx.compose.animation.core.tween(170),
-                initialOffsetY = { it / 14 }
-            ) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(140)),
-            exit = androidx.compose.animation.slideOutVertically(
-                animationSpec = androidx.compose.animation.core.tween(140),
-                targetOffsetY = { it / 14 }
-            ) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(110))
-        ) {
+        // 下スワイプ中の指追従（Nova風インタラクティブ開き）のため、開閉は進捗値で自前制御
+        val drawerVisible = drawerOpen || drawerPull > 0.001f
+        val drawerProgress by animateFloatAsState(
+            targetValue = if (drawerOpen) 1f else drawerPull,
+            animationSpec = if (drawerOpen) tween(170) else if (drawerPull > 0f) tween(0) else tween(120),
+            label = "drawerProgress"
+        )
+        if (drawerVisible || drawerProgress > 0.001f) {
             // 下のホームへタップが抜けないようにクリックを飲む
-            Box(Modifier.fillMaxSize().clickable(
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                alpha = drawerProgress
+                translationY = (1f - drawerProgress) * size.height / 14f
+            }.clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {}
@@ -972,6 +975,7 @@ fun HomeContent(
     ctx: Context,
     onOpenDrawer: () -> Unit,
     onOpenSearch: () -> Unit = onOpenDrawer,
+    onDrawerPull: (Float) -> Unit = {},
     onLongPress: (AppEntry) -> Unit,
     onPinch: () -> Unit,
     onOpenFolder: (String, AppFolder) -> Unit,
@@ -1263,6 +1267,7 @@ fun HomeContent(
                     onRemoveWidget = onRemoveWidget,
                     onWidgetsChanged = onWidgetsChanged,
                     onOpenDrawer = onOpenDrawer,
+                    onDrawerPull = onDrawerPull,
                     onEmptyLongPress = onOpenMenu,
                     onAddPage = onAddHomePage,
                     maxPages = SettingsStore.MAX_HOME_PAGES,
@@ -1310,6 +1315,7 @@ fun HomeContent(
         onThicknessCommit = onDockThicknessCommit,
         onLaunch = { AppRepository.launch(ctx, it) },
         onOpenDrawer = onOpenDrawer,
+        onDrawerPull = onDrawerPull,
         modifier = Modifier
             .align(dockAlign)
             .then(dockEdgePadding)
