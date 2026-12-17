@@ -492,6 +492,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                         Favorites.setFavorite(activity, draggedKey, false)
                         Favorites.setFavorite(activity, targetKey, false)
                         val created = FolderStore.create(activity, "home", "フォルダ", listOf(draggedKey, targetKey))
+                        // Nova風: 作った直後にフォルダを開いて中身を確認・名前変更できるように
+                        openFolderRef = "home" to created.id
                         posPortrait?.let { HomeLayoutStore.setPosition(activity, "folder:${created.id}", it.first, it.second, false) }
                         posLandscape?.let { HomeLayoutStore.setPosition(activity, "folder:${created.id}", it.first, it.second, true) }
                         HomeLayoutStore.clear(activity, "app:$draggedKey", landscape)
