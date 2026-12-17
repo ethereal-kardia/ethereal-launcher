@@ -205,7 +205,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var selected by remember { mutableStateOf<SelectedApp?>(null) }
     var widgetTick by remember { mutableIntStateOf(0) }
     // widgetTick が変わるたびにホストビュー一覧を取り直す
-    val widgetViews = remember(widgetTick) { widgetManager.views() }
+    val widgetViews = remember(widgetTick, resumeTick) { widgetManager.views() }
     var pickerOpen by remember { mutableStateOf(false) }
     var pendingId by remember { mutableStateOf(-1) }
     // 設定（SettingsStore に永続化）

@@ -10,7 +10,7 @@ object SettingsStore {
     const val MIN_ROWS = 3
     const val MAX_ROWS = 12
     const val DEFAULT_ROWS = 5
-    const val DEFAULT_WIDGET_PADDING = 16
+    const val DEFAULT_WIDGET_PADDING = 0
     const val DEFAULT_SUBGRID_STEP = 2
     const val MIN_HOME_PAGES = 1
     const val MAX_HOME_PAGES = 5

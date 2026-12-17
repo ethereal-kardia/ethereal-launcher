@@ -223,6 +223,9 @@ fun HomeGrid(
         }
         // 長押し確定〜指を離すまでのドラッグ中ウィジェットID（この間はAndroid側ビューへタッチを渡し続ける）
         var draggingWidget by remember { mutableStateOf<Int?>(null) }
+        // ウィジェットに指が乗っている間はホームの縦/横スクロールを止める
+        // (Compose 2024.x のスクロール可能コンテナは AndroidView 内のスクロールを横取りしてしまうため)
+        var widgetTouchActive by remember { mutableStateOf(false) }
         // ドラッグ中の位置が他ウィジェットと重なっているか（赤枠フィードバック用）
         var dragConflictWidget by remember { mutableStateOf<Int?>(null) }
         // 重なっている相手のウィジェットID（相手側も赤枠でハイライト）
@@ -472,7 +475,7 @@ fun HomeGrid(
         // ウィジェットへ実サイズを通知（リサイズ時に再通知）
         val layoutKey = effective.entries.joinToString(";") {
             "${it.key}:${it.value.col},${it.value.row},${it.value.spanX},${it.value.spanY}"
-        } + "|" + columns + "|" + s
+        } + "|" + columns + "|" + s + "|" + widgetPadding
         LaunchedEffect(layoutKey) {
             effective.forEach { (id, r) ->
                 val w = (r.spanX * unitWdp - widgetPadding * 2).toInt().coerceAtLeast(40)
@@ -582,12 +585,12 @@ fun HomeGrid(
                 )
             }
             Box(
-                Modifier.fillMaxSize().clipToBounds().horizontalScroll(hScroll, enabled = pageCount > 1)
+                Modifier.fillMaxSize().clipToBounds().horizontalScroll(hScroll, enabled = pageCount > 1 && !widgetTouchActive)
             ) {
                 Box(
                     Modifier.width(viewportWdp * pageCount).fillMaxHeight()
                         .onGloballyPositioned { vpOrigin = it.localToRoot(Offset.Zero) }
-                        .verticalScroll(scrollState).pointerInput(cellWpx, cellHpx, columns, density, subgridStep) {
+                        .verticalScroll(scrollState, enabled = !widgetTouchActive).pointerInput(cellWpx, cellHpx, columns, density, subgridStep) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         var drawerPullLast = 0f
@@ -1101,6 +1104,8 @@ fun HomeGrid(
                                         // ウィジェット自身が DOWN を消費すると Compose 側の長押し判定に届かないため、
                                         // Android 側のラッパーで長押しを検知して編集モードへ入る
                                         WidgetTouchShield(c).apply {
+                                            // 指がウィジェットに触れている間はホーム全体のスクロールを止めて、ウィジェット自身のスクロールを優先
+                                            onTouchActive = { active -> widgetTouchActive = active }
                                             // 編集中は子(ウィジェット)にタッチを渡さず、タップで選択切替・長押しで即ドラッグ移動
                                             editingActive = { editingWidget != null }
                                             onTapInEditing = { editingWidget = id }
@@ -1632,6 +1637,8 @@ private fun BoxScope.WidgetResizeHandle(
  */
 private class WidgetTouchShield(context: Context) : FrameLayout(context) {
     var onLongPress: (() -> Unit)? = null
+    // 指が乗っているか（DOWN〜UP/CANCEL）を親へ通知
+    var onTouchActive: ((Boolean) -> Unit)? = null
     // 編集中か（true の間は子ウィジェットへタッチを渡さない）
     var editingActive: (() -> Boolean)? = null
     // 編集中にタップされた → 選択をこのウィジェットに切り替える
@@ -1672,6 +1679,7 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
                 downY = ev.y
                 armed = true
                 fired = false
+                onTouchActive?.invoke(true)
                 suppressed = editingActive?.invoke() == true
                 handler.removeCallbacks(fire)
                 if (suppressed) {
@@ -1687,6 +1695,7 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 disarm()
+                onTouchActive?.invoke(false)
                 if (suppressed) {
                     suppressed = false
                     if (fired) {
@@ -1708,6 +1717,7 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
 
     override fun onDetachedFromWindow() {
         disarm()
+        onTouchActive?.invoke(false)
         super.onDetachedFromWindow()
     }
 }

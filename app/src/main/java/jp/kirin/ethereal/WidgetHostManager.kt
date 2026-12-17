@@ -98,9 +98,18 @@ class WidgetHostManager(private val context: Context) {
         prefs.edit().remove("hidden_ids").apply()
         val idsStr = prefs.getString("ids", "") ?: ""
         val staleSet = staleHidden.toSet()
+        // 再起動直後は提供元の情報が一時的に取れない/生成に失敗することがある。
+        // その時にIDを捨てるとウィジェットが永久に消えるので、復元できたIDだけで上書きし、
+        // 失敗したIDは次回起動の再試行に回す。
+        val keptIds = mutableListOf<Int>()
         idsStr.split(",").map { it.toIntOrNull() }.filterNotNull().filter { it !in staleSet }.forEach { id ->
-            val info = manager.getAppWidgetInfo(id)
-            if (info != null) {
+            val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull()
+            if (info == null) {
+                android.util.Log.w("EtherealWidget", "restore: provider info null for $id (keep id for retry)")
+                keptIds.add(id)
+                return@forEach
+            }
+            try {
                 if (!prefs.contains(sizeKey(id))) {
                     saveSize(id, defaultWidthDp(), defaultHeightDp(info))
                 }
@@ -110,10 +119,20 @@ class WidgetHostManager(private val context: Context) {
                 v.setAppWidget(id, info)
                 ids.add(id)
                 hostViews.add(v)
+                keptIds.add(id)
+            } catch (t: Throwable) {
+                android.util.Log.w("EtherealWidget", "restore: createView failed for $id (${info.provider})", t)
+                keptIds.add(id)
             }
         }
-        save()
+        prefs.edit().putString("ids", keptIds.joinToString(",")).apply()
         return hostViews.toList()
+    }
+
+    /** 再起動直後に復元しきれなかったIDが残っていれば true（onResumeで再試行する用） */
+    fun hasPendingRestore(): Boolean {
+        val stored = (prefs.getString("ids", "") ?: "").split(",").mapNotNull { it.toIntOrNull() }
+        return stored.any { it !in ids }
     }
 
     fun views(): List<AppWidgetHostView> = hostViews.filter { it.appWidgetId !in hidden }

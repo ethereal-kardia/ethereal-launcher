@@ -163,7 +163,7 @@ fun SettingsDialog(
                         // ウィジェット
                         Section("ウィジェット") {
                             SettingCard {
-                                ChoiceField("余白", listOf("0","8dp","16dp","24dp","32dp"), selected = listOf(0,8,16,24,32).indexOf(widgetPadding).coerceAtLeast(0)) { onWidgetPaddingChange(listOf(0,8,16,24,32)[it]) }
+                                ChoiceField("余白", listOf("隙間なく","8dp","16dp","24dp","32dp"), selected = listOf(0,8,16,24,32).indexOf(widgetPadding).coerceAtLeast(0)) { onWidgetPaddingChange(listOf(0,8,16,24,32)[it]) }
                                 ChoiceField("配置の細かさ", listOf("1セル","1/2","1/4"), selected = listOf(4,2,1).indexOf(subgridStep).coerceAtLeast(0)) { onSubgridStepChange(listOf(4,2,1)[it]) }
                             }
                         }

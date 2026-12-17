@@ -48,6 +48,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 起動直後に提供元が未準備で復元できなかったウィジェットをここで再試行
+        if (widgetManager.hasPendingRestore()) {
+            runCatching { widgetManager.restore() }
+        }
         resumeTickState++
         // アプリ一覧の取得は重いのでIOスレッドで行い、完了後にCompose状態へ反映
         lifecycleScope.launch {
