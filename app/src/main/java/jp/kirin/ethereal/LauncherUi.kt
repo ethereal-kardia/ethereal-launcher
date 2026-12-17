@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -131,6 +132,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -142,6 +144,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 
 /** 通知シェードを下ろす（スワイプダウンで通知。EXPAND_STATUS_BAR権限が必要） */
@@ -655,7 +658,25 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             },
             onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id },
             focusSearch = drawerFocusSearch,
-            onFocusConsumed = { drawerFocusSearch = false }
+            onFocusConsumed = { drawerFocusSearch = false },
+            onAppDragToHome = { app, pos ->
+                // ドロワーから長押しドラッグでホームへ（Nova風: 離した位置にそのまま着地）
+                val key = app.component.flattenToString()
+                Favorites.setFavorite(activity, key, true)
+                FolderStore.removeKeyFromAll(activity, "home", key)
+                // 保存済みの位置を消して、離した位置に置かれるようにする
+                HomeLayoutStore.clear(activity, "app:$key", landscape)
+                HomeLayoutStore.clear(activity, "app:$key", !landscape)
+                homeDropSerial += 1
+                homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
+                favTick++
+                drawerOpen = false
+                drawerPull = 0f
+                drawerFocusSearch = false
+                query = ""
+                drawerEdit = false
+                editSelected = emptySet()
+            }
                 )
             }
         }
@@ -1490,7 +1511,9 @@ fun DrawerContent(
     onHideApps: (List<String>) -> Unit,
     onOpenFolder: (String, AppFolder) -> Unit,
     focusSearch: Boolean = false,
-    onFocusConsumed: () -> Unit = {}
+    onFocusConsumed: () -> Unit = {},
+    // ドロワーのアプリアイコンを長押しドラッグしてホームへ置く（Nova風）
+    onAppDragToHome: ((AppEntry, Offset) -> Unit)? = null
 ) {
     // 表示時にふわっと出す（透明度+わずかに下から）
     val enter = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -1717,6 +1740,8 @@ fun DrawerContent(
                         orderTick++
                     },
                     state = gridState,
+                    dragOutEnabled = !editMode && tokens.isEmpty() && onAppDragToHome != null,
+                    onAppDragOut = onAppDragToHome,
                     modifier = Modifier.fillMaxSize()
                 )
                 if (indexGroups.isNotEmpty() && !editMode) {
@@ -1775,17 +1800,24 @@ fun LauncherGrid(
     selectedKeys: Set<String> = emptySet(),
     onToggleSelect: (String) -> Unit = {},
     reorderable: Boolean = false,
-    onReorder: ((List<String>) -> Unit)? = null
+    onReorder: ((List<String>) -> Unit)? = null,
+    dragOutEnabled: Boolean = false,
+    onAppDragOut: ((AppEntry, Offset) -> Unit)? = null
 ) {
     val boundsMap = remember { mutableStateMapOf<String, Rect>() }
     var dragKey by remember { mutableStateOf<String?>(null) }
     var overKey by remember { mutableStateOf<String?>(null) }
     val currentEntries by rememberUpdatedState(entries)
     val haptic = LocalHapticFeedback.current
+    // ドロワーからホームへドラッグ中のゴースト
+    var dragOutApp by remember { mutableStateOf<AppEntry?>(null) }
+    var dragOutPos by remember { mutableStateOf(Offset.Zero) }
+    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
 
+    Box(modifier.onGloballyPositioned { gridOrigin = it.boundsInRoot().topLeft }) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         state = state,
         contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = bottomPadding.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1805,7 +1837,9 @@ fun LauncherGrid(
                             selectable = selectable,
                             selected = selectedKeys.contains(appKey),
                             onToggleSelect = { onToggleSelect(appKey) },
-                            longPressToggles = !reorderable
+                            longPressToggles = !reorderable,
+                            // ドラッグアウト時はタップ/長押し/ドラッグを下の pointerInput でまとめて扱う
+                            interactive = !(dragOutEnabled && !reorderable && !selectable)
                         )
                     }
                     is GridItem.FolderItem -> {
@@ -1873,9 +1907,79 @@ fun LauncherGrid(
                         }
                 ) { cell() }
             } else {
-                Box(Modifier.fillMaxWidth().animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))) { cell() }
+                val dragAppItem = (item as? GridItem.AppItem)?.app
+                if (dragOutEnabled && dragAppItem != null && !selectable) {
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))
+                            .onGloballyPositioned { boundsMap[key] = it.boundsInRoot() }
+                            .pointerInput(key, dragOutEnabled) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val startOrigin = boundsMap[key]?.topLeft ?: Offset.Zero
+                                    // 0=長押し成立（タイムアウトで抜けたらこれ） / 1=タップ / -1=スクロール等
+                                    var outcome = 0
+                                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                        while (true) {
+                                            val ev = awaitPointerEvent()
+                                            val c = ev.changes.firstOrNull { it.id == down.id }
+                                            if (c == null) { outcome = -1; return@withTimeoutOrNull }
+                                            if (!c.pressed) { outcome = 1; return@withTimeoutOrNull }
+                                            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                                outcome = -1
+                                                return@withTimeoutOrNull
+                                            }
+                                        }
+                                        @Suppress("UNREACHABLE_CODE")
+                                        Unit
+                                    }
+                                    when (outcome) {
+                                        1 -> onAppClick(dragAppItem)
+                                        0 -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            dragOutApp = dragAppItem
+                                            dragOutPos = startOrigin + down.position
+                                            var moved = false
+                                            while (true) {
+                                                val ev = awaitPointerEvent()
+                                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                c.consume()
+                                                dragOutPos = startOrigin + c.position
+                                                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                                                if (!c.pressed) break
+                                            }
+                                            dragOutApp = null
+                                            if (moved) onAppDragOut?.invoke(dragAppItem, dragOutPos) else onAppLongPress(dragAppItem)
+                                        }
+                                        else -> {}
+                                    }
+                                }
+                            }
+                    ) { cell() }
+                } else {
+                    Box(Modifier.fillMaxWidth().animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))) { cell() }
+                }
             }
         }
+    }
+    // 指に追従するゴーストアイコン
+    dragOutApp?.let { app ->
+        val bmp = remember(app.icon) { app.icon.toBitmap(128, 128).asImageBitmap() }
+        Box(
+            Modifier
+                .offset {
+                    IntOffset(
+                        (dragOutPos.x - gridOrigin.x - 32.dp.toPx()).toInt(),
+                        (dragOutPos.y - gridOrigin.y - 32.dp.toPx()).toInt()
+                    )
+                }
+                .size(64.dp)
+                .graphicsLayer { alpha = 0.9f; scaleX = 1.1f; scaleY = 1.1f },
+            contentAlignment = Alignment.Center
+        ) {
+            Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(52.dp))
+        }
+    }
     }
 }
 
