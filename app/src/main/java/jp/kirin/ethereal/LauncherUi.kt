@@ -154,6 +154,8 @@ fun safeWidgetLabel(info: android.appwidget.AppWidgetProviderInfo, pm: android.c
         ?: info.provider.className.substringAfterLast('.')
 
 data class SelectedApp(val app: AppEntry, val scope: String)
+// ドックから引き出したアイコンの着地リクエスト（itemKey は "app:<flatten>"、pos は指を離したルート座標）
+data class HomeDropRequest(val itemKey: String, val pos: Offset, val serial: Int)
 
 sealed interface GridItem {
     data class AppItem(val app: AppEntry) : GridItem
@@ -311,6 +313,9 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     // ホーム固定アプリ（初期状態は空。ドロワーから追加したアプリだけ並ぶ）
     var favTick by remember { mutableIntStateOf(0) }
     val favKeys = remember(favTick) { Favorites.list(activity) }
+    // ドックから引き出したアイコンの着地リクエスト（ホーム側で指の位置に着地させる）
+    var homeDrop by remember { mutableStateOf<HomeDropRequest?>(null) }
+    var homeDropSerial by remember { mutableIntStateOf(0) }
     // 設定のバックアップ/復元（SAF）
     var backupMsg by remember { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -408,7 +413,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 updateBusy = false
                 if (file != null) {
                     val ok = runCatching { activity.startActivity(UpdateChecker.installIntent(activity, file)) }.isSuccess
-                    updateMsg = if (ok) "インストーラを開いた" else "インストーラを開けなかった"
+                    updateMsg = if (ok) "インストール画面を開きました" else "インストール画面を開けませんでした"
                 } else {
                     updateMsg = "ダウンロードに失敗しました"
                 }
@@ -445,6 +450,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onOpenSearch = { drawerFocusSearch = true; drawerPull = 0f; drawerOpen = true },
             onDrawerPull = { f -> drawerPull = f },
             drawerSwipeEnabled = drawerSwipeEnabled,
+            homeDrop = homeDrop,
             onLongPress = { selected = SelectedApp(it, "home") },
             columns = columns,
             rows = gridRows,
@@ -459,15 +465,14 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onDockThicknessPreview = { dockThickness = it },
             onDockThicknessCommit = { SettingsStore.setDockThickness(activity, dockThickness) },
             onDockReorder = { newKeys -> DockStore.setList(activity, newKeys); dockTick++ },
-            onDockDragOut = { key ->
-                // ドックから外してホームへ戻す（Nova風）
+            onDockDragOut = { key, pos ->
+                // ドックから外してホームへ（Nova風: 指を離した場所にそのまま着地する）
                 DockStore.setInDock(activity, key, false)
-                if (homeApps.none { it.component.flattenToString() == key } && homeFolderKeys.none { it.contains(key) }) {
-                    Favorites.setFavorite(activity, key, true)
-                }
+                Favorites.setFavorite(activity, key, true)
+                homeDropSerial += 1
+                homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
                 dockTick++
                 favTick++
-                android.widget.Toast.makeText(activity, "ドックから外した", android.widget.Toast.LENGTH_SHORT).show()
             },
             clockVisible = clockVisible,
             searchVisible = searchVisible,
@@ -1016,7 +1021,8 @@ fun HomeContent(
     onDockThicknessPreview: (Int) -> Unit = {},
     onDockThicknessCommit: () -> Unit = {},
     onDockReorder: (List<String>) -> Unit = {},
-    onDockDragOut: (String) -> Unit = {},
+    onDockDragOut: (String, Offset) -> Unit = { _, _ -> },
+    homeDrop: HomeDropRequest? = null,
     clockVisible: Boolean,
     searchVisible: Boolean,
     labelsVisible: Boolean,
@@ -1295,6 +1301,7 @@ fun HomeContent(
                     onWidgetsChanged = onWidgetsChanged,
                     onOpenDrawer = swipeOpenDrawer,
                     onDrawerPull = swipeDrawerPull,
+                    homeDrop = homeDrop,
                     onEmptyLongPress = onOpenMenu,
                     onAddPage = onAddHomePage,
                     maxPages = SettingsStore.MAX_HOME_PAGES,

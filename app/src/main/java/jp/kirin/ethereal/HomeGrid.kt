@@ -64,7 +64,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
@@ -128,6 +131,7 @@ fun HomeGrid(
     onWidgetsChanged: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
     onDrawerPull: (Float) -> Unit = {},
+    homeDrop: HomeDropRequest? = null,
     onEmptyLongPress: () -> Unit = {},
     onAddPage: () -> Unit = {},
     maxPages: Int = 5,
@@ -237,6 +241,9 @@ fun HomeGrid(
         val latestItemPositions = remember { mutableMapOf<String, Pair<Int, Int>>() }
         val cellOrigins = remember { mutableMapOf<String, Offset>() }
 
+        val fallbackScroll = rememberScrollState()
+        val scrollState = scrollStateIn ?: fallbackScroll
+        val hScroll = rememberScrollState()
         val effective = LinkedHashMap<Int, WidgetGrid>()
         val occupied = HashSet<Long>()
 
@@ -346,6 +353,25 @@ fun HomeGrid(
             mark(rect)
         }
 
+        // ドックから引き出したアイコン: 指を離した位置に一番近い空きマスへ着地させ、そこへ短く滑らせる
+        val dropMemo = remember(homeDrop?.serial) { intArrayOf(-1, -1) } // [col, row]
+        val dropAnim = remember(homeDrop?.serial) { Animatable(1f) }    // 1=指の位置 → 0=着地位置
+        LaunchedEffect(homeDrop?.serial) {
+            if (homeDrop != null) dropAnim.animateTo(0f, tween(170, easing = FastOutSlowInEasing))
+        }
+        LaunchedEffect(homeDrop?.serial) {
+            val d = homeDrop
+            if (d != null && dropMemo[0] >= 0) {
+                HomeLayoutStore.setPosition(ctx, d.itemKey, dropMemo[0], dropMemo[1], landscape)
+            }
+        }
+        val dropCol0 = homeDrop?.let { d ->
+            ((d.pos.x - rootOrigin.x + hScroll.value - 8f * density) / cellWpx).toInt().coerceIn(0, (totalCols - 1).coerceAtLeast(0))
+        } ?: 0
+        val dropRow0 = homeDrop?.let { d ->
+            ((d.pos.y - rootOrigin.y + scrollState.value) / cellHpx).toInt().coerceAtLeast(0)
+        } ?: 0
+
         // アプリ/フォルダは保存済み位置があればそこへ、無ければウィジェットの無いマスへ行優先で詰める
         val placements = ArrayList<Triple<GridItem, String, IntArray>>()
         var maxRow = rowsMin - 1
@@ -365,6 +391,26 @@ fun HomeGrid(
                     pc = c
                     pr = r
                     found = true
+                }
+            }
+            if (!found && homeDrop != null && itemKey == homeDrop.itemKey) {
+                // 落下位置から一番近い空きマス（縦は少し重み付けして横優先で自然に見せる）
+                var bestC = -1
+                var bestR = -1
+                var bestD = Float.MAX_VALUE
+                val maxScanR = maxOf(rowsMin * 2, 24)
+                for (r in 0..maxScanR) {
+                    for (c in 0 until totalCols) {
+                        if (occupied.contains(r * 1000L + c)) continue
+                        val dc = (c - dropCol0).toFloat()
+                        val dr = (r - dropRow0).toFloat()
+                        val dist = dc * dc + dr * dr * 1.4f
+                        if (dist < bestD) { bestD = dist; bestC = c; bestR = r }
+                    }
+                }
+                if (bestC >= 0) {
+                    pc = bestC; pr = bestR; found = true
+                    dropMemo[0] = bestC; dropMemo[1] = bestR
                 }
             }
             if (!found) {
@@ -448,9 +494,6 @@ fun HomeGrid(
             val dy = y - cy
             return dx * dx + dy * dy <= r * r
         }
-        val fallbackScroll = rememberScrollState()
-        val scrollState = scrollStateIn ?: fallbackScroll
-        val hScroll = rememberScrollState()
         val dotScope = rememberCoroutineScope()
         val pageWpx = viewportWdp.value * density
         var prevPageCount by remember { mutableStateOf(pageCount) }
@@ -817,7 +860,15 @@ fun HomeGrid(
                         targetValue = if (lifted) 1.12f else if (pressedKey == itemKey) 0.90f else 1f,
                         label = "itemPressScale"
                     )
-                    val freeOff = dragFree[itemKey]
+                    // ドックから引き出した直後は指を離した位置から着地マスまで滑らせる
+                    val landOff = if (homeDrop != null && itemKey == homeDrop.itemKey && dropMemo[0] >= 0) {
+                        val cellRoot = Offset(
+                            rootOrigin.x + 8f * density + dropMemo[0] * cellWpx - hScroll.value,
+                            rootOrigin.y + dropMemo[1] * cellHpx - scrollState.value
+                        )
+                        (homeDrop.pos - cellRoot) * dropAnim.value
+                    } else Offset.Zero
+                    val freeOff = dragFree[itemKey] ?: landOff
                     Box(
                         Modifier.offset(
                             x = (8f + cellWdp * col + (freeOff?.x ?: 0f) / density).dp,

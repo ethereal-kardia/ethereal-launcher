@@ -81,7 +81,7 @@ fun HomeDock(
     onOpenDrawer: () -> Unit = {},
     onDrawerPull: (Float) -> Unit = {},
     onReorder: (List<String>) -> Unit = {},
-    onDragOut: (String) -> Unit = {}
+    onDragOut: (String, Offset) -> Unit = { _, _ -> }
 ) {
     val s = scale.coerceIn(0, 4)
     val iconDp = listOf(36, 44, 52, 62, 72)[s]
@@ -136,11 +136,13 @@ fun HomeDock(
                         dragKey = hitKey
                         dragOffset = Offset.Zero
                         var draggedOut = false
+                        var lastFinger = Offset.Zero
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                             c.consume()
                             val finger = dockRoot + c.position
+                            lastFinger = finger
                             // ドックの外へ引っ張り出したら離した時にドックから外す（Nova風）
                             val inside = finger.x >= dockRoot.x - outMargin && finger.x <= dockRoot.x + dockSize.width + outMargin &&
                                 finger.y >= dockRoot.y - outMargin && finger.y <= dockRoot.y + dockSize.height + outMargin
@@ -172,7 +174,7 @@ fun HomeDock(
                         dragOffset = Offset.Zero
                         if (draggedOut) {
                             localKeys = keys
-                            onDragOut(hitKey)
+                            onDragOut(hitKey, lastFinger)
                         } else if (curKeys != keys) {
                             onReorder(curKeys)
                         }
