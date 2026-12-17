@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Ethereal Launcher</string>
+    <string name="screen_lock_service_desc">ホーム画面のダブルタップで画面をオフにするために使用します。</string>
 </resources>

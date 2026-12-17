@@ -51,6 +51,8 @@ fun SettingsDialog(
     dockPosPortrait: Int = SettingsStore.DOCK_BOTTOM,
     dockPosLandscape: Int = SettingsStore.DOCK_LEFT,
     dockScrollWith: Boolean = false,
+    doubleTapLock: Boolean = false,
+    onDoubleTapLockChange: (Boolean) -> Unit = {},
     onHomePagesChange: (Int) -> Unit = {},
     onDockRowsChange: (Int) -> Unit = {},
     onDockThicknessReset: () -> Unit = {},
@@ -114,6 +116,7 @@ fun SettingsDialog(
                                 ToggleRow("時計を表示", checked = clockVisible, onCheckedChange = onClockVisibleChange)
                                 ToggleRow("検索バーを表示", checked = searchVisible, onCheckedChange = onSearchVisibleChange)
                                 ToggleRow("アプリ名を表示", checked = homeLabelsVisible, onCheckedChange = onHomeLabelsVisibleChange)
+                                ToggleRow("ダブルタップで画面をオフ", sub = "アクセシビリティの許可が必要", checked = doubleTapLock, onCheckedChange = onDoubleTapLockChange)
                             }
                         }
                         

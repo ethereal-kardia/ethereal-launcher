@@ -183,6 +183,8 @@ fun HomeGrid(
         var vpOrigin by remember { mutableStateOf(Offset.Zero) }
         val widgetRootOrigin = remember { mutableStateMapOf<Int, Offset>() }
         val hapticFeedback = LocalHapticFeedback.current
+        // 余白ダブルタップ（画面オフ）検出用: 直前のタップUP時刻
+        val emptyTapMemory = remember { LongArray(1) }
         // ホームのアイコン/フォルダを押している間の縮小フィードバック
         var pressedKey by remember { mutableStateOf<String?>(null) }
         // 削除したウィジェットのUndo用ID（6秒間は非表示にするだけで元に戻せる）
@@ -671,7 +673,7 @@ fun HomeGrid(
                                 while (true) {
                                     val ev = awaitPointerEvent(PointerEventPass.Initial)
                                     val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
-                                    if (!c.pressed) return@withTimeoutOrNull false
+                                    if (!c.pressed) return@withTimeoutOrNull true
                                     if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull false
                                 }
                                 @Suppress("UNREACHABLE_CODE")
@@ -684,6 +686,19 @@ fun HomeGrid(
                                     val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                                     c.consume()
                                     if (!c.pressed) break
+                                }
+                            } else if (lp == true) {
+                                // 指が離れた＝タップ。連続2回なら余白ダブルタップで画面オフ（設定ON時のみ）
+                                if (SettingsStore.doubleTapLock(ctx)) {
+                                    val now = android.os.SystemClock.uptimeMillis()
+                                    if (now - emptyTapMemory[0] in 0..400) {
+                                        emptyTapMemory[0] = 0L
+                                        if (!ScreenLockService.lock()) {
+                                            android.widget.Toast.makeText(ctx, "設定 > ユーザー補助 で「Ethereal 画面ロック」を有効にして", android.widget.Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        emptyTapMemory[0] = now
+                                    }
                                 }
                             } else {
                                 // 長押しでない時は上スワイプ等をMainパスで観測

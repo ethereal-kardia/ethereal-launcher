@@ -185,6 +185,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var columns by remember(landscape) { mutableIntStateOf(SettingsStore.gridColumns(activity, landscape)) }
     var drawerColumns by remember { mutableIntStateOf(SettingsStore.drawerColumns(activity)) }
     var clockVisible by remember { mutableStateOf(SettingsStore.clockVisible(activity)) }
+    var doubleTapLock by remember { mutableStateOf(SettingsStore.doubleTapLock(activity)) }
     var homeLabelsVisible by remember { mutableStateOf(SettingsStore.homeLabelsVisible(activity)) }
     var drawerLabelsVisible by remember { mutableStateOf(SettingsStore.drawerLabelsVisible(activity)) }
     var iconScale by remember { mutableIntStateOf(SettingsStore.iconScale(activity)) }
@@ -717,6 +718,19 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onGridRowsChange = { gridRows = it; SettingsStore.setGridRows(activity, it, landscape) },
             onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
             onClockVisibleChange = { clockVisible = it; SettingsStore.setClockVisible(activity, it) },
+            doubleTapLock = doubleTapLock,
+            onDoubleTapLockChange = { on ->
+                doubleTapLock = on
+                SettingsStore.setDoubleTapLock(activity, on)
+                if (on && !ScreenLockService.isEnabled()) {
+                    android.widget.Toast.makeText(activity, "設定 > ユーザー補助 で「Ethereal 画面ロック」を有効にして", android.widget.Toast.LENGTH_LONG).show()
+                    runCatching {
+                        activity.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        )
+                    }
+                }
+            },
             onSearchVisibleChange = { searchVisible = it; SettingsStore.setSearchVisible(activity, it) },
             onHomeLabelsVisibleChange = { homeLabelsVisible = it; SettingsStore.setHomeLabelsVisible(activity, it) },
             onDrawerLabelsVisibleChange = { drawerLabelsVisible = it; SettingsStore.setDrawerLabelsVisible(activity, it) },
