@@ -56,6 +56,8 @@ fun SettingsDialog(
     onDrawerSwipeEnabledChange: (Boolean) -> Unit = {},
     drawerSortAlpha: Boolean = false,
     onDrawerSortAlphaChange: (Boolean) -> Unit = {},
+    drawerRecent: Boolean = true,
+    onDrawerRecentChange: (Boolean) -> Unit = {},
     onDoubleTapLockChange: (Boolean) -> Unit = {},
     onHomePagesChange: (Int) -> Unit = {},
     onDockRowsChange: (Int) -> Unit = {},
@@ -134,6 +136,7 @@ fun SettingsDialog(
                                 ToggleRow("ドロワーでアプリ名を表示", checked = drawerLabelsVisible, onCheckedChange = onDrawerLabelsVisibleChange)
                                 ToggleRow("スワイプでドロワーを開く", sub = "上スワイプ・2本指スワイプ（ボタンとダブルタップは常に有効）", checked = drawerSwipeEnabled, onCheckedChange = onDrawerSwipeEnabledChange)
                                 ToggleRow("ドロワーを名前順に並べる", sub = "OFFなら保存した並び順（長押しドラッグで並び替え）", checked = drawerSortAlpha, onCheckedChange = onDrawerSortAlphaChange)
+                                ToggleRow("最近使ったアプリを表示", sub = "ドロワー上部の行", checked = drawerRecent, onCheckedChange = onDrawerRecentChange)
                             }
                         }
                         

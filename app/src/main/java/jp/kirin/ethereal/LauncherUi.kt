@@ -192,6 +192,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var doubleTapLock by remember { mutableStateOf(SettingsStore.doubleTapLock(activity)) }
     var drawerSwipeEnabled by remember { mutableStateOf(SettingsStore.drawerSwipeEnabled(activity)) }
     var drawerSortAlpha by remember { mutableStateOf(SettingsStore.drawerSortAlpha(activity)) }
+    var drawerRecent by remember { mutableStateOf(SettingsStore.drawerRecentVisible(activity)) }
     var homeLabelsVisible by remember { mutableStateOf(SettingsStore.homeLabelsVisible(activity)) }
     var drawerLabelsVisible by remember { mutableStateOf(SettingsStore.drawerLabelsVisible(activity)) }
     var iconScale by remember { mutableIntStateOf(SettingsStore.iconScale(activity)) }
@@ -587,6 +588,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             apps = visibleApps,
             folders = drawerFolders,
             sortAlpha = drawerSortAlpha,
+            showRecent = drawerRecent,
             appsByKey = appsByKey,
             query = query,
             onQueryChange = { query = it },
@@ -785,6 +787,11 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onDrawerSortAlphaChange = { on ->
                 drawerSortAlpha = on
                 SettingsStore.setDrawerSortAlpha(activity, on)
+            },
+            drawerRecent = drawerRecent,
+            onDrawerRecentChange = { on ->
+                drawerRecent = on
+                SettingsStore.setDrawerRecentVisible(activity, on)
             },
             onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it, landscape) },
             onGridRowsChange = { gridRows = it; SettingsStore.setGridRows(activity, it, landscape) },
@@ -1433,6 +1440,7 @@ fun DrawerContent(
     apps: List<AppEntry>,
     folders: List<AppFolder>,
     sortAlpha: Boolean = false,
+    showRecent: Boolean = true,
     appsByKey: Map<String, AppEntry>,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -1616,7 +1624,7 @@ fun DrawerContent(
                 }
             }
         }
-        if (tokens.isEmpty() && recentApps.isNotEmpty() && !editMode) {
+        if (showRecent && tokens.isEmpty() && recentApps.isNotEmpty() && !editMode) {
             Text(
                 "最近使ったアプリ",
                 color = Color.White.copy(alpha = 0.75f),

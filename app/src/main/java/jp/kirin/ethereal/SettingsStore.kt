@@ -47,6 +47,7 @@ object SettingsStore {
     private const val KEY_DOUBLE_TAP_LOCK = "double_tap_lock"
     private const val KEY_DRAWER_SWIPE = "drawer_swipe"
     private const val KEY_DRAWER_SORT_ALPHA = "drawer_sort_alpha"
+    private const val KEY_DRAWER_RECENT = "drawer_recent"
 
     fun gridColumns(ctx: Context, landscape: Boolean = false): Int {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
@@ -109,6 +110,19 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_DRAWER_SWIPE, enabled)
+            .apply()
+    }
+
+    /** ドロワー上部に「最近使ったアプリ」を表示する（既定 ON） */
+    fun drawerRecentVisible(ctx: Context): Boolean {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getBoolean(KEY_DRAWER_RECENT, true)
+    }
+
+    fun setDrawerRecentVisible(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DRAWER_RECENT, on)
             .apply()
     }
 
