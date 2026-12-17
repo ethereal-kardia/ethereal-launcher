@@ -474,6 +474,17 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 dockTick++
                 favTick++
             },
+            onAddToDock = { key ->
+                // ホームのアイコンをドックへドラッグ→ホームから外してドックに追加（Nova風）
+                Favorites.setFavorite(activity, key, false)
+                FolderStore.removeKeyFromAll(activity, "home", key)
+                DockStore.setInDock(activity, key, true)
+                HomeLayoutStore.clear(activity, "app:$key", landscape)
+                HomeLayoutStore.clear(activity, "app:$key", !landscape)
+                dockTick++
+                favTick++
+                folderTick++
+            },
             clockVisible = clockVisible,
             searchVisible = searchVisible,
             labelsVisible = homeLabelsVisible,
@@ -1022,6 +1033,7 @@ fun HomeContent(
     onDockThicknessCommit: () -> Unit = {},
     onDockReorder: (List<String>) -> Unit = {},
     onDockDragOut: (String, Offset) -> Unit = { _, _ -> },
+    onAddToDock: (String) -> Unit = {},
     homeDrop: HomeDropRequest? = null,
     clockVisible: Boolean,
     searchVisible: Boolean,
@@ -1061,6 +1073,9 @@ fun HomeContent(
     val homeScroll = rememberScrollState()
     val haptic = LocalHapticFeedback.current
     val pinchScope = rememberCoroutineScope()
+    // ドックの画面上の矩形（ホームのアイコンをドックへドラッグして追加する判定用）
+    var dockBounds by remember { mutableStateOf<Rect?>(null) }
+    var dockHover by remember { mutableStateOf(false) }
     val onPinchCb by rememberUpdatedState(onPinch)
     // 2本指ピンチ中のホーム縮小（1.0→0.84）と拡大中心
     var pinchZoom by remember { mutableStateOf(1f) }
@@ -1302,6 +1317,9 @@ fun HomeContent(
                     onOpenDrawer = swipeOpenDrawer,
                     onDrawerPull = swipeDrawerPull,
                     homeDrop = homeDrop,
+                    dockBounds = dockBounds,
+                    onAddToDock = onAddToDock,
+                    onDockHover = { dockHover = it },
                     onEmptyLongPress = onOpenMenu,
                     onAddPage = onAddHomePage,
                     maxPages = SettingsStore.MAX_HOME_PAGES,
@@ -1349,6 +1367,14 @@ fun HomeContent(
         onThicknessCommit = onDockThicknessCommit,
         onReorder = onDockReorder,
         onDragOut = onDockDragOut,
+        onBoundsChange = { b ->
+            // Rect の equals 差異で毎レイアウト更新→再コンポジションのループを避けるため明示比較
+            if (b != null) {
+                val cur = dockBounds
+                if (cur == null || cur.left != b.left || cur.top != b.top || cur.right != b.right || cur.bottom != b.bottom) dockBounds = b
+            }
+        },
+        highlight = dockHover,
         onLaunch = { AppRepository.launch(ctx, it) },
         onOpenDrawer = swipeOpenDrawer,
         onDrawerPull = swipeDrawerPull,

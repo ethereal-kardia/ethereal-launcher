@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -133,6 +134,9 @@ fun HomeGrid(
     onDrawerPull: (Float) -> Unit = {},
     homeDrop: HomeDropRequest? = null,
     onEmptyLongPress: () -> Unit = {},
+    dockBounds: Rect? = null,
+    onAddToDock: (String) -> Unit = {},
+    onDockHover: (Boolean) -> Unit = {},
     onAddPage: () -> Unit = {},
     maxPages: Int = 5,
     onRemoveHomeApp: (String) -> Unit = {},
@@ -916,6 +920,7 @@ fun HomeGrid(
                                         // 1回のドラッグでページ追加は1枚まで（端で長押ししても増え続けない）
                                         var addedPage = false
                                         var edgeArmed = true
+                                        var overDockNow = false
                                         while (true) {
                                             val ev = awaitPointerEvent()
                                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -930,6 +935,13 @@ fun HomeGrid(
                                             val overNow = overTrash(fingerX, fingerY)
                                             if (overNow && !dragOverTrash) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                             dragOverTrash = overNow
+                                            // ドックの上に来たらドックへ追加できる（アイコンだけ・Nova風）
+                                            val dockHit = !overNow && item is GridItem.AppItem && dockBounds?.contains(Offset(fingerX, fingerY)) == true
+                                            if (dockHit != overDockNow) {
+                                                if (dockHit) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onDockHover(dockHit)
+                                                overDockNow = dockHit
+                                            }
                                             val edge = 80f * density
                                             val rightX = rootOrigin.x + rootSize.width - edge
                                             val leftX = rootOrigin.x + edge
@@ -971,9 +983,17 @@ fun HomeGrid(
                                         dragFree.remove(itemKey)
                                         val droppedOnTrash = dragOverTrash
                                         dragOverTrash = false
+                                        val droppedOnDock = overDockNow && !droppedOnTrash && item is GridItem.AppItem
+                                        if (overDockNow) onDockHover(false)
                                         if (!moved) {
                                             dragPositions.remove(itemKey)
                                             onLong()
+                                        } else if (droppedOnDock) {
+                                            // ドックの上にドロップ→ホームから外してドックへ追加
+                                            dragPositions.remove(itemKey)
+                                            HomeLayoutStore.clear(ctx, itemKey, landscape)
+                                            HomeLayoutStore.clear(ctx, itemKey, !landscape)
+                                            onAddToDock((item as GridItem.AppItem).app.component.flattenToString())
                                         } else if (droppedOnTrash) {
                                             // ゴミ箱へドロップ→ホームから外す（Nova風）
                                             dragPositions.remove(itemKey)

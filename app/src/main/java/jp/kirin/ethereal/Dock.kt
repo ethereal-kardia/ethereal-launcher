@@ -81,7 +81,9 @@ fun HomeDock(
     onOpenDrawer: () -> Unit = {},
     onDrawerPull: (Float) -> Unit = {},
     onReorder: (List<String>) -> Unit = {},
-    onDragOut: (String, Offset) -> Unit = { _, _ -> }
+    onDragOut: (String, Offset) -> Unit = { _, _ -> },
+    onBoundsChange: (Rect?) -> Unit = {},
+    highlight: Boolean = false
 ) {
     val s = scale.coerceIn(0, 4)
     val iconDp = listOf(36, 44, 52, 62, 72)[s]
@@ -118,9 +120,13 @@ fun HomeDock(
                 if (horizontal) Modifier.fillMaxWidth().height(effectiveThickness.dp)
                 else Modifier.fillMaxHeight().width(effectiveThickness.dp)
             )
-            .background(Color.White.copy(alpha = if (resizing) 0.26f else 0.16f), shape)
-            .then(if (resizing) Modifier.border(2.dp, Color(0xFF7FE3EE), shape) else Modifier)
-            .onGloballyPositioned { dockRoot = it.localToRoot(Offset.Zero); dockSize = it.size }
+            .background(Color.White.copy(alpha = if (resizing) 0.26f else if (highlight) 0.30f else 0.16f), shape)
+            .then(if (resizing || highlight) Modifier.border(2.dp, Color(0xFF7FE3EE), shape) else Modifier)
+            .onGloballyPositioned {
+                dockRoot = it.localToRoot(Offset.Zero); dockSize = it.size
+                // ホームのアイコンをドックへドラッグできるように、ドックの画面上の矩形を親へ通知
+                onBoundsChange(it.boundsInRoot())
+            }
             // 長押し→ドラッグ: アイコン上なら並び替え、余白なら太さ変更。通常タップ/スクロールは子へ通す
             .pointerInput(position) {
                 awaitEachGesture {
