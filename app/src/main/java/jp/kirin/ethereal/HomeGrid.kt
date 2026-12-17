@@ -1460,6 +1460,8 @@ fun HomeGrid(
                         onClick = {
                             widgetManager.setLocked(editId, !locked)
                             lockTick++
+                            // ロックしたら編集モードを終了（編集中のまま動かせてしまうのを防ぐ）
+                            if (!locked) editingWidget = null
                         },
                         modifier = Modifier.padding(horizontal = 8.dp)
                             .size(56.dp)
