@@ -52,6 +52,8 @@ fun SettingsDialog(
     dockPosLandscape: Int = SettingsStore.DOCK_LEFT,
     dockScrollWith: Boolean = false,
     doubleTapLock: Boolean = false,
+    drawerSwipeEnabled: Boolean = true,
+    onDrawerSwipeEnabledChange: (Boolean) -> Unit = {},
     onDoubleTapLockChange: (Boolean) -> Unit = {},
     onHomePagesChange: (Int) -> Unit = {},
     onDockRowsChange: (Int) -> Unit = {},
@@ -128,6 +130,7 @@ fun SettingsDialog(
                                 StepperRow("アイコンの大きさ", "${iconLabels[iconScale.coerceIn(0,4)]} (${iconDps[iconScale.coerceIn(0,4)]}dp)", iconScale > 0, iconScale < 4, { onIconScaleChange(iconScale - 1) }, { onIconScaleChange(iconScale + 1) })
                                 StepperRow("ドロワーの列数", "$drawerColumns", drawerColumns > SettingsStore.MIN_COLUMNS, drawerColumns < SettingsStore.MAX_COLUMNS, { onDrawerColumnsChange(drawerColumns - 1) }, { onDrawerColumnsChange(drawerColumns + 1) })
                                 ToggleRow("ドロワーでアプリ名を表示", checked = drawerLabelsVisible, onCheckedChange = onDrawerLabelsVisibleChange)
+                                ToggleRow("スワイプでドロワーを開く", sub = "上スワイプ・2本指スワイプ（ボタンとダブルタップは常に有効）", checked = drawerSwipeEnabled, onCheckedChange = onDrawerSwipeEnabledChange)
                             }
                         }
                         

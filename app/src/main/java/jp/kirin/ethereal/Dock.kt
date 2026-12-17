@@ -80,7 +80,8 @@ fun HomeDock(
     modifier: Modifier = Modifier,
     onOpenDrawer: () -> Unit = {},
     onDrawerPull: (Float) -> Unit = {},
-    onReorder: (List<String>) -> Unit = {}
+    onReorder: (List<String>) -> Unit = {},
+    onDragOut: (String) -> Unit = {}
 ) {
     val s = scale.coerceIn(0, 4)
     val iconDp = listOf(36, 44, 52, 62, 72)[s]
@@ -94,6 +95,9 @@ fun HomeDock(
     val curThickness by rememberUpdatedState(effectiveThickness)
     val previewCb by rememberUpdatedState(onThicknessPreview)
     val commitCb by rememberUpdatedState(onThicknessCommit)
+    // pointerInput コルーチンに古いラムダを掴ませない（設定OFFの反映に必要）
+    val openDrawerCb = rememberUpdatedState(onOpenDrawer)
+    val drawerPullCb = rememberUpdatedState(onDrawerPull)
 
     val apps = remember(keys, appsByKey) { keys.mapNotNull { appsByKey[it] } }
     // ドックの並び替え: 長押し→指に追従してドラッグ、離した時に保存（Nova風）
@@ -102,7 +106,9 @@ fun HomeDock(
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var dockRoot by remember { mutableStateOf(Offset.Zero) }
+    var dockSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val cellPx = (iconDp + 16) * density.toFloat()
+    val outMargin = 10f * density.toFloat()
 
     val shape = RoundedCornerShape(24.dp)
     Box(
@@ -114,7 +120,7 @@ fun HomeDock(
             )
             .background(Color.White.copy(alpha = if (resizing) 0.26f else 0.16f), shape)
             .then(if (resizing) Modifier.border(2.dp, Color(0xFF7FE3EE), shape) else Modifier)
-            .onGloballyPositioned { dockRoot = it.localToRoot(Offset.Zero) }
+            .onGloballyPositioned { dockRoot = it.localToRoot(Offset.Zero); dockSize = it.size }
             // 長押し→ドラッグ: アイコン上なら並び替え、余白なら太さ変更。通常タップ/スクロールは子へ通す
             .pointerInput(position) {
                 awaitEachGesture {
@@ -129,11 +135,16 @@ fun HomeDock(
                         var curKeys = localKeys
                         dragKey = hitKey
                         dragOffset = Offset.Zero
+                        var draggedOut = false
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                             c.consume()
                             val finger = dockRoot + c.position
+                            // ドックの外へ引っ張り出したら離した時にドックから外す（Nova風）
+                            val inside = finger.x >= dockRoot.x - outMargin && finger.x <= dockRoot.x + dockSize.width + outMargin &&
+                                finger.y >= dockRoot.y - outMargin && finger.y <= dockRoot.y + dockSize.height + outMargin
+                            draggedOut = !inside
                             val from = curKeys.indexOf(hitKey)
                             if (from >= 0) {
                                 val own = itemBounds[hitKey]?.center
@@ -159,7 +170,12 @@ fun HomeDock(
                         }
                         dragKey = null
                         dragOffset = Offset.Zero
-                        if (curKeys != keys) onReorder(curKeys)
+                        if (draggedOut) {
+                            localKeys = keys
+                            onDragOut(hitKey)
+                        } else if (curKeys != keys) {
+                            onReorder(curKeys)
+                        }
                     } else if (lp != null) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         resizing = true
@@ -196,14 +212,14 @@ fun HomeDock(
                                 val pr = (-totalY / (screenH * 0.30f)).coerceIn(0f, 1f)
                                 if (kotlin.math.abs(pr - pullLast) > 0.02f) {
                                     pullLast = pr
-                                    onDrawerPull(pr)
+                                    drawerPullCb.value(pr)
                                 }
                             }
                         }
                         if (totalY < -90f) {
-                            onOpenDrawer()
+                            openDrawerCb.value()
                         } else if (pullLast > 0f) {
-                            onDrawerPull(0f)
+                            drawerPullCb.value(0f)
                         } else if (hitKey != null && totalMove < 24f) {
                             // 子の combinedClickable を使わないので、タップ起動はここで拾う
                             appsByKey[hitKey]?.let(onLaunch)

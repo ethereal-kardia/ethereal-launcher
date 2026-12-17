@@ -188,6 +188,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var drawerColumns by remember { mutableIntStateOf(SettingsStore.drawerColumns(activity)) }
     var clockVisible by remember { mutableStateOf(SettingsStore.clockVisible(activity)) }
     var doubleTapLock by remember { mutableStateOf(SettingsStore.doubleTapLock(activity)) }
+    var drawerSwipeEnabled by remember { mutableStateOf(SettingsStore.drawerSwipeEnabled(activity)) }
     var homeLabelsVisible by remember { mutableStateOf(SettingsStore.homeLabelsVisible(activity)) }
     var drawerLabelsVisible by remember { mutableStateOf(SettingsStore.drawerLabelsVisible(activity)) }
     var iconScale by remember { mutableIntStateOf(SettingsStore.iconScale(activity)) }
@@ -443,6 +444,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onOpenDrawer = { drawerFocusSearch = false; drawerPull = 0f; drawerOpen = true },
             onOpenSearch = { drawerFocusSearch = true; drawerPull = 0f; drawerOpen = true },
             onDrawerPull = { f -> drawerPull = f },
+            drawerSwipeEnabled = drawerSwipeEnabled,
             onLongPress = { selected = SelectedApp(it, "home") },
             columns = columns,
             rows = gridRows,
@@ -457,6 +459,16 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onDockThicknessPreview = { dockThickness = it },
             onDockThicknessCommit = { SettingsStore.setDockThickness(activity, dockThickness) },
             onDockReorder = { newKeys -> DockStore.setList(activity, newKeys); dockTick++ },
+            onDockDragOut = { key ->
+                // ドックから外してホームへ戻す（Nova風）
+                DockStore.setInDock(activity, key, false)
+                if (homeApps.none { it.component.flattenToString() == key } && homeFolderKeys.none { it.contains(key) }) {
+                    Favorites.setFavorite(activity, key, true)
+                }
+                dockTick++
+                favTick++
+                android.widget.Toast.makeText(activity, "ドックから外した", android.widget.Toast.LENGTH_SHORT).show()
+            },
             clockVisible = clockVisible,
             searchVisible = searchVisible,
             labelsVisible = homeLabelsVisible,
@@ -718,6 +730,12 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onDockPosPortraitChange = { dockPosPortrait = it; SettingsStore.setDockPosPortrait(activity, it) },
             onDockPosLandscapeChange = { dockPosLandscape = it; SettingsStore.setDockPosLandscape(activity, it) },
             onDockScrollWithChange = { dockScrollWith = it; SettingsStore.setDockScrollWithContent(activity, it) },
+            drawerSwipeEnabled = drawerSwipeEnabled,
+            onDrawerSwipeEnabledChange = { on ->
+                drawerSwipeEnabled = on
+                SettingsStore.setDrawerSwipeEnabled(activity, on)
+                if (!on) drawerPull = 0f
+            },
             onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it, landscape) },
             onGridRowsChange = { gridRows = it; SettingsStore.setGridRows(activity, it, landscape) },
             onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
@@ -977,6 +995,7 @@ fun HomeContent(
     onOpenDrawer: () -> Unit,
     onOpenSearch: () -> Unit = onOpenDrawer,
     onDrawerPull: (Float) -> Unit = {},
+    drawerSwipeEnabled: Boolean = true,
     onLongPress: (AppEntry) -> Unit,
     onPinch: () -> Unit,
     onOpenFolder: (String, AppFolder) -> Unit,
@@ -997,6 +1016,7 @@ fun HomeContent(
     onDockThicknessPreview: (Int) -> Unit = {},
     onDockThicknessCommit: () -> Unit = {},
     onDockReorder: (List<String>) -> Unit = {},
+    onDockDragOut: (String) -> Unit = {},
     clockVisible: Boolean,
     searchVisible: Boolean,
     labelsVisible: Boolean,
@@ -1020,6 +1040,11 @@ fun HomeContent(
     val entries = remember(folders, apps) {
         folders.map { GridItem.FolderItem("home", it) } + apps.map { GridItem.AppItem(it) }
     }
+    // スワイプでドロワーを開くのがOFFなら、スワイプ系のコールバックだけ握りつぶす（ボタン/検索バー/ダブルタップは常に有効）
+    val swipeOpenDrawer: () -> Unit = if (drawerSwipeEnabled) onOpenDrawer else ({})
+    val swipeDrawerPull: (Float) -> Unit = if (drawerSwipeEnabled) onDrawerPull else ({ _ -> })
+    // pointerInput(Unit) のコルーチンは古いラムダを掴み続けるので、最新値を読ませる
+    val swipeOpenCb by rememberUpdatedState(swipeOpenDrawer)
     val configuration = LocalConfiguration.current
     val dockPos = if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) dockPosLandscape else dockPosPortrait
     val dockIconDp = listOf(36, 44, 52, 62, 72)[iconScale.coerceIn(0, 4)]
@@ -1118,7 +1143,7 @@ fun HomeContent(
                             val dx = lastMid.x - sm.x
                             val dy = lastMid.y - sm.y
                             if (kotlin.math.abs(dy) > kotlin.math.abs(dx) && kotlin.math.abs(dy) > 90f) {
-                                if (dy > 0) expandNotificationPanel(ctx) else onOpenDrawer()
+                                if (dy > 0) expandNotificationPanel(ctx) else swipeOpenCb()
                             }
                         }
                     }
@@ -1159,7 +1184,7 @@ fun HomeContent(
                         onDragStart = { total = 0f; fired = false },
                         onDragEnd = {
                             if (!fired) {
-                                if (total < -60f) onOpenDrawer()
+                                if (total < -60f) swipeOpenCb()
                                 else if (total > 60f) expandNotificationPanel(ctx)
                             }
                             total = 0f
@@ -1170,7 +1195,7 @@ fun HomeContent(
                         total += dragAmount
                         if (!fired && total < -60f) {
                             fired = true
-                            onOpenDrawer()
+                            swipeOpenCb()
                         } else if (!fired && total > 60f) {
                             fired = true
                             expandNotificationPanel(ctx)
@@ -1268,8 +1293,8 @@ fun HomeContent(
                     onFolderClick = { sc, f -> onOpenFolder(sc, f) },
                     onRemoveWidget = onRemoveWidget,
                     onWidgetsChanged = onWidgetsChanged,
-                    onOpenDrawer = onOpenDrawer,
-                    onDrawerPull = onDrawerPull,
+                    onOpenDrawer = swipeOpenDrawer,
+                    onDrawerPull = swipeDrawerPull,
                     onEmptyLongPress = onOpenMenu,
                     onAddPage = onAddHomePage,
                     maxPages = SettingsStore.MAX_HOME_PAGES,
@@ -1316,9 +1341,10 @@ fun HomeContent(
         onThicknessPreview = onDockThicknessPreview,
         onThicknessCommit = onDockThicknessCommit,
         onReorder = onDockReorder,
+        onDragOut = onDockDragOut,
         onLaunch = { AppRepository.launch(ctx, it) },
-        onOpenDrawer = onOpenDrawer,
-        onDrawerPull = onDrawerPull,
+        onOpenDrawer = swipeOpenDrawer,
+        onDrawerPull = swipeDrawerPull,
         modifier = Modifier
             .align(dockAlign)
             .then(dockEdgePadding)
@@ -1399,7 +1425,7 @@ fun DrawerContent(
                 translationY = (1f - enter.value) * 24f * enterDensity + dragOffset
             }
             .nestedScroll(closeNested)
-            .background(Color.Black.copy(alpha = 0.55f)).statusBarsPadding().imePadding()
+            .background(Color(0xFF12171C)).statusBarsPadding().imePadding() // ドロワー背景はベタ塗り（透けさせない）
     ) {
         val focusRequester = remember { FocusRequester() }
         val softKb = LocalSoftwareKeyboardController.current

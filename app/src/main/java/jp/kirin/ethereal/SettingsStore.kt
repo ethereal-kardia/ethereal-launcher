@@ -45,6 +45,7 @@ object SettingsStore {
     private const val KEY_DOCK_POS_LANDSCAPE = "dock_pos_landscape"
     private const val KEY_DOCK_SCROLL_WITH = "dock_scroll_with_content"
     private const val KEY_DOUBLE_TAP_LOCK = "double_tap_lock"
+    private const val KEY_DRAWER_SWIPE = "drawer_swipe"
 
     fun gridColumns(ctx: Context, landscape: Boolean = false): Int {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
@@ -94,6 +95,19 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_DOUBLE_TAP_LOCK, on)
+            .apply()
+    }
+
+    /** スワイプ（上スワイプ・2本指スワイプ・ドック/アイコン起点）でドロワーを開くか。既定はON */
+    fun drawerSwipeEnabled(ctx: Context): Boolean {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getBoolean(KEY_DRAWER_SWIPE, true)
+    }
+
+    fun setDrawerSwipeEnabled(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DRAWER_SWIPE, enabled)
             .apply()
     }
 

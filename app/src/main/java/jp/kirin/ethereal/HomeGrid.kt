@@ -146,6 +146,9 @@ fun HomeGrid(
     // pointerInput はページ数変化で再起動させないため、最新値を State 経由で読む
     val pageCountState = rememberUpdatedState(pages.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES))
     val addPageState = rememberUpdatedState(onAddPage)
+    // pointerInput コルーチンに古いラムダを掴ませない（設定OFFの反映に必要）
+    val openDrawerCb = rememberUpdatedState(onOpenDrawer)
+    val drawerPullCb = rememberUpdatedState(onDrawerPull)
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val pageCount = pages.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES)
@@ -163,6 +166,8 @@ fun HomeGrid(
         val unitHpx = cellHpx / sub
         fun snapUnits(px: Float, unitPx: Float): Int = (px / unitPx / step).roundToInt() * step
         val dragRects = remember { mutableStateMapOf<Int, WidgetGrid>() }
+        // ウィジェットのドラッグ中の指追従オフセット（px・キャンバス座標系。離した時にサブグリッドへスナップ）
+        val dragFreeW = remember { mutableStateMapOf<Int, Offset>() }
         // 長押しドラッグ開始時点の配置（Android側シールドからのドラッグ計算用）
         val shieldStartRects = remember { mutableMapOf<Int, WidgetGrid>() }
         // ドラッグ中の最新候補位置（重なり中でも保持し、離指時に相手を押しのけて確定する）
@@ -183,6 +188,8 @@ fun HomeGrid(
         var rootSize by remember { mutableStateOf(IntSize.Zero) }
         var vpOrigin by remember { mutableStateOf(Offset.Zero) }
         val widgetRootOrigin = remember { mutableStateMapOf<Int, Offset>() }
+        // ウィジェットのレイアウト座標（ドラッグ中もブレないルート座標の取得用）
+        val widgetCoords = remember { mutableStateMapOf<Int, androidx.compose.ui.layout.LayoutCoordinates>() }
         val hapticFeedback = LocalHapticFeedback.current
         // 余白ダブルタップ（画面オフ）検出用: 直前のタップUP時刻
         val emptyTapMemory = remember { LongArray(1) }
@@ -589,6 +596,8 @@ fun HomeGrid(
                                     }
                                     val dx = c.position.x - down.position.x
                                     val dy = c.position.y - cy
+                                    // グリッドにスナップさせず指に自由に追従（離した時にサブグリッドへスナップ）
+                                    dragFreeW[wid] = Offset(dx, dy)
                                     val cols = latestColumns[0]
                                     val nc = (st.col + snapUnits(dx, unitWpx))
                                         .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
@@ -606,7 +615,6 @@ fun HomeGrid(
                                     } else {
                                         dragConflictWidget = null
                                         dragConflictPartner = null
-                                        dragRects[wid] = cand
                                     }
                                 }
                                 if (!c.pressed) break
@@ -620,6 +628,7 @@ fun HomeGrid(
                                 dragConflictWidget = null
                                 dragConflictPartner = null
                                 dragLastCand.remove(wid)
+                                dragFreeW.remove(wid)
                                 val origGrid = shieldStartRects[wid]
                                 dragRects.remove(wid)
                                 shieldStartRects.remove(wid)
@@ -629,14 +638,10 @@ fun HomeGrid(
                                 onWidgetsChanged()
                             } else if (dragOwned && draggingWidget == wid) {
                                 draggingWidget = null
+                                dragFreeW.remove(wid)
                                 val st = shieldStartRects[wid]
-                                val cur = dragRects[wid]
                                 val lastCand = dragLastCand[wid]
-                                val conflict = dragConflictWidget == wid || (cur != null && latestRects.any { (oid, o) ->
-                                    oid != wid &&
-                                        cur.col < o.col + o.spanX && cur.col + cur.spanX > o.col &&
-                                        cur.row < o.row + o.spanY && cur.row + cur.spanY > o.row
-                                })
+                                val conflict = dragConflictWidget == wid
                                 val partnerOld = dragConflictPartner?.let { pid -> latestRects[pid]?.let { pid to it } }
                                 dragConflictWidget = null
                                 dragConflictPartner = null
@@ -648,8 +653,10 @@ fun HomeGrid(
                                     } else {
                                         dragRects[wid] = st
                                     }
-                                } else if (st != null && cur != null && cur != st && !conflict) {
-                                    widgetManager.setGridRect(wid, cur, landscape)
+                                } else if (st != null && lastCand != null && lastCand != st) {
+                                    // 自由追従の結果をサブグリッドへスナップして確定
+                                    dragRects[wid] = lastCand
+                                    widgetManager.setGridRect(wid, lastCand, landscape)
                                     pendingGridUndo = GridUndo(listOf(wid to st), "移動")
                                 } else if (st != null) {
                                     dragRects[wid] = st
@@ -674,7 +681,7 @@ fun HomeGrid(
                                     val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
                                     if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
                                         drawerPullLast = pr
-                                        onDrawerPull(pr)
+                                        drawerPullCb.value(pr)
                                     }
                                 }
                                 if (!fired && single && totalY > 90f && scrollState.value == 0) {
@@ -683,10 +690,10 @@ fun HomeGrid(
                                 }
                             }
                             if (totalY < -90f && scrollState.maxValue == 0) {
-                                onOpenDrawer()
+                                openDrawerCb.value()
                             } else if (drawerPullLast > 0f) {
                                 drawerPullLast = 0f
-                                onDrawerPull(0f)
+                                drawerPullCb.value(0f)
                             }
                         } else {
                             // 余白の長押し→ホームメニュー（アイコン/ウィジェット長押しと競合しないよう個別判定）
@@ -736,7 +743,7 @@ fun HomeGrid(
                                         val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
                                         if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
                                             drawerPullLast = pr
-                                            onDrawerPull(pr)
+                                            drawerPullCb.value(pr)
                                         }
                                     }
                                     if (!fired && single && totalY > 90f && scrollState.value == 0) {
@@ -745,10 +752,10 @@ fun HomeGrid(
                                     }
                                 }
                                 if (totalY < -90f && scrollState.maxValue == 0) {
-                                    onOpenDrawer()
+                                    openDrawerCb.value()
                                 } else if (drawerPullLast > 0f) {
                                     drawerPullLast = 0f
-                                    onDrawerPull(0f)
+                                    drawerPullCb.value(0f)
                                 }
                             }
                         }
@@ -990,8 +997,12 @@ fun HomeGrid(
                     val r = effective[id] ?: return@forEach
                     val editing = editingWidget == id
                     key(id) {
+                        val wfree = dragFreeW[id]
                         Box(
-                            Modifier.offset(x = 8.dp + (unitWdp * r.col).dp, y = (unitHdp * r.row).dp)
+                            Modifier.offset(
+                                x = (8f + unitWdp * r.col + (wfree?.x ?: 0f) / density).dp,
+                                y = (unitHdp * r.row + (wfree?.y ?: 0f) / density).dp
+                            )
                                 .width((unitWdp * r.spanX).dp)
                                 .height((unitHdp * r.spanY).dp)
                                 // ドラッグ中は持ち上がったように少し大きく
@@ -1081,14 +1092,19 @@ fun HomeGrid(
                                 // 本体を指でドラッグして移動（ウィジェット操作を無効化するオーバーレイ）
                                 Box(
                                     Modifier.matchParentSize()
-                                        .onGloballyPositioned { widgetRootOrigin[id] = it.localToRoot(Offset.Zero) }
+                                        .onGloballyPositioned {
+                                            widgetRootOrigin[id] = it.localToRoot(Offset.Zero)
+                                            widgetCoords[id] = it
+                                        }
                                         .pointerInput(id, cellWpx, cellHpx, subgridStep) {
                                             var start: WidgetGrid? = null
                                             var accX = 0f
                                             var accY = 0f
                                             var startOff = Offset.Zero
                                             var startRoot = Offset.Zero
+                                            var startRootPt = Offset.Zero
                                             var scroll0 = 0
+                                            var hscroll0 = 0
                                             var lastCand: WidgetGrid? = null
                                             detectDragGestures(
                                                 onDragStart = { off ->
@@ -1096,7 +1112,10 @@ fun HomeGrid(
                                                     start = dragRects[id] ?: latestRects[id]
                                                     startOff = off
                                                     startRoot = widgetRootOrigin[id] ?: Offset.Zero
+                                                    startRootPt = widgetCoords[id]?.takeIf { it.isAttached }?.localToRoot(off)
+                                                        ?: (startRoot + off)
                                                     scroll0 = scrollState.value
+                                                    hscroll0 = hScroll.value
                                                     accX = 0f
                                                     accY = 0f
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1104,8 +1123,15 @@ fun HomeGrid(
                                                 onDrag = { change, drag ->
                                                     val st = start ?: return@detectDragGestures
                                                     change.consume()
-                                                    accX += drag.x
-                                                    accY += drag.y
+                                                    // ウィジェット自身が指に追従して動くとローカル座標の差分は狂うので、ルート座標で絶対計算する
+                                                    val rc = widgetCoords[id]?.takeIf { it.isAttached }?.localToRoot(change.position)
+                                                    if (rc != null) {
+                                                        accX = rc.x - startRootPt.x
+                                                        accY = rc.y - startRootPt.y
+                                                    } else {
+                                                        accX += drag.x
+                                                        accY += drag.y
+                                                    }
                                                     // 画面端に近づいたら自動スクロール
                                                     val vpY = ((latestRects[id]?.row ?: st.row) * unitHpx) + startOff.y + accY - scrollState.value
                                                     dragOverTrash = overTrash(startRoot.x + startOff.x + accX, startRoot.y + startOff.y + accY)
@@ -1117,9 +1143,12 @@ fun HomeGrid(
                                                         scrollState.dispatchRawDelta(max(8f, (vpY - (vh - edgePx)) * 0.3f))
                                                     }
                                                     val cols = latestColumns[0]
-                                                    val nc = (st.col + snapUnits(accX, unitWpx))
-                                                        .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
+                                                    // キャンバス座標系での移動量（自動スクロール分も含める）
+                                                    val dxCanvas = accX + (hScroll.value - hscroll0)
                                                     val dyCanvas = accY + (scrollState.value - scroll0)
+                                                    dragFreeW[id] = Offset(dxCanvas, dyCanvas)
+                                                    val nc = (st.col + snapUnits(dxCanvas, unitWpx))
+                                                        .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
                                                     val nr = (st.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
                                                     val cand = st.copy(col = nc, row = nr)
                                                     val conflict = latestRects.any { (oid, o) ->
@@ -1134,11 +1163,11 @@ fun HomeGrid(
                                                     } else {
                                                         dragConflictWidget = null
                                                         dragConflictPartner = null
-                                                        dragRects[id] = cand
                                                     }
                                                 },
                                                 onDragEnd = {
                                                     draggingWidget = null
+                                                    dragFreeW.remove(id)
                                                     if (dragOverTrash) {
                                                         // ゴミ箱へドロップ→削除（6秒Undo付き）
                                                         dragOverTrash = false
@@ -1155,8 +1184,12 @@ fun HomeGrid(
                                                         return@detectDragGestures
                                                     }
                                                     val st = start
-                                                    val cur = dragRects[id]
                                                     val conflict = dragConflictWidget == id
+                                                    // 自由追従の結果をここでサブグリッドへスナップ
+                                                    if (!conflict && st != null && lastCand != null && lastCand != st) {
+                                                        dragRects[id] = lastCand!!
+                                                    }
+                                                    val cur = dragRects[id]
                                                     val partnerOld = dragConflictPartner?.let { pid -> latestRects[pid]?.let { pid to it } }
                                                     dragConflictWidget = null
                                                     dragConflictPartner = null
@@ -1175,6 +1208,7 @@ fun HomeGrid(
                                                     lastCand = null
                                                 },
                                                 onDragCancel = {
+                                                    dragFreeW.remove(id)
                                                     dragOverTrash = false
                                                     dragConflictWidget = null
                                                     dragConflictPartner = null
