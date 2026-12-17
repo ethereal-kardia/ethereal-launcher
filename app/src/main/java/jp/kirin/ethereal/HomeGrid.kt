@@ -223,6 +223,10 @@ fun HomeGrid(
         latestColumns[0] = totalCols * sub
         // アイコン/フォルダのドラッグ中位置と最新配置
         val dragPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
+        // ドラッグ中のピクセル単位の指追従オフセット（離した時にグリッドへスナップ）
+        val dragFree = remember { mutableStateMapOf<String, Offset>() }
+        // アイコンのレイアウト座標（スケール込みの正しいルート座標変換に使う）
+        val cellCoords = remember { mutableStateMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>() }
         val latestItemPositions = remember { mutableMapOf<String, Pair<Int, Int>>() }
         val cellOrigins = remember { mutableMapOf<String, Offset>() }
 
@@ -806,8 +810,12 @@ fun HomeGrid(
                         targetValue = if (lifted) 1.12f else if (pressedKey == itemKey) 0.90f else 1f,
                         label = "itemPressScale"
                     )
+                    val freeOff = dragFree[itemKey]
                     Box(
-                        Modifier.offset(x = 8.dp + (cellWdp * col).dp, y = (cellHdp * row).dp)
+                        Modifier.offset(
+                            x = (8f + cellWdp * col + (freeOff?.x ?: 0f) / density).dp,
+                            y = (cellHdp * row + (freeOff?.y ?: 0f) / density).dp
+                        )
                             .width(cellWdp.dp).height(cellHdp.dp)
                             .zIndex(if (lifted) 1f else 0f)
                             .graphicsLayer {
@@ -816,7 +824,7 @@ fun HomeGrid(
                                 shape = RoundedCornerShape(14.dp)
                                 clip = false
                             }
-                            .onGloballyPositioned { cellOrigins[itemKey] = it.localToRoot(Offset.Zero) }
+                            .onGloballyPositioned { cellOrigins[itemKey] = it.localToRoot(Offset.Zero); cellCoords[itemKey] = it }
                             .background(
                                 if (dragPositions.containsKey(itemKey)) Color.White.copy(alpha = 0.18f) else Color.Transparent,
                                 RoundedCornerShape(12.dp)
@@ -840,8 +848,10 @@ fun HomeGrid(
                                         var accX = 0f
                                         var accY = 0f
                                         // ドラッグ開始時の指のルート座標（アイコンのセルが動いても座標がブレない基準）
-                                        val startRootX = (cellOrigins[itemKey]?.x ?: 0f) + down.position.x
-                                        val startRootY = (cellOrigins[itemKey]?.y ?: 0f) + down.position.y
+                                        val startRootPt = cellCoords[itemKey]?.takeIf { it.isAttached }?.localToRoot(down.position)
+                                            ?: Offset((cellOrigins[itemKey]?.x ?: 0f) + down.position.x, (cellOrigins[itemKey]?.y ?: 0f) + down.position.y)
+                                        val startRootX = startRootPt.x
+                                        val startRootY = startRootPt.y
                                         var moved = false
                                         var shownPage = if (pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceAtLeast(0) else 0
                                         var pageShift = 0
@@ -854,8 +864,9 @@ fun HomeGrid(
                                             if (!c.pressed) break
                                             c.consume()
                                             // 画面端にアイコンを運ぶと次のページへ自動スクロール（Nova風）
-                                            val fingerX = (cellOrigins[itemKey]?.x ?: 0f) + c.position.x
-                                            val fingerY = (cellOrigins[itemKey]?.y ?: 0f) + c.position.y
+                                            val fp = cellCoords[itemKey]?.takeIf { it.isAttached }?.localToRoot(c.position)
+                                            val fingerX = fp?.x ?: ((cellOrigins[itemKey]?.x ?: 0f) + c.position.x)
+                                            val fingerY = fp?.y ?: ((cellOrigins[itemKey]?.y ?: 0f) + c.position.y)
                                             accX = fingerX - startRootX
                                             accY = fingerY - startRootY
                                             val overNow = overTrash(fingerX, fingerY)
@@ -890,12 +901,19 @@ fun HomeGrid(
                                             val nr = (startPos.second + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
                                             if (abs(accX) > cellWpx * 0.25f || abs(accY) > cellHpx * 0.25f) moved = true
                                             if (nc != startPos.first || nr != startPos.second) moved = true
-                                            dragPositions[itemKey] = nc to nr
+                                            // グリッドにスナップさせず指に自由に追従（ページを跨いだ分はオフセットで補正）
+                                            dragFree[itemKey] = Offset(accX + pageShift * pageWpx, accY)
                                         }
-                                        val cur = dragPositions[itemKey]
+                                        val cur = run {
+                                            val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
+                                            val c0 = rawCol.coerceIn(0, columns * pageCountState.value - 1)
+                                            val r0 = (startPos.second + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
+                                            c0 to r0
+                                        }
+                                        dragFree.remove(itemKey)
                                         val droppedOnTrash = dragOverTrash
                                         dragOverTrash = false
-                                        if (!moved || cur == null) {
+                                        if (!moved) {
                                             dragPositions.remove(itemKey)
                                             onLong()
                                         } else if (droppedOnTrash) {

@@ -21,10 +21,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -73,7 +79,8 @@ fun HomeDock(
     onLaunch: (AppEntry) -> Unit,
     modifier: Modifier = Modifier,
     onOpenDrawer: () -> Unit = {},
-    onDrawerPull: (Float) -> Unit = {}
+    onDrawerPull: (Float) -> Unit = {},
+    onReorder: (List<String>) -> Unit = {}
 ) {
     val s = scale.coerceIn(0, 4)
     val iconDp = listOf(36, 44, 52, 62, 72)[s]
@@ -89,6 +96,13 @@ fun HomeDock(
     val commitCb by rememberUpdatedState(onThicknessCommit)
 
     val apps = remember(keys, appsByKey) { keys.mapNotNull { appsByKey[it] } }
+    // ドックの並び替え: 長押し→指に追従してドラッグ、離した時に保存（Nova風）
+    var localKeys by remember(keys) { mutableStateOf(keys) }
+    var dragKey by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    val itemBounds = remember { mutableStateMapOf<String, Rect>() }
+    var dockRoot by remember { mutableStateOf(Offset.Zero) }
+    val cellPx = (iconDp + 16) * density.toFloat()
 
     val shape = RoundedCornerShape(24.dp)
     Box(
@@ -100,13 +114,53 @@ fun HomeDock(
             )
             .background(Color.White.copy(alpha = if (resizing) 0.26f else 0.16f), shape)
             .then(if (resizing) Modifier.border(2.dp, Color(0xFF7FE3EE), shape) else Modifier)
-            // 長押し→ドラッグで太さ変更。通常タップ/スクロールは子へ通す
+            .onGloballyPositioned { dockRoot = it.localToRoot(Offset.Zero) }
+            // 長押し→ドラッグ: アイコン上なら並び替え、余白なら太さ変更。通常タップ/スクロールは子へ通す
             .pointerInput(position) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val startT = curThickness
+                    val downRoot = dockRoot + down.position
+                    val hitKey = itemBounds.entries.firstOrNull { (_, b) -> b.contains(downRoot) }?.key
                     val lp = awaitLongPressOrCancellation(down.id)
-                    if (lp != null) {
+                    if (lp != null && hitKey != null) {
+                        // ドックアイコンの並び替え（指に自由に追従し、隣へ近づいたら入れ替え）
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        var curKeys = localKeys
+                        dragKey = hitKey
+                        dragOffset = Offset.Zero
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            c.consume()
+                            val finger = dockRoot + c.position
+                            val from = curKeys.indexOf(hitKey)
+                            if (from >= 0) {
+                                val own = itemBounds[hitKey]?.center
+                                if (own != null) {
+                                    for (adj in listOf(from - 1, from + 1)) {
+                                        if (adj !in 0 until curKeys.size) continue
+                                        val nb = itemBounds[curKeys[adj]]?.center ?: continue
+                                        val ownD = (own - finger).getDistance()
+                                        val nbD = (nb - finger).getDistance()
+                                        if (ownD - nbD > cellPx * 0.35f) {
+                                            curKeys = curKeys.toMutableList().also {
+                                                it.remove(hitKey); it.add(adj, hitKey)
+                                            }
+                                            localKeys = curKeys
+                                            break
+                                        }
+                                    }
+                                }
+                            }
+                            val base = itemBounds[hitKey]?.center
+                            if (base != null) dragOffset = finger - base
+                            if (!c.pressed) break
+                        }
+                        dragKey = null
+                        dragOffset = Offset.Zero
+                        if (curKeys != keys) onReorder(curKeys)
+                    } else if (lp != null) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         resizing = true
                         while (true) {
@@ -129,12 +183,14 @@ fun HomeDock(
                     } else {
                         // ドック起点でも上スワイプでドロワーを開く（Nova風・指に追従）
                         var totalY = 0f
+                        var totalMove = 0f
                         var pullLast = 0f
                         val screenH = screenPx
                         while (true) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                             totalY += c.positionChange().y
+                            totalMove += kotlin.math.abs(c.positionChange().x) + kotlin.math.abs(c.positionChange().y)
                             if (!c.pressed) break
                             if (totalY < -12f) {
                                 val pr = (-totalY / (screenH * 0.30f)).coerceIn(0f, 1f)
@@ -148,6 +204,9 @@ fun HomeDock(
                             onOpenDrawer()
                         } else if (pullLast > 0f) {
                             onDrawerPull(0f)
+                        } else if (hitKey != null && totalMove < 24f) {
+                            // 子の combinedClickable を使わないので、タップ起動はここで拾う
+                            appsByKey[hitKey]?.let(onLaunch)
                         }
                     }
                 }
@@ -177,15 +236,37 @@ fun HomeDock(
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(0.dp),
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly
                     ) {
-                        items(apps, key = { it.component.flattenToString() }) { app ->
-                            AppCell(
-                                app,
-                                onLongPress = {},
-                                onLaunch = onLaunch,
-                                showLabel = labelsVisible,
-                                scale = s,
-                                maxIconDp = iconDp
-                            )
+                        items(localKeys, key = { it }) { k ->
+                            val app = appsByKey[k]
+                            if (app != null) {
+                                val dragging = dragKey == k
+                                Box(
+                                    Modifier
+                                        .zIndex(if (dragging) 2f else 0f)
+                                        .onGloballyPositioned { itemBounds[k] = it.boundsInRoot() }
+                                ) {
+                                    Box(
+                                        Modifier.graphicsLayer {
+                                            if (dragging) {
+                                                translationX = dragOffset.x
+                                                translationY = dragOffset.y
+                                                scaleX = 1.1f
+                                                scaleY = 1.1f
+                                            }
+                                        }
+                                    ) {
+                                        AppCell(
+                                            app,
+                                            onLongPress = {},
+                                            onLaunch = onLaunch,
+                                            showLabel = labelsVisible,
+                                            scale = s,
+                                            maxIconDp = iconDp,
+                                            interactive = false
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -197,15 +278,37 @@ fun HomeDock(
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(0.dp)
                 ) {
-                    items(apps, key = { it.component.flattenToString() }) { app ->
-                        AppCell(
-                            app,
-                            onLongPress = {},
-                            onLaunch = onLaunch,
-                            showLabel = labelsVisible,
-                            scale = s,
-                            maxIconDp = iconDp
-                        )
+                    items(localKeys, key = { it }) { k ->
+                        val app = appsByKey[k]
+                        if (app != null) {
+                            val dragging = dragKey == k
+                            Box(
+                                Modifier
+                                    .zIndex(if (dragging) 2f else 0f)
+                                    .onGloballyPositioned { itemBounds[k] = it.boundsInRoot() }
+                            ) {
+                                Box(
+                                    Modifier.graphicsLayer {
+                                        if (dragging) {
+                                            translationX = dragOffset.x
+                                            translationY = dragOffset.y
+                                            scaleX = 1.1f
+                                            scaleY = 1.1f
+                                        }
+                                    }
+                                ) {
+                                    AppCell(
+                                        app,
+                                        onLongPress = {},
+                                        onLaunch = onLaunch,
+                                        showLabel = labelsVisible,
+                                        scale = s,
+                                        maxIconDp = iconDp,
+                                        interactive = false
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
