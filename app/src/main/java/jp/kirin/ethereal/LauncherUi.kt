@@ -28,6 +28,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -57,7 +58,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -117,6 +120,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalConfiguration
@@ -160,6 +164,28 @@ data class HomeDropRequest(val itemKey: String, val pos: Offset, val serial: Int
 sealed interface GridItem {
     data class AppItem(val app: AppEntry) : GridItem
     data class FolderItem(val scope: String, val folder: AppFolder) : GridItem
+}
+
+/** 名前順インデックス用のグループ（あかさたな…/A-Z/#） */
+fun sortGroupKey(label: String): String {
+    val n = SearchUtil.normalize(label)
+    val c = n.firstOrNull() ?: return "#"
+    if (c in 'a'..'z') return c.uppercase()
+    if (c.isDigit()) return "#"
+    val code = c.code
+    return when {
+        code in 0x3041..0x304A -> "あ"
+        code in 0x304B..0x3054 -> "か"
+        code in 0x3055..0x305E -> "さ"
+        code in 0x305F..0x3069 -> "た"
+        code in 0x306A..0x306E -> "な"
+        code in 0x306F..0x307D -> "は"
+        code in 0x307E..0x3082 -> "ま"
+        code in 0x3083..0x3088 -> "や"
+        code in 0x3089..0x308D -> "ら"
+        code in 0x308E..0x3093 -> "わ"
+        else -> "他"
+    }
 }
 
 /** 保存・並び替え用の安定キー（DrawerOrderStore と共通） */
@@ -1649,30 +1675,72 @@ fun DrawerContent(
                 Text("見つからなかった", color = Color.White)
             }
         } else {
-            LauncherGrid(
-                entries = orderedEntries,
-                appsByKey = appsByKey,
-                onAppClick = { app ->
-                    if (!editMode) {
-                        AppRepository.launch(ctx, app)
-                        onClose()
+            val gridState = rememberLazyGridState()
+            val scope = rememberCoroutineScope()
+            // 名前順のときだけ右端に五十音/ABCのインデックスを出す
+            val indexGroups = remember(orderedEntries, sortAlpha) {
+                if (!sortAlpha) emptyList()
+                else orderedEntries.mapIndexedNotNull { i, e ->
+                    val label = when (e) {
+                        is GridItem.AppItem -> e.app.label
+                        is GridItem.FolderItem -> e.folder.name
                     }
-                },
-                onAppLongPress = onLongPress,
-                onFolderClick = { sc, f -> onOpenFolder(sc, f) },
-                columns = columns,
-                labelsVisible = labelsVisible,
-                scale = iconScale,
-                selectable = editMode,
-                selectedKeys = editSelected,
-                onToggleSelect = onToggleSelect,
-                reorderable = editMode && tokens.isEmpty(),
-                onReorder = { newKeys ->
-                    DrawerOrderStore.save(ctx, newKeys)
-                    orderTick++
-                },
-                modifier = Modifier.fillMaxWidth().weight(1f)
-            )
+                    val g = sortGroupKey(label)
+                    if (i == 0 || sortGroupKey(
+                            when (orderedEntries[i - 1]) {
+                                is GridItem.AppItem -> orderedEntries[i - 1].let { it as GridItem.AppItem }.app.label
+                                is GridItem.FolderItem -> (orderedEntries[i - 1] as GridItem.FolderItem).folder.name
+                            } ) != g) g to i else null
+                }
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                LauncherGrid(
+                    entries = orderedEntries,
+                    appsByKey = appsByKey,
+                    onAppClick = { app ->
+                        if (!editMode) {
+                            AppRepository.launch(ctx, app)
+                            onClose()
+                        }
+                    },
+                    onAppLongPress = onLongPress,
+                    onFolderClick = { sc, f -> onOpenFolder(sc, f) },
+                    columns = columns,
+                    labelsVisible = labelsVisible,
+                    scale = iconScale,
+                    selectable = editMode,
+                    selectedKeys = editSelected,
+                    onToggleSelect = onToggleSelect,
+                    reorderable = editMode && tokens.isEmpty(),
+                    onReorder = { newKeys ->
+                        DrawerOrderStore.save(ctx, newKeys)
+                        orderTick++
+                    },
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (indexGroups.isNotEmpty() && !editMode) {
+                    Column(
+                        Modifier.align(Alignment.CenterEnd).padding(end = 2.dp)
+                            .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 3.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        indexGroups.forEach { (g, idx) ->
+                            Text(
+                                g,
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 10.sp,
+                                modifier = Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { scope.launch { gridState.animateScrollToItem(idx) } }
+                                    .padding(horizontal = 3.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
         // フッター: 非表示アプリ / レイアウト編集
         Row(
@@ -1698,6 +1766,7 @@ fun LauncherGrid(
     onAppLongPress: (AppEntry) -> Unit,
     onFolderClick: (String, AppFolder) -> Unit,
     modifier: Modifier = Modifier,
+    state: LazyGridState = rememberLazyGridState(),
     columns: Int = 4,
     labelsVisible: Boolean = true,
     bottomPadding: Int = 8,
@@ -1717,6 +1786,7 @@ fun LauncherGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         modifier = modifier,
+        state = state,
         contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = bottomPadding.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
