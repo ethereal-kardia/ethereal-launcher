@@ -845,6 +845,7 @@ fun HomeGrid(
                                         var pageShift = 0
                                         // 1回のドラッグでページ追加は1枚まで（端で長押ししても増え続けない）
                                         var addedPage = false
+                                        var edgeArmed = true
                                         while (true) {
                                             val ev = awaitPointerEvent()
                                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -859,17 +860,20 @@ fun HomeGrid(
                                             val edge = 80f * density
                                             val rightX = rootOrigin.x + rootSize.width - edge
                                             val leftX = rootOrigin.x + edge
-                                            if (fingerX > rightX) {
-                                                if (shownPage < pageCountState.value - 1) {
-                                                    shownPage++; pageShift++
-                                                } else if (!addedPage && pageCountState.value < maxPages) {
-                                                    // 最終ページの端なら新ページを追加（1ドラッグ1枚まで）
+                                            // 端に1回入るごとに1ページだけ送る（端をなぞり続けても連続で飛ばないように）
+                                            if (fingerX > rightX && shownPage < pageCountState.value - 1) {
+                                                if (edgeArmed) { edgeArmed = false; shownPage++; pageShift++ }
+                                            } else if (fingerX > rightX && shownPage >= pageCountState.value - 1) {
+                                                // 最終ページの端: 新ページを追加（1ドラッグ1枚まで。追加済みなら連続で増やさない）
+                                                if (!addedPage && pageCountState.value < maxPages) {
                                                     addedPage = true
                                                     addPageState.value()
                                                     shownPage++; pageShift++
                                                 }
                                             } else if (fingerX < leftX && shownPage > 0) {
-                                                shownPage--; pageShift--
+                                                if (edgeArmed) { edgeArmed = false; shownPage--; pageShift-- }
+                                            } else if (fingerX < rightX && fingerX > leftX) {
+                                                edgeArmed = true
                                             }
                                             if (pageWpx > 0f) {
                                                 val want = (shownPage * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
