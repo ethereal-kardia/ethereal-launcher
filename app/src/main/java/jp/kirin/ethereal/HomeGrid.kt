@@ -341,8 +341,9 @@ fun HomeGrid(
             val perPage = columns * sub
             val w = sx.coerceIn(1, perPage)
             if (pageCount > 1) {
+                // 現在ページ → 次のページ → 前のページ の順（ページが満杯なら隣のページへ流す）
                 val order = if (preferPage in 0 until pageCount) {
-                    listOf(preferPage) + (0 until pageCount).filter { it != preferPage }
+                    listOf(preferPage) + ((preferPage + 1) until pageCount) + (0 until preferPage)
                 } else (0 until pageCount).toList()
                 for (pg in order) {
                     val c0 = pg * perPage

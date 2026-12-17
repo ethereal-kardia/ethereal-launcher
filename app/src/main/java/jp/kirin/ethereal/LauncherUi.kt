@@ -904,6 +904,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         val pm = activity.packageManager
         var pickerQuery by remember { mutableStateOf("") }
         // アプリごとにグループ化して見出しを付ける
+        // (debug/release 等でパッケージが分かれていても同じアプリ名なら1グループにまとめる)
         val groups = widgetManager.providers()
             .groupBy { it.provider.packageName }
             .map { (pkg, list) ->
@@ -911,6 +912,10 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
                 }.getOrDefault(pkg)
                 Triple(pkg, appLabel, list.sortedBy { safeWidgetLabel(it, pm) })
+            }
+            .groupBy { it.second }
+            .map { (appLabel, members) ->
+                Triple(members.first().first, appLabel, members.flatMap { it.third })
             }
             .sortedBy { it.second.lowercase() }
         val q = pickerQuery.trim()
@@ -950,6 +955,9 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     filtered.forEach { (pkg, appLabel, list) ->
+                        // 同じラベルのウィジェットが複数パッケージにまたがる場合だけパッケージ名を添える
+                        val dupLabels = list.groupingBy { safeWidgetLabel(it, pm) }
+                            .eachCount().filterValues { it > 1 }.keys
                         item(key = "header/$pkg", span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 "$appLabel (${list.size})",
@@ -974,7 +982,9 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                                     WidgetPreviewCard(info, activity, 140, 90)
                                 }
                                 Text(
-                                    safeWidgetLabel(info, pm),
+                                    safeWidgetLabel(info, pm).let { lbl ->
+                                        if (lbl in dupLabels) "$lbl (${info.provider.packageName})" else lbl
+                                    },
                                     color = Color.White,
                                     fontSize = 12.sp,
                                     maxLines = 1,
