@@ -563,7 +563,9 @@ fun HomeGrid(
                                     val vy = c.position.y - scrollState.value
                                     val vx = c.position.x - hScroll.value
                                     val vh = size.height.toFloat()
-                                    dragOverTrash = overTrash(vpOrigin.x + c.position.x, vpOrigin.y + c.position.y)
+                                    val overNowW = overTrash(vpOrigin.x + c.position.x, vpOrigin.y + c.position.y)
+                                    if (overNowW && !dragOverTrash) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    dragOverTrash = overNowW
                                     if (vy < edgePx) {
                                         scrollState.dispatchRawDelta(-max(8f, (edgePx - vy) * 0.3f))
                                     } else if (vy > vh - edgePx) {
@@ -856,7 +858,9 @@ fun HomeGrid(
                                             val fingerY = (cellOrigins[itemKey]?.y ?: 0f) + c.position.y
                                             accX = fingerX - startRootX
                                             accY = fingerY - startRootY
-                                            dragOverTrash = overTrash(fingerX, fingerY)
+                                            val overNow = overTrash(fingerX, fingerY)
+                                            if (overNow && !dragOverTrash) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            dragOverTrash = overNow
                                             val edge = 80f * density
                                             val rightX = rootOrigin.x + rootSize.width - edge
                                             val leftX = rootOrigin.x + edge
