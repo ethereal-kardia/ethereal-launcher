@@ -551,6 +551,7 @@ fun HomeGrid(
                             val wid = hitId
                             val edgePx = 72f * density
                             var dragOwned = false
+                            var widgetAddedPage = false
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
                                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -573,7 +574,8 @@ fun HomeGrid(
                                             hScroll.dispatchRawDelta(-max(8f, (edgePx - vx) * 0.3f))
                                         } else if (vx > pageWpx - edgePx) {
                                             // 最終ページの端なら新しいページを自動追加（Nova風）
-                                            if (abs(hScroll.value - hScroll.maxValue) <= 2f && pageCountState.value < maxPages) {
+                                            if (!widgetAddedPage && abs(hScroll.value - hScroll.maxValue) <= 2f && pageCountState.value < maxPages) {
+                                                widgetAddedPage = true
                                                 addPageState.value()
                                             }
                                             hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgePx)) * 0.3f))
@@ -835,19 +837,24 @@ fun HomeGrid(
                                         dragPositions[itemKey] = startPos
                                         var accX = 0f
                                         var accY = 0f
+                                        // ドラッグ開始時の指のルート座標（アイコンのセルが動いても座標がブレない基準）
+                                        val startRootX = (cellOrigins[itemKey]?.x ?: 0f) + down.position.x
+                                        val startRootY = (cellOrigins[itemKey]?.y ?: 0f) + down.position.y
                                         var moved = false
                                         var shownPage = if (pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceAtLeast(0) else 0
                                         var pageShift = 0
+                                        // 1回のドラッグでページ追加は1枚まで（端で長押ししても増え続けない）
+                                        var addedPage = false
                                         while (true) {
                                             val ev = awaitPointerEvent()
                                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                                             if (!c.pressed) break
                                             c.consume()
-                                            accX = c.position.x - down.position.x
-                                            accY = c.position.y - down.position.y
                                             // 画面端にアイコンを運ぶと次のページへ自動スクロール（Nova風）
                                             val fingerX = (cellOrigins[itemKey]?.x ?: 0f) + c.position.x
                                             val fingerY = (cellOrigins[itemKey]?.y ?: 0f) + c.position.y
+                                            accX = fingerX - startRootX
+                                            accY = fingerY - startRootY
                                             dragOverTrash = overTrash(fingerX, fingerY)
                                             val edge = 80f * density
                                             val rightX = rootOrigin.x + rootSize.width - edge
@@ -855,8 +862,9 @@ fun HomeGrid(
                                             if (fingerX > rightX) {
                                                 if (shownPage < pageCountState.value - 1) {
                                                     shownPage++; pageShift++
-                                                } else if (pageCountState.value < maxPages) {
-                                                    // 最終ページの端なら新ページを追加
+                                                } else if (!addedPage && pageCountState.value < maxPages) {
+                                                    // 最終ページの端なら新ページを追加（1ドラッグ1枚まで）
+                                                    addedPage = true
                                                     addPageState.value()
                                                     shownPage++; pageShift++
                                                 }
@@ -892,15 +900,34 @@ fun HomeGrid(
                                             }
                                         } else {
                                             // アイコンはセル単位位置。ウィジェットのサブ単位矩形と重なるか（セルが矩形に重なるか）
-                                            val conflict = latestRects.any { (_, o) ->
-                                                o.col < (cur.first + 1) * sub && o.col + o.spanX > cur.first * sub &&
-                                                    o.row < (cur.second + 1) * sub && o.row + o.spanY > cur.second * sub
-                                            } || latestItemPositions.any { (k, p) ->
-                                                k != itemKey && p.first == cur.first && p.second == cur.second
+                                            val isBusy: (Pair<Int, Int>) -> Boolean = { cc ->
+                                                latestRects.any { (_, o) ->
+                                                    o.col < (cc.first + 1) * sub && o.col + o.spanX > cc.first * sub &&
+                                                        o.row < (cc.second + 1) * sub && o.row + o.spanY > cc.second * sub
+                                                } || latestItemPositions.any { (k, p) ->
+                                                    k != itemKey && p.first == cc.first && p.second == cc.second
+                                                }
                                             }
                                             dragPositions.remove(itemKey)
-                                            if (!conflict) {
+                                            if (!isBusy(cur)) {
                                                 HomeLayoutStore.setPosition(ctx, itemKey, cur.first, cur.second, landscape)
+                                            } else {
+                                                // 重なったら同じページ内の一番近い空きマスへ（置けないで戻るのを減らす・Nova風）
+                                                val pageStart = (cur.first / columns) * columns
+                                                var bestC = -1
+                                                var bestR = -1
+                                                var bestD = Int.MAX_VALUE
+                                                for (r in 0 until 40) {
+                                                    for (c in pageStart until pageStart + columns) {
+                                                        if (!isBusy(c to r)) {
+                                                            val d = kotlin.math.abs(c - cur.first) + kotlin.math.abs(r - cur.second)
+                                                            if (d < bestD) { bestD = d; bestC = c; bestR = r }
+                                                        }
+                                                    }
+                                                }
+                                                if (bestC >= 0) {
+                                                    HomeLayoutStore.setPosition(ctx, itemKey, bestC, bestR, landscape)
+                                                }
                                             }
                                         }
                                     }
