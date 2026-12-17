@@ -191,6 +191,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var clockVisible by remember { mutableStateOf(SettingsStore.clockVisible(activity)) }
     var doubleTapLock by remember { mutableStateOf(SettingsStore.doubleTapLock(activity)) }
     var drawerSwipeEnabled by remember { mutableStateOf(SettingsStore.drawerSwipeEnabled(activity)) }
+    var drawerSortAlpha by remember { mutableStateOf(SettingsStore.drawerSortAlpha(activity)) }
     var homeLabelsVisible by remember { mutableStateOf(SettingsStore.homeLabelsVisible(activity)) }
     var drawerLabelsVisible by remember { mutableStateOf(SettingsStore.drawerLabelsVisible(activity)) }
     var iconScale by remember { mutableIntStateOf(SettingsStore.iconScale(activity)) }
@@ -474,6 +475,28 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 dockTick++
                 favTick++
             },
+            onDropOnItem = { draggedKey, targetItemKey ->
+                // ホームのアイコンを別のアイコンに重ねたらフォルダ作成、フォルダに重ねたらそのフォルダへ追加（Nova風）
+                if (targetItemKey.startsWith("folder:")) {
+                    val fid = targetItemKey.removePrefix("folder:").toLongOrNull()
+                    Favorites.setFavorite(activity, draggedKey, false)
+                    FolderStore.removeKeyFromAll(activity, "home", draggedKey)
+                    if (fid != null) FolderStore.assign(activity, "home", draggedKey, fid)
+                } else {
+                    val targetKey = targetItemKey.removePrefix("app:")
+                    if (targetKey.isNotBlank() && targetKey != draggedKey) {
+                        Favorites.setFavorite(activity, draggedKey, false)
+                        Favorites.setFavorite(activity, targetKey, false)
+                        FolderStore.create(activity, "home", "フォルダ", listOf(draggedKey, targetKey))
+                        HomeLayoutStore.clear(activity, "app:$draggedKey", landscape)
+                        HomeLayoutStore.clear(activity, "app:$draggedKey", !landscape)
+                        HomeLayoutStore.clear(activity, "app:$targetKey", landscape)
+                        HomeLayoutStore.clear(activity, "app:$targetKey", !landscape)
+                    }
+                }
+                favTick++
+                folderTick++
+            },
             onAddToDock = { key ->
                 // ホームのアイコンをドックへドラッグ→ホームから外してドックに追加（Nova風）
                 Favorites.setFavorite(activity, key, false)
@@ -558,6 +581,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 DrawerContent(
             apps = visibleApps,
             folders = drawerFolders,
+            sortAlpha = drawerSortAlpha,
             appsByKey = appsByKey,
             query = query,
             onQueryChange = { query = it },
@@ -751,6 +775,11 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 drawerSwipeEnabled = on
                 SettingsStore.setDrawerSwipeEnabled(activity, on)
                 if (!on) drawerPull = 0f
+            },
+            drawerSortAlpha = drawerSortAlpha,
+            onDrawerSortAlphaChange = { on ->
+                drawerSortAlpha = on
+                SettingsStore.setDrawerSortAlpha(activity, on)
             },
             onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it, landscape) },
             onGridRowsChange = { gridRows = it; SettingsStore.setGridRows(activity, it, landscape) },
@@ -1034,6 +1063,7 @@ fun HomeContent(
     onDockReorder: (List<String>) -> Unit = {},
     onDockDragOut: (String, Offset) -> Unit = { _, _ -> },
     onAddToDock: (String) -> Unit = {},
+    onDropOnItem: (String, String) -> Unit = { _, _ -> },
     homeDrop: HomeDropRequest? = null,
     clockVisible: Boolean,
     searchVisible: Boolean,
@@ -1319,6 +1349,7 @@ fun HomeContent(
                     homeDrop = homeDrop,
                     dockBounds = dockBounds,
                     onAddToDock = onAddToDock,
+                    onDropOnItem = onDropOnItem,
                     onDockHover = { dockHover = it },
                     onEmptyLongPress = onOpenMenu,
                     onAddPage = onAddHomePage,
@@ -1390,6 +1421,7 @@ fun HomeContent(
 fun DrawerContent(
     apps: List<AppEntry>,
     folders: List<AppFolder>,
+    sortAlpha: Boolean = false,
     appsByKey: Map<String, AppEntry>,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -1485,9 +1517,17 @@ fun DrawerContent(
         }
         // ドロワーの並び順（保存済みの順序を優先、新規はデフォルト順のまま後ろに付く）
         var orderTick by remember { mutableIntStateOf(0) }
-        val orderedEntries = remember(entries, orderTick) {
+        val orderedEntries = remember(entries, orderTick, sortAlpha) {
             val saved = DrawerOrderStore.list(ctx)
-            if (saved.isEmpty()) entries else {
+            if (sortAlpha) {
+                // 名前順（NFKC・カタカナ→ひらがな正規化で五十音順。ラテン文字も自然に並ぶ）
+                entries.sortedBy {
+                    when (it) {
+                        is GridItem.AppItem -> SearchUtil.normalize(it.app.label)
+                        is GridItem.FolderItem -> SearchUtil.normalize(it.folder.name)
+                    }
+                }
+            } else if (saved.isEmpty()) entries else {
                 val idx = HashMap<String, Int>()
                 saved.forEachIndexed { i, k -> idx[k] = i }
                 entries.sortedBy { idx[gridItemKey(it)] ?: Int.MAX_VALUE }

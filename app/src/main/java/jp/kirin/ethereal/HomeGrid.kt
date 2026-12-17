@@ -136,6 +136,7 @@ fun HomeGrid(
     onEmptyLongPress: () -> Unit = {},
     dockBounds: Rect? = null,
     onAddToDock: (String) -> Unit = {},
+    onDropOnItem: (String, String) -> Unit = { _, _ -> },
     onDockHover: (Boolean) -> Unit = {},
     onAddPage: () -> Unit = {},
     maxPages: Int = 5,
@@ -1002,6 +1003,13 @@ fun HomeGrid(
                                                 is GridItem.AppItem -> onRemoveHomeApp(item.app.component.flattenToString())
                                                 is GridItem.FolderItem -> onRemoveHomeFolder(item.folder.id)
                                             }
+                                        } else if (item is GridItem.AppItem && latestItemPositions.entries.any { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:")) }) {
+                                            // 別のアイコンの上にドロップ→フォルダ作成 / フォルダなら中へ追加（Nova風）
+                                            val target = latestItemPositions.entries.firstOrNull { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:")) }?.key ?: ""
+                                            dragPositions.remove(itemKey)
+                                            HomeLayoutStore.clear(ctx, itemKey, landscape)
+                                            HomeLayoutStore.clear(ctx, itemKey, !landscape)
+                                            onDropOnItem(item.app.component.flattenToString(), target)
                                         } else {
                                             // アイコンはセル単位位置。ウィジェットのサブ単位矩形と重なるか（セルが矩形に重なるか）
                                             val isBusy: (Pair<Int, Int>) -> Boolean = { cc ->

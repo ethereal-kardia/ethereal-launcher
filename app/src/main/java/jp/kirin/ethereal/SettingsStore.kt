@@ -46,6 +46,7 @@ object SettingsStore {
     private const val KEY_DOCK_SCROLL_WITH = "dock_scroll_with_content"
     private const val KEY_DOUBLE_TAP_LOCK = "double_tap_lock"
     private const val KEY_DRAWER_SWIPE = "drawer_swipe"
+    private const val KEY_DRAWER_SORT_ALPHA = "drawer_sort_alpha"
 
     fun gridColumns(ctx: Context, landscape: Boolean = false): Int {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
@@ -108,6 +109,19 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_DRAWER_SWIPE, enabled)
+            .apply()
+    }
+
+    /** ドロワーを名前順（五十音）に並べる（OFF=保存済みの並び順） */
+    fun drawerSortAlpha(ctx: Context): Boolean {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getBoolean(KEY_DRAWER_SORT_ALPHA, false)
+    }
+
+    fun setDrawerSortAlpha(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DRAWER_SORT_ALPHA, on)
             .apply()
     }
 

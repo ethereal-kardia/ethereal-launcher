@@ -54,6 +54,8 @@ fun SettingsDialog(
     doubleTapLock: Boolean = false,
     drawerSwipeEnabled: Boolean = true,
     onDrawerSwipeEnabledChange: (Boolean) -> Unit = {},
+    drawerSortAlpha: Boolean = false,
+    onDrawerSortAlphaChange: (Boolean) -> Unit = {},
     onDoubleTapLockChange: (Boolean) -> Unit = {},
     onHomePagesChange: (Int) -> Unit = {},
     onDockRowsChange: (Int) -> Unit = {},
@@ -131,6 +133,7 @@ fun SettingsDialog(
                                 StepperRow("ドロワーの列数", "$drawerColumns", drawerColumns > SettingsStore.MIN_COLUMNS, drawerColumns < SettingsStore.MAX_COLUMNS, { onDrawerColumnsChange(drawerColumns - 1) }, { onDrawerColumnsChange(drawerColumns + 1) })
                                 ToggleRow("ドロワーでアプリ名を表示", checked = drawerLabelsVisible, onCheckedChange = onDrawerLabelsVisibleChange)
                                 ToggleRow("スワイプでドロワーを開く", sub = "上スワイプ・2本指スワイプ（ボタンとダブルタップは常に有効）", checked = drawerSwipeEnabled, onCheckedChange = onDrawerSwipeEnabledChange)
+                                ToggleRow("ドロワーを名前順に並べる", sub = "OFFなら保存した並び順（長押しドラッグで並び替え）", checked = drawerSortAlpha, onCheckedChange = onDrawerSortAlphaChange)
                             }
                         }
                         
