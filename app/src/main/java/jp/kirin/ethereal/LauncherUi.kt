@@ -938,9 +938,15 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 allApps = visibleApps,
                 ctx = activity,
                 onSetMembers = { keys ->
-                    FolderStore.setMembers(activity, sc, id, keys.toList())
+                    // 既存メンバーの順序を保ち、新しく足された分は末尾へ
+                    val ordered = folder.keys.filter { it in keys } + keys.filter { it !in folder.keys }
+                    FolderStore.setMembers(activity, sc, id, ordered)
                     if (sc == "home") keys.forEach { Favorites.setFavorite(activity, it, true) }
                     favTick++
+                    folderTick++
+                },
+                onReorderMembers = { keys ->
+                    FolderStore.setMembers(activity, sc, id, keys)
                     folderTick++
                 },
                 onRename = { name ->

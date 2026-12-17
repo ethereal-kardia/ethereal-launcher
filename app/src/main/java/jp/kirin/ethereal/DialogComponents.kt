@@ -270,6 +270,7 @@ fun FolderDialog(
     allApps: List<AppEntry>,
     ctx: android.content.Context,
     onSetMembers: (Set<String>) -> Unit,
+    onReorderMembers: (List<String>) -> Unit = {},
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
@@ -290,12 +291,19 @@ fun FolderDialog(
         if (memberApps.isEmpty()) {
             Text("アプリが入ってない", color = DDim, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
         } else {
-            AppGrid(
-                memberApps,
-                onLongPress = { },
-                onLaunch = { onLaunch(it) },
+            // 長押しドラッグでフォルダ内の並び替え（平書きは AppGrid、位置移動は LauncherGrid 側で処理）
+            LauncherGrid(
+                entries = memberApps.map { GridItem.AppItem(it) },
+                appsByKey = memberApps.associateBy { it.component.flattenToString() },
+                onAppClick = { onLaunch(it) },
+                onAppLongPress = { },
+                onFolderClick = { _, _ -> },
                 columns = 4,
                 labelsVisible = true,
+                reorderable = true,
+                onReorder = { newKeys ->
+                    onReorderMembers(newKeys.map { it.removePrefix("app:") })
+                },
                 modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)
             )
         }
