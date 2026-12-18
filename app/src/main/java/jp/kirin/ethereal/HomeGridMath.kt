@@ -1,6 +1,12 @@
 package jp.kirin.ethereal
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import kotlin.math.ceil
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -216,5 +222,43 @@ internal fun autoScrollOnEdge(
             }
             hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgePx)) * 0.3f))
         }
+    }
+}
+
+/**
+ * HorizontalPager 同等のネイティブ fling 慣性・1ページ送り・スプリング吸着を提供する FlingBehavior。
+ * 連続キャンバス構造（ページ跨ぎアイコン/ウィジェットドラッグ）を壊さずにページャー手触りを実現する。
+ */
+internal class PageSnapFlingBehavior(
+    private val hScroll: ScrollState,
+    private val pageWpx: Float,
+    private val pageCount: Int,
+    private val density: Float
+) : FlingBehavior {
+    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+        if (pageCount <= 1 || pageWpx <= 0f) return 0f
+        val cur = hScroll.value.toFloat()
+        val velThreshold = 420f * density
+        val targetPage = when {
+            initialVelocity > velThreshold -> (floor(cur / pageWpx).toInt() + 1).coerceIn(0, pageCount - 1)
+            initialVelocity < -velThreshold -> (ceil(cur / pageWpx).toInt() - 1).coerceIn(0, pageCount - 1)
+            else -> (cur / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
+        }
+        val targetPx = (targetPage * pageWpx).coerceIn(0f, hScroll.maxValue.toFloat())
+        var prev = cur
+        animate(
+            initialValue = cur,
+            targetValue = targetPx,
+            initialVelocity = initialVelocity,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        ) { value, _ ->
+            val delta = value - prev
+            val consumed = scrollBy(delta)
+            prev += consumed
+        }
+        return 0f
     }
 }

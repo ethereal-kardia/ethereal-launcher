@@ -72,6 +72,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -668,8 +669,15 @@ fun HomeGrid(
                     ) { editingWidget = null; lockedMenuWidget = null }
                 )
             }
+            val pageFling = remember(hScroll, pageWpx, pageCount, density) {
+                PageSnapFlingBehavior(hScroll, pageWpx, pageCount, density)
+            }
             Box(
-                Modifier.fillMaxSize().clipToBounds().horizontalScroll(hScroll, enabled = pageCount > 1 && !widgetTouchActive && pendingNewWidget == null && pendingLocal == null)
+                Modifier.fillMaxSize().clipToBounds().horizontalScroll(
+                    state = hScroll,
+                    enabled = pageCount > 1 && !widgetTouchActive && pendingNewWidget == null && pendingLocal == null,
+                    flingBehavior = pageFling
+                )
             ) {
                 Box(
                     Modifier.width(viewportWdp * pageCount).fillMaxHeight()
@@ -924,8 +932,9 @@ fun HomeGrid(
                         ) { editingWidget = null; lockedMenuWidget = null }
                     )
                 }
-                // アプリ・フォルダ（長押しでつかんでグリッド移動、長押しだけならメニュー/フォルダを開く）
+                // アプリ・フォルダ（長押しでつかんでグリッド移動、長押しだけならメニュー/フォルダを開く circled
                 placements.forEach { (item, itemKey, pos) ->
+                    key(itemKey) {
                     val col = pos[0]
                     val row = pos[1]
                     val onTap: () -> Unit = {
@@ -955,10 +964,22 @@ fun HomeGrid(
                         (homeDrop.pos - cellRoot) * dropAnim.value
                     } else Offset.Zero
                     val freeOff = dragFree[itemKey] ?: landOff
+                    val targetIconXdp = cellColXdp(col) + freeOff.x / density
+                    val targetIconYdp = cellHdp * row + freeOff.y / density
+                    val animIconXdp by animateFloatAsState(
+                        targetValue = targetIconXdp,
+                        animationSpec = if (lifted) snap() else spring(dampingRatio = 0.78f, stiffness = 520f),
+                        label = "iconLandX"
+                    )
+                    val animIconYdp by animateFloatAsState(
+                        targetValue = targetIconYdp,
+                        animationSpec = if (lifted) snap() else spring(dampingRatio = 0.78f, stiffness = 520f),
+                        label = "iconLandY"
+                    )
                     Box(
                         Modifier.offset(
-                            x = (cellColXdp(col) + (freeOff?.x ?: 0f) / density).dp,
-                            y = (cellHdp * row + (freeOff?.y ?: 0f) / density).dp
+                            x = animIconXdp.dp,
+                            y = animIconYdp.dp
                         )
                             .width(cellWdp.dp).height(cellHdp.dp)
                             .zIndex(if (lifted) 1f else 0f)
@@ -1150,6 +1171,7 @@ fun HomeGrid(
                             )
                         }
                     }
+                    }
                 }
                 // ウィジェット
                 widgetViews.forEach { hv ->
@@ -1158,10 +1180,21 @@ fun HomeGrid(
                     val editing = editingWidget == id
                     key(id) {
                         val wfree = dragFreeW[id]
+                        val instantWidgetMove = draggingWidget == id || resizingWidget == id || wfree != null
+                        val animWidgetXdp by animateFloatAsState(
+                            targetValue = colXdp(r.col) + (wfree?.x ?: 0f) / density,
+                            animationSpec = if (instantWidgetMove) snap() else spring(dampingRatio = 0.80f, stiffness = 480f),
+                            label = "widgetLandX"
+                        )
+                        val animWidgetYdp by animateFloatAsState(
+                            targetValue = unitHdp * r.row + (wfree?.y ?: 0f) / density,
+                            animationSpec = if (instantWidgetMove) snap() else spring(dampingRatio = 0.80f, stiffness = 480f),
+                            label = "widgetLandY"
+                        )
                         Box(
                             Modifier.offset(
-                                x = (colXdp(r.col) + (wfree?.x ?: 0f) / density).dp,
-                                y = (unitHdp * r.row + (wfree?.y ?: 0f) / density).dp
+                                x = animWidgetXdp.dp,
+                                y = animWidgetYdp.dp
                             )
                                 .width((unitWdp * r.spanX).dp)
                                 .height((unitHdp * r.spanY).dp)
