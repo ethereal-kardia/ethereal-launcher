@@ -244,7 +244,7 @@ internal fun LauncherDialogs(
         AppMultiSelectDialog(
             title = "ドックに入れるアプリを選択",
             apps = visibleApps,
-            initialSelected = dockKeys.toSet(),
+            initialSelected = dockKeys.filter { it in appsByKey }.toSet(),
             onConfirm = { keys ->
                 // 既存の並び順を保ちつつ、新規は選択順（集合なので末尾）
                 val ordered = dockKeys.filter { it in keys } + keys.filter { it !in dockKeys }

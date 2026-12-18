@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,7 +69,7 @@ internal fun DarkDialog(
     content: @Composable ColumnScope.() -> Unit
 ) {
     ScrimDialog(onDismiss = onDismiss) {
-        Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(20.dp), contentAlignment = Alignment.Center) {
             Surface(
                 Modifier.widthIn(max = maxWidth).fillMaxWidth()
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
@@ -93,7 +96,7 @@ internal fun DarkDialog(
                             Icon(Icons.Default.Close, contentDescription = "閉じる", tint = Color.White.copy(alpha = 0.7f))
                         }
                     }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { content() }
+                    Column(Modifier.fillMaxWidth().weight(1f, fill = false).padding(horizontal = 20.dp)) { content() }
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.End,
@@ -302,7 +305,7 @@ fun FolderDialog(
         AppMultiSelectDialog(
             title = "「${folder.name}」のアプリ",
             apps = allApps,
-            initialSelected = folder.keys.toSet(),
+            initialSelected = folder.keys.filter { k -> allApps.any { it.component.flattenToString() == k } }.toSet(),
             onConfirm = { onSetMembers(it); editMembers = false },
             onDismiss = { editMembers = false }
         )

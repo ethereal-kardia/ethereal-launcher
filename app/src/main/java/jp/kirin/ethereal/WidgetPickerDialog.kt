@@ -43,7 +43,7 @@ internal fun WidgetPickerDialog(
     var pickerQuery by remember { mutableStateOf("") }
     // アプリごとにグループ化して見出しを付ける（IOスレッドで非同期ロード）
     // (debug/release 等でパッケージが分かれていても同じアプリ名なら1グループにまとめる)
-    val groups by produceState<List<Triple<String, String, List<AppWidgetProviderInfo>>>?>(initialValue = null, widgetManager) {
+    val groups by produceState<List<Triple<String, String, List<Pair<AppWidgetProviderInfo, String>>>>?>(initialValue = null, widgetManager) {
         value = withContext(Dispatchers.IO) {
             widgetManager.providers()
                 .groupBy { it.provider.packageName }
@@ -51,7 +51,10 @@ internal fun WidgetPickerDialog(
                     val appLabel = runCatching {
                         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
                     }.getOrDefault(pkg)
-                    Triple(pkg, appLabel, list.sortedBy { SearchUtil.normalize(safeWidgetLabel(it, pm)) })
+                    val labeled = list
+                        .map { it to safeWidgetLabel(it, pm) }
+                        .sortedBy { SearchUtil.normalize(it.second) }
+                    Triple(pkg, appLabel, labeled)
                 }
                 .groupBy { it.second }
                 .map { (appLabel, members) ->
@@ -64,8 +67,8 @@ internal fun WidgetPickerDialog(
     val qt = SearchUtil.tokens(q)
     val loadedGroups = groups
     val filtered = if (loadedGroups == null) emptyList() else if (q.isEmpty()) loadedGroups else loadedGroups.mapNotNull { (pkg, appLabel, list) ->
-        val l2 = list.filter {
-            SearchUtil.matches(appLabel, qt) || SearchUtil.matches(safeWidgetLabel(it, pm), qt)
+        val l2 = list.filter { (_, wLabel) ->
+            SearchUtil.matches(appLabel, qt) || SearchUtil.matches(wLabel, qt)
         }
         if (l2.isEmpty()) null else Triple(pkg, appLabel, l2)
     }
@@ -99,14 +102,14 @@ internal fun WidgetPickerDialog(
             )
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Adaptive(140.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 filtered.forEach { (pkg, appLabel, list) ->
                     // 同じラベルのウィジェットが複数パッケージにまたがる場合だけパッケージ名を添える
-                    val dupLabels = list.groupingBy { safeWidgetLabel(it, pm) }
+                    val dupLabels = list.groupingBy { it.second }
                         .eachCount().filterValues { it > 1 }.keys
                     item(key = "header/$pkg", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
@@ -118,7 +121,7 @@ internal fun WidgetPickerDialog(
                             modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                         )
                     }
-                    items(list, key = { it.provider.flattenToString() + "/" + safeWidgetLabel(it, pm) }) { info ->
+                    items(list, key = { (info, lbl) -> info.provider.flattenToString() + "/" + lbl }) { (info, lbl) ->
                         Column(
                             Modifier.fillMaxWidth()
                                 .clickable {
@@ -132,9 +135,7 @@ internal fun WidgetPickerDialog(
                                 WidgetPreviewCard(info, activity, 140, 90)
                             }
                             Text(
-                                safeWidgetLabel(info, pm).let { lbl ->
-                                    if (lbl in dupLabels) "$lbl (${info.provider.packageName})" else lbl
-                                },
+                                if (lbl in dupLabels) "$lbl (${info.provider.packageName})" else lbl,
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 maxLines = 1,

@@ -34,6 +34,10 @@ fun HomeMenu(
     onDismiss: () -> Unit
 ) {
     ScrimDialog(onDismiss = onDismiss, dismissOnPinchOut = true) {
+        Box(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(20.dp),
+            contentAlignment = Alignment.Center
+        ) {
         Surface(
             Modifier.widthIn(max = 380.dp).fillMaxWidth()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
@@ -123,6 +127,7 @@ fun HomeMenu(
                     Text("閉じる", color = Color.White.copy(alpha = 0.7f))
                 }
             }
+        }
         }
     }
 }
