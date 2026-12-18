@@ -37,4 +37,14 @@ class SearchUtilTest {
         assertEquals(2, SearchUtil.rank("helloworld", listOf("world")))
         assertEquals(Int.MAX_VALUE, SearchUtil.rank("Hello World", listOf("xyz")))
     }
+
+    @Test
+    fun sortGroupKey_mapsJapaneseRowsLatinDigitsAndKanji() {
+        assertEquals("あ", sortGroupKey("アプリ"))
+        assertEquals("か", sortGroupKey("カメラ"))
+        assertEquals("か", sortGroupKey("ｶﾒﾗ"))
+        assertEquals("A", sortGroupKey("agent"))
+        assertEquals("#", sortGroupKey("1Password"))
+        assertEquals("他", sortGroupKey("設定"))
+    }
 }

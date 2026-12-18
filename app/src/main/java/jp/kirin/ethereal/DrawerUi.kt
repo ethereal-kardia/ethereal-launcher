@@ -110,6 +110,7 @@ fun DrawerContent(
     apps: List<AppEntry>,
     folders: List<AppFolder>,
     sortAlpha: Boolean = false,
+    orderReloadTick: Int = 0,
     showRecent: Boolean = true,
     appsByKey: Map<String, AppEntry>,
     query: String,
@@ -210,7 +211,7 @@ fun DrawerContent(
         }
         // ドロワーの並び順（保存済みの順序を優先、新規はデフォルト順のまま後ろに付く）
         var orderTick by remember { mutableIntStateOf(0) }
-        val orderedEntries = remember(entries, orderTick, sortAlpha) {
+        val orderedEntries = remember(entries, orderTick, orderReloadTick, sortAlpha) {
             val saved = DrawerOrderStore.list(ctx)
             if (sortAlpha) {
                 // 名前順（NFKC・カタカナ→ひらがな正規化で五十音順。ラテン文字も自然に並ぶ）

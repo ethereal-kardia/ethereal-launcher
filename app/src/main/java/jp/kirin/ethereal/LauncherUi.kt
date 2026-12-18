@@ -400,6 +400,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             apps = visibleApps,
             folders = drawerFolders,
             sortAlpha = settings.drawerSortAlpha,
+            orderReloadTick = refreshTick,
             showRecent = settings.drawerRecent,
             appsByKey = appsByKey,
             query = query,

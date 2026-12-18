@@ -70,16 +70,16 @@ object FolderStore {
         })
     }
 
-    /** アプリを指定フォルダへ入れ替え（他フォルダからは外す）。folderId が null なら全フォルダから外す */
+    /** アプリを指定フォルダへ入れ替え（他フォルダからは外す）。folderId が null なら全フォルダから外す。空になったフォルダは自動削除 */
     fun assign(ctx: Context, scope: String, key: String, folderId: Long?) {
         save(ctx, scope, list(ctx, scope).map { f ->
             val without = f.keys.filter { it != key }
             if (folderId != null && f.id == folderId) f.copy(keys = without + key) else f.copy(keys = without)
-        })
+        }.filter { it.keys.isNotEmpty() })
     }
 
     fun removeKeyFromAll(ctx: Context, scope: String, key: String) {
-        save(ctx, scope, list(ctx, scope).map { it.copy(keys = it.keys.filter { k -> k != key }) })
+        save(ctx, scope, list(ctx, scope).map { it.copy(keys = it.keys.filter { k -> k != key }) }.filter { it.keys.isNotEmpty() })
     }
 
     /** キーが入っているフォルダ（無ければ null） */

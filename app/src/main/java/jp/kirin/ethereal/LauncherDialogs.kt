@@ -186,12 +186,14 @@ internal fun LauncherDialogs(
     // 最後のページにアイコン/フォルダ/ウィジェットが残っているか（ページ削除で見えなくなるのを防ぐ）
     fun lastPageHasItems(): Boolean {
         if (settings.homePages <= 1) return false
-        val snap = HomeOverviewBus.snapshot ?: return false
         val last = settings.homePages - 1
-        val subCols = snap.columns * snap.sub
-        if (snap.items.any { it.col / snap.columns == last }) return true
-        if (snap.widgets.any { it.col / subCols >= last }) return true
-        return false
+        val snap = HomeOverviewBus.snapshot
+        if (snap != null) {
+            val subCols = snap.columns * snap.sub
+            return snap.items.any { it.col / snap.columns == last } || snap.widgets.any { it.col / subCols >= last }
+        }
+        val subCols = settings.columns * GRID_SUB
+        return widgetManager.views().any { (widgetManager.gridRect(it.appWidgetId, settings.landscape)?.col ?: 0) / subCols >= last }
     }
 
     if (homeMenuOpen) {

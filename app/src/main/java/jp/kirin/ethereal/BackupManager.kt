@@ -41,23 +41,27 @@ object BackupManager {
 
     fun importJson(ctx: Context, data: String): Boolean = runCatching {
         val root = JSONObject(data)
+        if (root.optString("app") != "ethereal") return false
         val files = root.getJSONObject("files")
-        files.keys().forEach { name ->
-            if (!FILES.contains(name)) return@forEach
-            val obj = files.getJSONObject(name)
+        FILES.forEach { name ->
             val ed = prefs(ctx, name).edit().clear()
-            obj.keys().forEach { k ->
-                when (val v = obj.get(k)) {
-                    is Boolean -> ed.putBoolean(k, v)
-                    is Int -> ed.putInt(k, v)
-                    is Long -> ed.putLong(k, v)
-                    is String -> ed.putString(k, v)
-                    is JSONArray -> {
-                        val set = HashSet<String>()
-                        for (i in 0 until v.length()) v.optString(i).takeIf { it.isNotEmpty() }?.let { set.add(it) }
-                        ed.putStringSet(k, set)
+            val obj = files.optJSONObject(name)
+            if (obj != null) {
+                obj.keys().forEach { k ->
+                    when (val v = obj.get(k)) {
+                        is Boolean -> ed.putBoolean(k, v)
+                        is Int -> ed.putInt(k, v)
+                        is Long -> ed.putLong(k, v)
+                        is Float -> ed.putFloat(k, v)
+                        is Double -> ed.putFloat(k, v.toFloat())
+                        is String -> ed.putString(k, v)
+                        is JSONArray -> {
+                            val set = HashSet<String>()
+                            for (i in 0 until v.length()) v.optString(i).takeIf { it.isNotEmpty() }?.let { set.add(it) }
+                            ed.putStringSet(k, set)
+                        }
+                        else -> {}
                     }
-                    else -> {}
                 }
             }
             ed.commit()
