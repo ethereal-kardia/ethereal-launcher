@@ -444,7 +444,7 @@ fun HomeContent(
         thicknessCustom = dockThickness,
         labelsVisible = labelsVisible,
         scale = iconScale,
-        scrollOffsetPx = if (dockScrollWith) homeScroll.value else 0,
+        scrollOffsetProvider = { if (dockScrollWith) homeScroll.value else 0 },
         onThicknessPreview = onDockThicknessPreview,
         onThicknessCommit = onDockThicknessCommit,
         onReorder = onDockReorder,

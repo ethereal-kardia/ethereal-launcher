@@ -135,7 +135,8 @@ fun SettingsDialog(
                                 ToggleRow("時計を表示", checked = clockVisible, onCheckedChange = onClockVisibleChange)
                                 ToggleRow("検索バーを表示", checked = searchVisible, onCheckedChange = onSearchVisibleChange)
                                 ToggleRow("アプリ名を表示", checked = homeLabelsVisible, onCheckedChange = onHomeLabelsVisibleChange)
-                                ToggleRow("ダブルタップで画面をオフ", sub = "アクセシビリティの許可が必要", checked = doubleTapLock, onCheckedChange = onDoubleTapLockChange)
+                                val lockReady = ScreenLockService.isEnabled()
+                                ToggleRow("ダブルタップで画面をオフ", sub = if (lockReady) "サービス稼働中（ユーザー補助ON）" else "ユーザー補助で「Ethereal 画面ロック」を有効にして", checked = doubleTapLock, onCheckedChange = onDoubleTapLockChange)
                             }
                         }
                         

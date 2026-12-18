@@ -91,7 +91,7 @@ fun HomeDock(
     thicknessCustom: Int,
     labelsVisible: Boolean,
     scale: Int,
-    scrollOffsetPx: Int,
+    scrollOffsetProvider: () -> Int,
     onThicknessPreview: (Int) -> Unit,
     onThicknessCommit: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
@@ -148,7 +148,7 @@ fun HomeDock(
     val shape = RoundedCornerShape(24.dp)
     Box(
         modifier
-            .graphicsLayer { translationY = -scrollOffsetPx.toFloat() }
+            .graphicsLayer { translationY = -scrollOffsetProvider().toFloat() }
             .then(
                 if (horizontal) Modifier.fillMaxWidth().height(effectiveThickness.dp)
                 else Modifier.fillMaxHeight().width(effectiveThickness.dp)
