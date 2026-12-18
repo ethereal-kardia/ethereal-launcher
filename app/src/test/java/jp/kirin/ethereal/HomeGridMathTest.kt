@@ -155,4 +155,34 @@ class HomeGridMathTest {
         assertEquals("1.25", fmtUnits(1.25f))
         assertEquals("2", fmtUnits(1.9999f))
     }
+
+    @Test
+    fun evaluateWidgetConflict_detectsPartnerAndIconSeparately() {
+        val rects = mapOf(
+            1 to WidgetGrid(0, 0, 8, 8),
+            2 to WidgetGrid(8, 0, 8, 8)
+        )
+        val icons = setOf(2L * 1000L + 0L) // cell (0, 2) => sub col 0..3, row 8..11
+        val hitPartner = evaluateWidgetConflict(WidgetGrid(6, 0, 4, 4), selfId = 1, rects = rects, iconCells = icons, sub = 4)
+        assertEquals(true, hitPartner.hasConflict)
+        assertEquals(2, hitPartner.partnerId)
+        assertEquals(false, hitPartner.hitsIcon)
+
+        val hitIcon = evaluateWidgetConflict(WidgetGrid(0, 8, 4, 4), selfId = 1, rects = rects, iconCells = icons, sub = 4)
+        assertEquals(true, hitIcon.hasConflict)
+        assertEquals(null, hitIcon.partnerId)
+        assertEquals(true, hitIcon.hitsIcon)
+    }
+
+    @Test
+    fun metrics_guardsZeroCellSizeWithoutNaN() {
+        val m = HomeGridMetrics(
+            viewportWdp = 0f, cellWdp = 0f, cellHdp = 0f,
+            columns = 4, pageCount = 1, totalCols = 4, sub = 4, step = 2, density = 2f
+        )
+        assertEquals(0, m.snapUnits(100f, 0f))
+        assertEquals(0f, m.xPxToColF(50f), 0.001f)
+        val cand = m.computeWidgetDragCandidate(WidgetGrid(0, 0, 4, 4), 100f, 100f, 16)
+        assertEquals(WidgetGrid(0, 0, 4, 4), cand)
+    }
 }

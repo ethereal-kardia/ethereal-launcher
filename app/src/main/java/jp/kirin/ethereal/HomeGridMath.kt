@@ -37,7 +37,7 @@ internal data class HomeGridMetrics(
     val pageWpx: Float get() = viewportWdp * density
 
     fun snapUnits(px: Float, unitPx: Float): Int =
-        (px / unitPx / step).roundToInt() * step
+        if (unitPx <= 0f || step <= 0) 0 else (px / unitPx / step).roundToInt() * step
 
     // 列 → x(dp)。ページごとに左右8dpの余白を挟む
     fun colXdp(col: Int): Float {
@@ -51,6 +51,7 @@ internal data class HomeGridMetrics(
 
     // コンテンツx(px) → 連続サブカラム。ページの余白/ギャップは近いページ端へ寄せる
     fun xPxToColF(xPx: Float): Float {
+        if (unitWpx <= 0f) return 0f
         if (pageWpx <= 0f) return ((xPx - 8f * density) / unitWpx).coerceIn(0f, (totalCols * sub).toFloat())
         val pg = floor(xPx / pageWpx).toInt()
         val raw = when {

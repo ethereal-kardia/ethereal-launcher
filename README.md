@@ -1,6 +1,6 @@
 # Ethereal Launcher
 
-自作のAndroid用ホームアプリ（ランチャー）。Kotlin + Jetpack Compose 製、広告なし・テレメトリなし。現在 v0.83.0。
+自作のAndroid用ホームアプリ（ランチャー）。Kotlin + Jetpack Compose 製、広告なし・テレメトリなし。現在 v0.95.0。
 
 ## 特徴（現状）
 
@@ -73,17 +73,17 @@
 - `AndroidManifest.xml` の `<queries>` に MAIN/LAUNCHER と APPWIDGET_UPDATE を宣言
 - 非表示アプリの無効化/有効化・一括アンインストールは `su`（Magisk 等）経由。権限が無い場合は失敗をトースト表示
 
-## 構成（全45ファイル・全ファイル <=500行ルール）
+## 構成（全46ファイル・全ファイル <=500行ルール）
 
 アーキテクチャ規約は `AGENTS.md` に定義。純粋ロジック・状態・UIレイヤーを責務別に分離し、全ソースファイルを500行以下に維持している。
 
 - **エントリ・ルート状態**: `MainActivity.kt`, `LauncherUi.kt`, `LauncherModels.kt`, `LauncherState.kt`, `LauncherWidgetBinder.kt`, `LauncherDialogs.kt`
-- **ホーム画面・グリッド**: `HomeContent.kt`, `HomeGrid.kt`, `HomeGridMath.kt`, `HomeGridPlacement.kt`, `HomeGridItemLayer.kt`, `HomeGridWidgetLayer.kt`, `HomeGridPendingWidget.kt`, `HomeGridGestures.kt`, `HomeGridEffects.kt`, `HomeGridOverlays.kt`, `Overview.kt`
+- **ホーム画面・グリッド**: `HomeClock.kt`, `HomeContent.kt`, `HomeGrid.kt`, `HomeGridMath.kt`, `HomeGridPlacement.kt`, `HomeGridItemLayer.kt`, `HomeGridWidgetLayer.kt`, `HomeGridPendingWidget.kt`, `HomeGridGestures.kt`, `HomeGridEffects.kt`, `HomeGridOverlays.kt`, `Overview.kt`
 - **ドック・ドロワー・セル**: `Dock.kt`, `DockStore.kt`, `DrawerUi.kt`, `LauncherGrid.kt`, `AppCells.kt`
 - **ウィジェット**: `WidgetHostManager.kt`, `WidgetComponents.kt`, `WidgetPreview.kt`, `WidgetPickerDialog.kt`
 - **ダイアログ・設定**: `ScrimDialog.kt`, `DialogComponents.kt`, `HomeMenu.kt`, `SettingsDialog.kt`, `HiddenAppsDialog.kt`
 - **永続化・ユーティリティ**: `SettingsStore.kt`, `HomeLayoutStore.kt`, `Favorites.kt`, `Folders.kt`, `RecentStore.kt`, `DrawerOrderStore.kt`, `AppRepository.kt`, `AppAdmin.kt`, `AppVisibility.kt`, `SearchUtil.kt`, `BackupManager.kt`, `UpdateChecker.kt`, `ScreenLockService.kt`, `ShortcutsHelper.kt`
-- **JUnit 4 単体テスト (`app/src/test/`)**: `HomeGridMathTest.kt`, `SearchUtilTest.kt`, `UpdateCheckerTest.kt`, `DockMathTest.kt`, `HomeLayoutStoreTest.kt`
+- **JUnit 4 単体テスト (`app/src/test/`)**: 全11スイート（`AppAdminTest.kt`, `DockMathTest.kt`, `DrawerOrderTest.kt`, `FoldersTest.kt`, `HomeGridMathTest.kt`, `HomeGridPlacementTest.kt`, `HomeLayoutStoreTest.kt`, `SearchUtilTest.kt`, `SettingsStoreTest.kt`, `UpdateCheckerTest.kt`, `WidgetHostManagerTest.kt`）
 
 ## ビルド・テスト
 
