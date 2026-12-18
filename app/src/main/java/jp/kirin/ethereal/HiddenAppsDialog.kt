@@ -2,22 +2,18 @@ package jp.kirin.ethereal
 
 import android.widget.Toast
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,11 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -245,7 +239,7 @@ fun HiddenAppsDialog(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                if (selecting) "選択中: ${selected.size}件" else "非表示: ${hiddenKeys.size}件",
+                if (selecting) "選択中: ${selected.size}件" else "非表示: ${apps.count { hiddenKeys.contains(it.component.flattenToString()) }}件",
                 color = DDim, fontSize = 12.sp, modifier = Modifier.weight(1f)
             )
             if (selecting) {
@@ -290,6 +284,14 @@ fun HiddenAppsDialog(
                 fontSize = 12.sp,
                 color = DDanger,
                 modifier = Modifier.padding(bottom = 2.dp)
+            )
+        }
+        if (tokens.isNotEmpty() && disabledFiltered.isEmpty() && filtered.isEmpty()) {
+            Text(
+                "一致するアプリがない",
+                fontSize = 13.sp,
+                color = DDim,
+                modifier = Modifier.padding(vertical = 12.dp)
             )
         }
         LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {

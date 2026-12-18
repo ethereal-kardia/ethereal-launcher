@@ -2,25 +2,6 @@ package jp.kirin.ethereal
 
 import android.appwidget.AppWidgetHostView
 import android.content.Context
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 
 
@@ -93,11 +74,8 @@ internal fun computeHomeGridLayout(
         val dragged = dragRects[id]
         val baseRect = dragged ?: widgetManager.gridRect(id, landscape)
         val rect: WidgetGrid = if (baseRect != null) {
-            val sx = baseRect.spanX.coerceIn(1, columns * sub)
-            val sy = baseRect.spanY.coerceIn(1, 16 * sub)
-            val c = baseRect.col.coerceIn(0, (totalCols * sub - sx).coerceAtLeast(0))
-            val fixed = WidgetGrid(c, baseRect.row.coerceAtLeast(0), sx, sy)
-            if (dragged != null || fitsFree(fixed)) fixed else findFree(sx, sy, currentPage)
+            val fixed = clampWidgetRect(baseRect, columns, totalCols, sub)
+            if (dragged != null || fitsFree(fixed)) fixed else findFree(fixed.spanX, fixed.spanY, currentPage)
         } else {
             findFree(defSX, defSY, currentPage)
         }
@@ -126,51 +104,16 @@ internal fun computeHomeGridLayout(
             }
         }
         if (!found && homeDrop != null && itemKey == homeDrop.itemKey) {
-            var bestC = -1
-            var bestR = -1
-            var bestD = Float.MAX_VALUE
-            val maxScanR = maxOf(rowsMin * 2, 24)
-            for (r in 0..maxScanR) {
-                for (c in 0 until totalCols) {
-                    if (occupied.contains(r * 1000L + c)) continue
-                    val dc = (c - dropCol0).toFloat()
-                    val dr = (r - dropRow0).toFloat()
-                    val dist = dc * dc + dr * dr * 1.4f
-                    if (dist < bestD) { bestD = dist; bestC = c; bestR = r }
-                }
-            }
-            if (bestC >= 0) {
-                pc = bestC; pr = bestR; found = true
-                dropMemo[0] = bestC; dropMemo[1] = bestR
+            val best = findNearestFreeCell(occupied, totalCols, rowsMin, dropCol0, dropRow0)
+            if (best != null) {
+                pc = best.first; pr = best.second; found = true
+                dropMemo[0] = best.first; dropMemo[1] = best.second
             }
         }
         if (!found) {
-            val pageRows = rowsMin.coerceAtLeast(1)
-            var band = 0
-            while (!found && band < 100) {
-                for (pg in 0 until pageCount) {
-                    for (r in band * pageRows until (band + 1) * pageRows) {
-                        for (c in pg * columns until (pg + 1) * columns) {
-                            if (!occupied.contains(r * 1000L + c)) {
-                                pc = c; pr = r; found = true; break
-                            }
-                        }
-                        if (found) break
-                    }
-                    if (found) break
-                }
-                band++
-            }
-            if (!found) {
-                var r = 0
-                while (!found && r < 500) {
-                    for (c in 0 until totalCols) {
-                        if (!occupied.contains(r * 1000L + c)) {
-                            pc = c; pr = r; found = true; break
-                        }
-                    }
-                    r++
-                }
+            val next = findNextFreeCellInBands(occupied, columns, pageCount, totalCols, rowsMin)
+            if (next != null) {
+                pc = next.first; pr = next.second; found = true
             }
         }
         occupied.add(pr * 1000L + pc)
@@ -182,4 +125,64 @@ internal fun computeHomeGridLayout(
         if (bottomCell > maxRow) maxRow = bottomCell
     }
     return HomeGridLayoutResult(effective, placements, maxRow)
+}
+
+/** ウィジェット矩形を画面列数・サブグリッド境界内へ丸める純粋関数 */
+internal fun clampWidgetRect(baseRect: WidgetGrid, columns: Int, totalCols: Int, sub: Int): WidgetGrid {
+    val sx = baseRect.spanX.coerceIn(1, (columns * sub).coerceAtLeast(1))
+    val sy = baseRect.spanY.coerceIn(1, (16 * sub).coerceAtLeast(1))
+    val c = baseRect.col.coerceIn(0, (totalCols * sub - sx).coerceAtLeast(0))
+    return WidgetGrid(c, baseRect.row.coerceAtLeast(0), sx, sy)
+}
+
+/** ドロップ座標 (dropCol0, dropRow0) に最も近い空きセルを返す純粋関数 */
+internal fun findNearestFreeCell(
+    occupied: Set<Long>,
+    totalCols: Int,
+    rowsMin: Int,
+    dropCol0: Int,
+    dropRow0: Int
+): Pair<Int, Int>? {
+    if (totalCols <= 0) return null
+    var bestC = -1
+    var bestR = -1
+    var bestD = Float.MAX_VALUE
+    val maxScanR = maxOf(rowsMin * 2, dropRow0 + 4, 24)
+    for (r in 0..maxScanR) {
+        for (c in 0 until totalCols) {
+            if (occupied.contains(r * 1000L + c)) continue
+            val dc = (c - dropCol0).toFloat()
+            val dr = (r - dropRow0).toFloat()
+            val dist = dc * dc + dr * dr * 1.4f
+            if (dist < bestD) { bestD = dist; bestC = c; bestR = r }
+        }
+    }
+    return if (bestC >= 0) bestC to bestR else null
+}
+
+/** ページごとの帯域（rowsMin行単位）を優先して次の空きセルを探す純粋関数 */
+internal fun findNextFreeCellInBands(
+    occupied: Set<Long>,
+    columns: Int,
+    pageCount: Int,
+    totalCols: Int,
+    rowsMin: Int
+): Pair<Int, Int>? {
+    if (columns <= 0 || pageCount <= 0 || totalCols <= 0) return null
+    val pageRows = rowsMin.coerceAtLeast(1)
+    for (band in 0 until 100) {
+        for (pg in 0 until pageCount) {
+            for (r in band * pageRows until (band + 1) * pageRows) {
+                for (c in pg * columns until (pg + 1) * columns) {
+                    if (!occupied.contains(r * 1000L + c)) return c to r
+                }
+            }
+        }
+    }
+    for (r in 0 until 500) {
+        for (c in 0 until totalCols) {
+            if (!occupied.contains(r * 1000L + c)) return c to r
+        }
+    }
+    return null
 }
