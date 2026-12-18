@@ -371,6 +371,7 @@ internal fun HomeGridWidgetLayer(
                                         dragFreeW[id] = Offset(dxCanvas, dyCanvas)
                                         val cand = metrics.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
                                         val cRes = evaluateWidgetConflict(cand, id, latestRects, iconCells, sub)
+                                        if (cand != lastCand) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         lastCand = cand
                                         if (cRes.hasConflict) {
                                             dragConflictWidget = id

@@ -192,18 +192,24 @@ fun HomeDock(
                             if (from >= 0) {
                                 val own = itemBounds[hitKey]?.center
                                 if (own != null) {
-                                    for (adj in listOf(from - 1, from + 1)) {
-                                        if (adj !in 0 until curKeys.size) continue
-                                        val nb = itemBounds[curKeys[adj]]?.center ?: continue
-                                        val ownD = (own - finger).getDistance()
-                                        val nbD = (nb - finger).getDistance()
-                                        if (ownD - nbD > cellPx * 0.35f) {
-                                            curKeys = curKeys.toMutableList().also {
-                                                it.remove(hitKey); it.add(adj, hitKey)
-                                            }
-                                            localKeys = curKeys
-                                            break
+                                    // 1段・多段どちらのドックでも上下左右の最近傍アイテムへ自然に入れ替え
+                                    val ownD = (own - finger).getDistance()
+                                    var bestIdx = -1
+                                    var bestGain = cellPx * 0.35f
+                                    for (idx in curKeys.indices) {
+                                        if (idx == from) continue
+                                        val nb = itemBounds[curKeys[idx]]?.center ?: continue
+                                        val gain = ownD - (nb - finger).getDistance()
+                                        if (gain > bestGain) {
+                                            bestGain = gain
+                                            bestIdx = idx
                                         }
+                                    }
+                                    if (bestIdx >= 0) {
+                                        curKeys = curKeys.toMutableList().also {
+                                            it.remove(hitKey); it.add(bestIdx, hitKey)
+                                        }
+                                        localKeys = curKeys
                                     }
                                 }
                             }

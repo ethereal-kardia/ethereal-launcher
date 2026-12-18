@@ -127,4 +127,32 @@ class HomeGridMathTest {
         assertEquals(16, fallback.col)
         assertEquals(4, fallback.row)
     }
+
+    @Test
+    fun evaluateWidgetConflict_and_computeWidgetDragCandidate_and_fmtUnits() {
+        val rects = mapOf(
+            1 to WidgetGrid(0, 0, 4, 4),
+            2 to WidgetGrid(4, 0, 4, 4)
+        )
+        val icons = setOf(1000L) // row=1, col=0
+        val hitWidget = evaluateWidgetConflict(WidgetGrid(4, 0, 4, 4), selfId = 1, rects = rects, iconCells = icons, sub = 4)
+        assertTrue(hitWidget.hasConflict)
+        assertEquals(2, hitWidget.partnerId)
+        assertFalse(hitWidget.hitsIcon)
+
+        val hitIcon = evaluateWidgetConflict(WidgetGrid(0, 4, 4, 4), selfId = 1, rects = rects, iconCells = icons, sub = 4)
+        assertTrue(hitIcon.hasConflict)
+        assertEquals(null, hitIcon.partnerId)
+        assertTrue(hitIcon.hitsIcon)
+
+        val m = sampleMetrics(step = 2, pageCount = 2)
+        val moved = m.computeWidgetDragCandidate(WidgetGrid(0, 0, 4, 4), dxCanvas = 96f * 1.5f, dyCanvas = 48f * 1.5f, totalColsUnits = 32)
+        assertEquals(4, moved.col)
+        assertEquals(2, moved.row)
+
+        assertEquals("1", fmtUnits(1.0f))
+        assertEquals("1.5", fmtUnits(1.5f))
+        assertEquals("1.25", fmtUnits(1.25f))
+        assertEquals("2", fmtUnits(1.9999f))
+    }
 }

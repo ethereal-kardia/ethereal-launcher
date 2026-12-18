@@ -10,6 +10,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -371,16 +373,38 @@ fun DrawerContent(
                     modifier = Modifier.fillMaxSize()
                 )
                 if (indexGroups.isNotEmpty() && !editMode) {
+                    var activeIndexChar by remember { mutableStateOf<String?>(null) }
+                    var indexBarHeight by remember { mutableIntStateOf(1) }
                     Column(
                         Modifier.align(Alignment.CenterEnd).padding(end = 2.dp)
                             .background(Color(0x99000000), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 3.dp, vertical = 4.dp),
+                            .padding(horizontal = 3.dp, vertical = 4.dp)
+                            .onSizeChanged { indexBarHeight = it.height.coerceAtLeast(1) }
+                            .pointerInput(indexGroups) {
+                                fun jumpAt(y: Float) {
+                                    val i = ((y / indexBarHeight.toFloat()) * indexGroups.size)
+                                        .toInt().coerceIn(0, indexGroups.lastIndex)
+                                    val (ch, targetIdx) = indexGroups[i]
+                                    if (activeIndexChar != ch) {
+                                        activeIndexChar = ch
+                                        scope.launch { gridState.scrollToItem(targetIdx) }
+                                    }
+                                }
+                                detectVerticalDragGestures(
+                                    onDragStart = { off -> jumpAt(off.y) },
+                                    onDragEnd = { activeIndexChar = null },
+                                    onDragCancel = { activeIndexChar = null }
+                                ) { change, _ ->
+                                    change.consume()
+                                    jumpAt(change.position.y)
+                                }
+                            },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         indexGroups.forEach { (g, idx) ->
                             Text(
                                 g,
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = if (activeIndexChar == g) Color(0xFF7FE3EE) else Color.White.copy(alpha = 0.85f),
                                 fontSize = 10.sp,
                                 modifier = Modifier.clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -388,6 +412,17 @@ fun DrawerContent(
                                 ) { scope.launch { gridState.animateScrollToItem(idx) } }
                                     .padding(horizontal = 3.dp, vertical = 1.dp)
                             )
+                        }
+                    }
+                    activeIndexChar?.let { ch ->
+                        Box(
+                            Modifier.align(Alignment.Center)
+                                .size(72.dp)
+                                .background(Color(0xDD18222A), androidx.compose.foundation.shape.CircleShape)
+                                .border(1.5.dp, Color(0xFF3FB8C9), androidx.compose.foundation.shape.CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(ch, color = Color(0xFF7FE3EE), fontSize = 28.sp)
                         }
                     }
                 }
