@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Process
+import android.widget.Toast
 
 data class AppShortcut(val id: String, val label: String, val icon: Drawable?)
 
@@ -13,7 +14,7 @@ data class AppShortcut(val id: String, val label: String, val icon: Drawable?)
 object ShortcutsHelper {
     fun shortcuts(ctx: Context, packageName: String): List<AppShortcut> = runCatching {
         val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
-        if (la == null) return@runCatching emptyList<AppShortcut>()
+        if (la == null || !la.hasShortcutHostPermission()) return@runCatching emptyList<AppShortcut>()
         val query = LauncherApps.ShortcutQuery()
             .setPackage(packageName)
             .setQueryFlags(
@@ -34,10 +35,16 @@ object ShortcutsHelper {
             .take(6)
     }.getOrDefault(emptyList())
 
-    fun launch(ctx: Context, packageName: String, shortcutId: String) {
-        runCatching {
-            val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return
+    fun launch(ctx: Context, packageName: String, shortcutId: String): Boolean {
+        val ok = runCatching {
+            val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return false
+            if (!la.hasShortcutHostPermission()) return false
             la.startShortcut(packageName, shortcutId, null as Rect?, null as Bundle?, Process.myUserHandle())
+            true
+        }.getOrDefault(false)
+        if (!ok) {
+            Toast.makeText(ctx, "ショートカットを開けなかった", Toast.LENGTH_SHORT).show()
         }
+        return ok
     }
 }

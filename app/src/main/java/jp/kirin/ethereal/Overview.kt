@@ -68,8 +68,7 @@ private fun MiniOverviewIcon(app: AppEntry, modifier: Modifier = Modifier, size:
 @Composable
 fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> Unit) {
     val snap = HomeOverviewBus.snapshot ?: return
-    val thumbW = if (snap.landscape) 132f else 88f
-    val thumbH = if (snap.landscape) 84f else 140f
+    val (thumbW, thumbH) = overviewThumbSize(snap.landscape)
     val cols = snap.columns.coerceAtLeast(1)
     val rows = snap.rows.coerceAtLeast(1)
     val sub = snap.sub.coerceAtLeast(1)
@@ -114,7 +113,7 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
                 pageItems.forEach { it ->
                     val c = it.col % cols
                     val r = it.row.coerceIn(0, rows - 1)
-                    val iw = minOf(thumbW / cols, thumbH / rows) * 0.62f
+                    val iw = overviewIconSize(thumbW, thumbH, cols, rows)
                     val x = (c * thumbW / cols + (thumbW / cols - iw) / 2f).dp
                     val y = (r * thumbH / rows + (thumbH / rows - iw) / 2f).dp
                         if (it.key.startsWith("folder:")) {
@@ -144,4 +143,20 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
             }
         }
     }
+}
+
+/** 画面の向きに応じたオーバービューサムネイル寸法(dp)を返す純粋関数 */
+internal fun overviewThumbSize(landscape: Boolean): Pair<Float, Float> =
+    if (landscape) 132f to 84f else 88f to 140f
+
+/** サムネイル内で縦横どちらのセルにも収まるアイコンサイズ(dp)を返す純粋関数 */
+internal fun overviewIconSize(thumbW: Float, thumbH: Float, cols: Int, rows: Int): Float =
+    minOf(thumbW / cols.coerceAtLeast(1), thumbH / rows.coerceAtLeast(1)) * 0.62f
+
+/** アイコンとウィジェット双方の下端を含めたオーバービュー必要行数を計算する純粋関数 */
+internal fun computeOverviewRows(rowsMin: Int, itemMaxRow: Int?, widgets: Collection<WidgetGrid>, sub: Int): Int {
+    val safeSub = sub.coerceAtLeast(1)
+    val itemRows = if (itemMaxRow != null) itemMaxRow + 1 else 0
+    val widgetRows = widgets.maxOfOrNull { (it.row + it.spanY + safeSub - 1) / safeSub } ?: 0
+    return maxOf(rowsMin.coerceAtLeast(1), itemRows, widgetRows)
 }

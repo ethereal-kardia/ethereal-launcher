@@ -1,0 +1,30 @@
+package jp.kirin.ethereal
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OverviewMathTest {
+
+    @Test
+    fun overviewThumbSize_flipsAspectForLandscape() {
+        val (pw, ph) = overviewThumbSize(false)
+        val (lw, lh) = overviewThumbSize(true)
+        assertTrue(ph > pw)
+        assertTrue(lw > lh)
+    }
+
+    @Test
+    fun overviewIconSize_fitsBothAxes() {
+        // 横画面・高密度行数でも縦セル高を超えない
+        val sz = overviewIconSize(thumbW = 132f, thumbH = 84f, cols = 4, rows = 10)
+        assertTrue(sz <= 84f / 10f)
+    }
+
+    @Test
+    fun computeOverviewRows_includesWidgetBottomRows() {
+        val widgets = listOf(WidgetGrid(col = 0, row = 20, spanX = 8, spanY = 12)) // bottom sub-row 32 => cell row 8
+        assertEquals(8, computeOverviewRows(rowsMin = 5, itemMaxRow = 3, widgets = widgets, sub = 4))
+        assertEquals(6, computeOverviewRows(rowsMin = 5, itemMaxRow = 5, widgets = emptyList(), sub = 4))
+    }
+}

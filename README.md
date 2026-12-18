@@ -1,6 +1,6 @@
 # Ethereal Launcher
 
-自作のAndroid用ホームアプリ（ランチャー）。Kotlin + Jetpack Compose 製、広告なし・テレメトリなし。現在 v0.98.0。
+自作のAndroid用ホームアプリ（ランチャー）。Kotlin + Jetpack Compose 製、広告なし・テレメトリなし。現在 v0.99.0。
 
 ## 特徴（現状）
 
@@ -83,7 +83,7 @@
 - **ウィジェット**: `WidgetHostManager.kt`, `WidgetComponents.kt`, `WidgetPreview.kt`, `WidgetPickerDialog.kt`
 - **ダイアログ・設定**: `ScrimDialog.kt`, `DialogComponents.kt`, `HomeMenu.kt`, `SettingsDialog.kt`, `HiddenAppsDialog.kt`
 - **永続化・ユーティリティ**: `SettingsStore.kt`, `HomeLayoutStore.kt`, `Favorites.kt`, `Folders.kt`, `RecentStore.kt`, `DrawerOrderStore.kt`, `AppRepository.kt`, `AppAdmin.kt`, `AppVisibility.kt`, `SearchUtil.kt`, `BackupManager.kt`, `UpdateChecker.kt`, `ScreenLockService.kt`, `ShortcutsHelper.kt`
-- **JUnit 4 単体テスト (`app/src/test/`)**: 全12スイート（`AppAdminTest.kt`, `DockMathTest.kt`, `DrawerOrderTest.kt`, `FoldersTest.kt`, `HomeGridMathTest.kt`, `HomeGridPlacementTest.kt`, `HomeLayoutStoreTest.kt`, `SearchUtilTest.kt`, `SettingsStoreTest.kt`, `StoreSanitizeTest.kt`, `UpdateCheckerTest.kt`, `WidgetHostManagerTest.kt`）
+- **JUnit 4 単体テスト (`app/src/test/`)**: 全13スイート（`AppAdminTest.kt`, `DockMathTest.kt`, `DrawerOrderTest.kt`, `FoldersTest.kt`, `HomeGridMathTest.kt`, `HomeGridPlacementTest.kt`, `HomeLayoutStoreTest.kt`, `OverviewMathTest.kt`, `SearchUtilTest.kt`, `SettingsStoreTest.kt`, `StoreSanitizeTest.kt`, `UpdateCheckerTest.kt`, `WidgetHostManagerTest.kt`）
 
 ## ビルド・テスト
 
