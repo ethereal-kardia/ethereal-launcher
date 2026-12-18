@@ -249,6 +249,12 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     }
 
     fun addWidgetOrToast(id: Int) {
+        // 配置先を決めていないウィジェットが浮いている間に別のを追加すると、先のやつが勝手に自動配置されてしまう
+        if (pendingNewWidget != null) {
+            widgetManager.discard(id)
+            widgetToast("先に配置中のウィジェットを置いてください")
+            return
+        }
         if (widgetManager.addView(id)) {
             pendingNewWidget = id
             widgetTick++
