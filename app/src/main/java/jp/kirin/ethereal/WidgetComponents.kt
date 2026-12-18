@@ -1,0 +1,286 @@
+package jp.kirin.ethereal
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
+/**
+ * ウィジェット編集モードのリサイズハンドル。
+ * dirH: -1=左辺, 1=右辺, 0=無し / dirV: -1=上辺, 1=下辺, 0=無し。
+ */
+@Composable
+internal fun BoxScope.WidgetResizeHandle(
+    id: Int,
+    dirH: Int,
+    dirV: Int,
+    alignment: Alignment,
+    w: Dp,
+    h: Dp,
+    unitWpx: Float,
+    unitHpx: Float,
+    step: Int,
+    latestColumns: IntArray,
+    latestRects: Map<Int, WidgetGrid>,
+    iconBlocked: (WidgetGrid) -> Boolean,
+    dragRects: MutableMap<Int, WidgetGrid>,
+    haptic: HapticFeedback,
+    onConflict: (Boolean, Int?) -> Unit,
+    onStart: () -> Unit,
+    onEnd: () -> Unit,
+    onCommit: (WidgetGrid?, WidgetGrid) -> Unit
+) {
+    Box(
+        Modifier.align(alignment).size(w, h)
+            .background(Color(0xFF7FE3EE).copy(alpha = 0.9f), RoundedCornerShape(50))
+            .semantics {
+                val hLabel = when { dirH < 0 -> "左"; dirH > 0 -> "右"; else -> "中" }
+                val vLabel = when { dirV < 0 -> "上"; dirV > 0 -> "下"; else -> "中" }
+                contentDescription = "サイズ変更($hLabel$vLabel)"
+            }
+            .pointerInput(id, dirH, dirV, unitWpx, unitHpx, step) {
+                var lastStepKey = ""
+                var start: WidgetGrid? = null
+                var accX = 0f
+                var accY = 0f
+                detectDragGestures(
+                    onDragStart = {
+                        start = dragRects[id] ?: latestRects[id]
+                        accX = 0f
+                        accY = 0f
+                        onStart()
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onDrag = { change, drag ->
+                        val st = start ?: return@detectDragGestures
+                        change.consume()
+                        accX += drag.x
+                        accY += drag.y
+                        val cols = latestColumns[0]
+                        val dX = (accX / unitWpx / step).roundToInt() * step
+                        val dY = (accY / unitHpx / step).roundToInt() * step
+                        var c = st.col
+                        var sx = st.spanX
+                        var r = st.row
+                        var sy = st.spanY
+                        if (dirH > 0) {
+                            sx = (st.spanX + dX).coerceIn(1, (cols - st.col).coerceAtLeast(1))
+                        } else if (dirH < 0) {
+                            val nc = (st.col + dX).coerceIn(0, st.col + st.spanX - 1)
+                            c = nc
+                            sx = st.col + st.spanX - nc
+                        }
+                        if (dirV > 0) {
+                            sy = (st.spanY + dY).coerceIn(1, 16 * GRID_SUB)
+                        } else if (dirV < 0) {
+                            val nr = (st.row + dY).coerceIn(0, st.row + st.spanY - 1)
+                            r = nr
+                            sy = st.row + st.spanY - nr
+                        }
+                        val cand = WidgetGrid(c, r, sx, sy)
+                        val conflict = latestRects.any { (oid, o) ->
+                            oid != id &&
+                                cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
+                                cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
+                        } || iconBlocked(cand)
+                        if (conflict) {
+                            val partner = latestRects.entries.firstOrNull { (oid, o) ->
+                                oid != id &&
+                                    cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
+                                    cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
+                            }?.key
+                            onConflict(true, partner)
+                        } else {
+                            onConflict(false, null)
+                            dragRects[id] = cand
+                            // 1マス拡縮するたびに軽い触覚フィードバック
+                            val stepKey = "${cand.col},${cand.row},${cand.spanX},${cand.spanY}"
+                            if (stepKey != lastStepKey) {
+                                lastStepKey = stepKey
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                    },
+                    onDragEnd = {
+                        onConflict(false, null)
+                        onEnd()
+                        val cur = dragRects[id]
+                        if (cur != null && cur != start) onCommit(start, cur)
+                    },
+                    onDragCancel = {
+                        onConflict(false, null)
+                        onEnd()
+                        start?.let { dragRects[id] = it }
+                    }
+                )
+            }
+    )
+}
+
+/**
+ * AppWidgetHostView を包み、ウィジェット本体がタッチを消費しても長押しを検知する Android 側ラッパー。
+ * 長押し確定時は子へ ACTION_CANCEL を送ってウィジェット側の長押し処理を止め、以降のイベントを消費する。
+ */
+internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
+    var onLongPress: (() -> Unit)? = null
+    // 指が乗っているか（DOWN〜UP/CANCEL）を親へ通知
+    var onTouchActive: ((Boolean) -> Unit)? = null
+    // 編集中か（true の間は子ウィジェットへタッチを渡さない）
+    var editingActive: (() -> Boolean)? = null
+    // 編集中にタップされた → 選択をこのウィジェットに切り替える
+    var onTapInEditing: (() -> Unit)? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val timeout = ViewConfiguration.getLongPressTimeout().toLong()
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private var downX = 0f
+    private var downY = 0f
+    private var armed = false
+    private var fired = false
+    private var suppressed = false
+    // 0=未確定, 1=親へ委譲(横スワイプまたは非スクロール縦スワイプ), 2=子ウィジェット内スクロール優先
+    private var gestureMode = 0
+
+    private fun canAnyChildScrollVertically(v: View, dir: Int): Boolean {
+        if (v !== this && v.canScrollVertically(dir)) return true
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                if (canAnyChildScrollVertically(v.getChildAt(i), dir)) return true
+            }
+        }
+        return false
+    }
+
+    private fun cancelChild(ev: MotionEvent) {
+        val cancel = MotionEvent.obtain(ev)
+        cancel.action = MotionEvent.ACTION_CANCEL
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+    }
+
+    private val fire = Runnable {
+        if (armed && !fired) {
+            fired = true
+            // 長押しドラッグ確定時のみ親のスクロールを抑止する
+            onTouchActive?.invoke(true)
+            parent?.requestDisallowInterceptTouchEvent(true)
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            // ウィジェット側に押下継続をキャンセルさせる
+            if (!suppressed) {
+                val cancel = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, downX, downY, 0)
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+            }
+            onLongPress?.invoke()
+        }
+    }
+
+    private fun disarm() {
+        armed = false
+        handler.removeCallbacks(fire)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                armed = true
+                fired = false
+                gestureMode = 0
+                suppressed = editingActive?.invoke() == true
+                handler.removeCallbacks(fire)
+                if (suppressed) {
+                    // 編集中: 子に渡さず、長押しでドラッグ開始／タップで選択切替のみ受け付ける
+                    onTouchActive?.invoke(true)
+                    handler.postDelayed(fire, timeout)
+                    return true
+                }
+                handler.postDelayed(fire, timeout)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (suppressed) return true
+                if (fired) return true
+                if (gestureMode == 1) return false
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                if (gestureMode == 0 && (abs(dx) > slop || abs(dy) > slop)) {
+                    disarm()
+                    if (abs(dx) > abs(dy)) {
+                        // 横スワイプ: 即座に子ウィジェットをキャンセルし、親の横ページ送りへ委譲
+                        gestureMode = 1
+                        cancelChild(ev)
+                        onTouchActive?.invoke(false)
+                        parent?.requestDisallowInterceptTouchEvent(false)
+                        return false
+                    } else {
+                        // 縦スワイプ: 子ウィジェットが縦スクロール可能な場合のみ優先、そうでなければ親へ委譲
+                        val dir = if (dy < 0f) 1 else -1
+                        if (canAnyChildScrollVertically(this, dir)) {
+                            gestureMode = 2
+                            onTouchActive?.invoke(true)
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                        } else {
+                            gestureMode = 1
+                            cancelChild(ev)
+                            onTouchActive?.invoke(false)
+                            parent?.requestDisallowInterceptTouchEvent(false)
+                            return false
+                        }
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val wasPassedToParent = (gestureMode == 1)
+                disarm()
+                gestureMode = 0
+                onTouchActive?.invoke(false)
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (suppressed) {
+                    suppressed = false
+                    if (fired) {
+                        fired = false
+                    } else if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                        onTapInEditing?.invoke()
+                    }
+                    return true
+                }
+                if (fired) {
+                    fired = false
+                    return true
+                }
+                if (wasPassedToParent) return false
+            }
+        }
+        if (fired) return true // 長押し確定後のイベントはウィジェットに渡さない
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onDetachedFromWindow() {
+        disarm()
+        onTouchActive?.invoke(false)
+        super.onDetachedFromWindow()
+    }
+}

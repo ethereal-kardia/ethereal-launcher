@@ -184,46 +184,35 @@ fun HomeGrid(
         val totalCols = columns * pageCount
         val viewportWdp = maxWidth
         val cellWdp = max(1f, ((maxWidth - 16.dp) / columns).value)
-        val cellWpx = cellWdp * density
-        val cellHpx = cellHdp * density
-        // サブグリッド: 1セルを GRID_SUB 分割し、配置/サイズはサブ単位の整数で扱う
         val sub = GRID_SUB
         val step = subgridStep.coerceIn(1, sub) // スナップ単位（1=1/4セル, 2=1/2セル, 4=1セル）
-        val unitWdp = cellWdp / sub
-        val unitHdp = cellHdp / sub
-        val unitWpx = cellWpx / sub
-        val unitHpx = cellHpx / sub
-        fun snapUnits(px: Float, unitPx: Float): Int = (px / unitPx / step).roundToInt() * step
-
-        // 1ページ内のカラム数（セル/サブ単位）とページ幅
-        val perPageUnits = columns * sub
+        val metrics = HomeGridMetrics(
+            viewportWdp = viewportWdp.value,
+            cellWdp = cellWdp,
+            cellHdp = cellHdp,
+            columns = columns,
+            pageCount = pageCount,
+            totalCols = totalCols,
+            sub = sub,
+            step = step,
+            density = density
+        )
+        val cellWpx = metrics.cellWpx
+        val cellHpx = metrics.cellHpx
+        val unitWdp = metrics.unitWdp
+        val unitHdp = metrics.unitHdp
+        val unitWpx = metrics.unitWpx
+        val unitHpx = metrics.unitHpx
+        val perPageUnits = metrics.perPageUnits
         val perPageCells = columns
-        val pageWpx = viewportWdp.value * density
-        // 列 → x(dp)。ページごとに左右8dpの余白を挟む（2ページ目以降が左へ8dp食い込むのを防ぐ）
-        fun colXdp(col: Int): Float {
-            val pg = col / perPageUnits
-            return pg * viewportWdp.value + 8f + (col - pg * perPageUnits) * unitWdp
-        }
-        fun colXpx(col: Int): Float = colXdp(col) * density
-        fun cellColXdp(col: Int): Float = colXdp(col * sub)
-        fun cellColXpx(col: Int): Float = colXpx(col * sub)
-        // コンテンツx(px) → 連続サブカラム。ページの余白/ギャップは近いページ端へ寄せる
-        fun xPxToColF(xPx: Float): Float {
-            if (pageWpx <= 0f) return ((xPx - 8f * density) / unitWpx).coerceIn(0f, (totalCols * sub).toFloat())
-            val pg = kotlin.math.floor(xPx / pageWpx).toInt()
-            val raw = when {
-                pg < 0 -> (xPx - 8f * density) / unitWpx
-                pg >= pageCount -> (pageCount - 1) * perPageUnits +
-                    ((xPx - (pageCount - 1) * pageWpx - 8f * density) / unitWpx)
-                else -> pg * perPageUnits + ((xPx - pg * pageWpx - 8f * density) / unitWpx)
-            }
-            return raw.coerceIn(0f, (totalCols * sub).toFloat())
-        }
-        fun cellColFromXpx(xPx: Float): Int =
-            kotlin.math.floor(xPxToColF(xPx) / sub).toInt().coerceIn(0, (totalCols - 1).coerceAtLeast(0))
-        // ドラッグの移動量からスナップ後のサブカラムを求める（ページ間の余白ギャップも正しく跨ぐ）
-        fun snapColForDrag(startCol: Int, dxPx: Float): Int =
-            (xPxToColF(colXpx(startCol) + dxPx) / step).roundToInt() * step
+        val pageWpx = metrics.pageWpx
+        fun snapUnits(px: Float, unitPx: Float): Int = metrics.snapUnits(px, unitPx)
+        fun colXdp(col: Int): Float = metrics.colXdp(col)
+        fun colXpx(col: Int): Float = metrics.colXpx(col)
+        fun cellColXdp(col: Int): Float = metrics.cellColXdp(col)
+        fun cellColXpx(col: Int): Float = metrics.cellColXpx(col)
+        fun cellColFromXpx(xPx: Float): Int = metrics.cellColFromXpx(xPx)
+        fun snapColForDrag(startCol: Int, dxPx: Float): Int = metrics.snapColForDrag(startCol, dxPx)
         val dragRects = remember { mutableStateMapOf<Int, WidgetGrid>() }
         // ウィジェットのドラッグ中の指追従オフセット（px・キャンバス座標系。離した時にサブグリッドへスナップ）
         val dragFreeW = remember { mutableStateMapOf<Int, Offset>() }
@@ -340,46 +329,17 @@ fun HomeGrid(
         val occupied = HashSet<Long>()
 
         fun conflictPartnerOf(cand: WidgetGrid, self: Int): Int? =
-            latestRects.entries.firstOrNull { (oid, o) ->
-                oid != self &&
-                    cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
-                    cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-            }?.key
+            findConflictPartner(cand, self, latestRects)
 
         /**
          * 離指時に重なっていたら、相手ウィジェットを近くの空きマスへ押しのけて両方確定する。
          * 成功したら true（selfId は selfCand に、相手は空きマスに保存済み）。
          */
         fun displaceOnDrop(selfId: Int, selfCand: WidgetGrid): Boolean {
-            val partner = latestRects.entries.firstOrNull { (oid, o) ->
-                oid != selfId &&
-                    selfCand.col < o.col + o.spanX && selfCand.col + selfCand.spanX > o.col &&
-                    selfCand.row < o.row + o.spanY && selfCand.row + selfCand.spanY > o.row
-            } ?: return false
-            val pid = partner.key
-            val o = partner.value
-            val cols = latestColumns[0]
-            var best: WidgetGrid? = null
-            var bestD = Int.MAX_VALUE
-            for (rr in 0..(24 * sub) step sub) {
-                for (cc in 0..(cols - o.spanX) step sub) {
-                    val nr = WidgetGrid(cc, rr, o.spanX, o.spanY)
-                    if (nr.col < selfCand.col + selfCand.spanX && nr.col + nr.spanX > selfCand.col &&
-                        nr.row < selfCand.row + selfCand.spanY && nr.row + nr.spanY > selfCand.row) continue
-                    val bad = latestRects.any { (oid, oo) ->
-                        oid != selfId && oid != pid &&
-                            nr.col < oo.col + oo.spanX && nr.col + nr.spanX > oo.col &&
-                            nr.row < oo.row + oo.spanY && nr.row + nr.spanY > oo.row
-                    }
-                    if (bad) continue
-                    val d = kotlin.math.abs(rr - o.row) + kotlin.math.abs(cc - o.col)
-                    if (d < bestD) {
-                        bestD = d
-                        best = nr
-                    }
-                }
-            }
-            val spot = best ?: return false
+            val pid = findConflictPartner(selfCand, selfId, latestRects) ?: return false
+            val partnerRect = latestRects[pid] ?: return false
+            val spot = findDisplaceSpot(selfId, selfCand, pid, partnerRect, latestColumns[0], latestRects, sub)
+                ?: return false
             dragRects[pid] = spot
             widgetManager.setGridRect(pid, spot, landscape)
             dragRects[selfId] = selfCand
@@ -391,11 +351,7 @@ fun HomeGrid(
             r.col >= 0 && r.row >= 0 && r.spanX >= 1 && r.spanY >= 1 && r.col + r.spanX <= totalCols * sub
 
         fun overlapsAny(r: WidgetGrid, ignoreId: Int): Boolean =
-            effective.any { (id, o) ->
-                id != ignoreId &&
-                    r.col < o.col + o.spanX && r.col + r.spanX > o.col &&
-                    r.row < o.row + o.spanY && r.row + r.spanY > o.row
-            }
+            effective.any { (id, o) -> id != ignoreId && widgetsOverlap(r, o) }
 
         fun fitsFree(r: WidgetGrid): Boolean = inBounds(r) && !overlapsAny(r, -1)
 
@@ -412,43 +368,9 @@ fun HomeGrid(
             }
         }
 
-        // 空きマスを探す。複数ページ時はページ境界をまたがないよう preferPage を先に、
-        // 満杯なら他ページを順に探す（ウィジェットがページの継ぎ目で切れないように）。
-        fun findFree(sx: Int, sy: Int, preferPage: Int = -1): WidgetGrid {
-            val perPage = columns * sub
-            val w = sx.coerceIn(1, perPage)
-            if (pageCount > 1) {
-                // 現在ページ → 次のページ → 前のページ の順（ページが満杯なら隣のページへ流す）
-                // 1ページの高さは rowsMin 行ぶん（アイコン自動配置のページ帯と同じ）。そこに収まらなければ
-                // 次ページへ逃がし、全ページ満杯の時だけ下の無制限スキャンへフォールバックする。
-                val pageMaxRow = rowsMin.coerceAtLeast(1) * sub
-                val order = if (preferPage in 0 until pageCount) {
-                    listOf(preferPage) + ((preferPage + 1) until pageCount) + (0 until preferPage)
-                } else (0 until pageCount).toList()
-                if (sy <= pageMaxRow) {
-                    for (pg in order) {
-                        val c0 = pg * perPage
-                        var row = 0
-                        while (row + sy <= pageMaxRow) {
-                            for (col in c0..(c0 + perPage - w) step sub) {
-                                val cand = WidgetGrid(col, row, w, sy)
-                                if (fitsFree(cand)) return cand
-                            }
-                            row += sub
-                        }
-                    }
-                }
-            }
-            var row = 0
-            while (row < 500 * sub) {
-                for (col in 0..(totalCols * sub - w) step sub) {
-                    val cand = WidgetGrid(col, row, w, sy)
-                    if (fitsFree(cand)) return cand
-                }
-                row += sub
-            }
-            return WidgetGrid(0, row, w, sy)
-        }
+        // 空きマスを探す（HomeGridMath へ委譲）
+        fun findFree(sx: Int, sy: Int, preferPage: Int = -1): WidgetGrid =
+            findFreeWidgetSpot(sx, sy, preferPage, columns, pageCount, totalCols, rowsMin, sub, ::fitsFree)
 
         // ウィジェットの配置を決める（ドラッグ中 → 保存値 → 自動配置）
         widgetViews.forEach { hv ->
@@ -587,15 +509,7 @@ fun HomeGrid(
         placements.forEach { (_, k, pos) -> latestItemPositions[k] = pos[0] to pos[1] }
         iconCells.clear()
         placements.forEach { (_, _, pos) -> iconCells.add(pos[1] * 1000L + pos[0]) }
-        // ウィジェット矩形がアイコン/フォルダのセルに重なるか（新規ウィジェットはアイコンを押しのけない）
-        fun rectHitsIcon(g: WidgetGrid): Boolean {
-            val c0 = g.col / sub
-            val c1 = (g.col + g.spanX - 1) / sub
-            val r0 = g.row / sub
-            val r1 = (g.row + g.spanY - 1) / sub
-            for (rr in r0..r1) for (cc in c0..c1) if (iconCells.contains(rr * 1000L + cc)) return true
-            return false
-        }
+        fun rectHitsIcon(g: WidgetGrid): Boolean = rectHitsIcons(g, iconCells, sub)
 
         // ウィジェットへ実サイズを通知（リサイズ時に再通知）
         val layoutKey = effective.entries.joinToString(";") {
@@ -798,41 +712,32 @@ fun HomeGrid(
                                     val overNowW = overTrash(vpOrigin.x + c.position.x, vpOrigin.y + c.position.y)
                                     if (overNowW && !dragOverTrash) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                     dragOverTrash = overNowW
-                                    if (vy < edgePx) {
-                                        scrollState.dispatchRawDelta(-max(8f, (edgePx - vy) * 0.3f))
-                                    } else if (vy > vh - edgePx) {
-                                        scrollState.dispatchRawDelta(max(8f, (vy - (vh - edgePx)) * 0.3f))
-                                    }
-                                    if (pageCountState.value > 1) {
-                                        if (vx < edgePx) {
-                                            hScroll.dispatchRawDelta(-max(8f, (edgePx - vx) * 0.3f))
-                                        } else if (vx > pageWpx - edgePx) {
-                                            // 最終ページの端なら新しいページを自動追加（Nova風）
-                                            if (!widgetAddedPage && abs(hScroll.value - hScroll.maxValue) <= 2f && pageCountState.value < maxPages) {
+                                    autoScrollOnEdge(
+                                        vx = vx,
+                                        vy = vy,
+                                        pageWpx = pageWpx,
+                                        viewportHpx = vh,
+                                        density = density,
+                                        pageCount = pageCountState.value,
+                                        scrollState = scrollState,
+                                        hScroll = hScroll,
+                                        onRightEdgeAtEnd = {
+                                            if (!widgetAddedPage && pageCountState.value < maxPages) {
                                                 widgetAddedPage = true
                                                 addPageState.value()
                                             }
-                                            hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgePx)) * 0.3f))
                                         }
-                                    }
+                                    )
                                     val dx = c.position.x - down.position.x
                                     val dy = c.position.y - cy
                                     // グリッドにスナップさせず指に自由に追従（離した時にサブグリッドへスナップ）
                                     dragFreeW[wid] = Offset(dx, dy)
-                                    val cols = latestColumns[0]
-                                    val nc = (st.col + snapUnits(dx, unitWpx))
-                                        .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
-                                    val nr = (st.row + snapUnits(dy, unitHpx)).coerceAtLeast(0)
-                                    val cand = st.copy(col = nc, row = nr)
-                                    val conflict = latestRects.any { (oid, o) ->
-                                        oid != wid &&
-                                            cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
-                                            cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                                    }
+                                    val cand = metrics.computeWidgetDragCandidate(st, dx, dy, latestColumns[0])
+                                    val cRes = evaluateWidgetConflict(cand, wid, latestRects, iconCells, sub)
                                     dragLastCand[wid] = cand
-                                    if (conflict) {
+                                    if (cRes.hasConflict) {
                                         dragConflictWidget = wid
-                                        dragConflictPartner = conflictPartnerOf(cand, wid)
+                                        dragConflictPartner = cRes.partnerId
                                     } else {
                                         dragConflictWidget = null
                                         dragConflictPartner = null
@@ -1389,45 +1294,29 @@ fun HomeGrid(
                                                         accX += drag.x
                                                         accY += drag.y
                                                     }
-                                                    // 画面端に近づいたら自動スクロール
+                                                    // 画面端に近づいたら縦・横ページを自動スクロール（3系統共通ヘルパー）
                                                     val vpY = ((latestRects[id]?.row ?: st.row) * unitHpx) + startOff.y + accY - scrollState.value
                                                     dragOverTrash = overTrash(startRoot.x + startOff.x + accX, startRoot.y + startOff.y + accY)
-                                                    val vh = viewportHpx
-                                                    val edgePx = 72f * density
-                                                    if (vpY < edgePx) {
-                                                        scrollState.dispatchRawDelta(-max(8f, (edgePx - vpY) * 0.3f))
-                                                    } else if (vpY > vh - edgePx) {
-                                                        scrollState.dispatchRawDelta(max(8f, (vpY - (vh - edgePx)) * 0.3f))
-                                                    }
-                                                    // 画面端に近づいたら横ページも自動スクロール（編集ドラッグで別ページへ移動できる）
-                                                    if (rc != null && pageCount > 1 && pageWpx > 0f) {
-                                                        val vx = rc.x - vpOrigin.x - hScroll.value
-                                                        val edgeX = 72f * density
-                                                        if (vx < edgeX) {
-                                                            hScroll.dispatchRawDelta(-max(8f, (edgeX - vx) * 0.3f))
-                                                        } else if (vx > pageWpx - edgeX) {
-                                                            hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgeX)) * 0.3f))
-                                                        }
-                                                    }
-                                                    val cols = latestColumns[0]
+                                                    autoScrollOnEdge(
+                                                        vx = rc?.let { it.x - vpOrigin.x - hScroll.value },
+                                                        vy = vpY,
+                                                        pageWpx = pageWpx,
+                                                        viewportHpx = viewportHpx,
+                                                        density = density,
+                                                        pageCount = pageCount,
+                                                        scrollState = scrollState,
+                                                        hScroll = hScroll
+                                                    )
                                                     // キャンバス座標系での移動量（自動スクロール分も含める）
                                                     val dxCanvas = accX + (hScroll.value - hscroll0)
                                                     val dyCanvas = accY + (scrollState.value - scroll0)
                                                     dragFreeW[id] = Offset(dxCanvas, dyCanvas)
-                                                    val nc = snapColForDrag(st.col, dxCanvas)
-                                                        .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
-                                                    val nr = (st.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
-                                                    val cand = st.copy(col = nc, row = nr)
-                                                    // 他ウィジェットとの重なり（押しのけ対象）とアイコン/フォルダのセル衝突（置けない）
-                                                    val conflict = latestRects.any { (oid, o) ->
-                                                        oid != id &&
-                                                            cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
-                                                            cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                                                    } || rectHitsIcon(cand)
+                                                    val cand = metrics.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
+                                                    val cRes = evaluateWidgetConflict(cand, id, latestRects, iconCells, sub)
                                                     lastCand = cand
-                                                    if (conflict) {
+                                                    if (cRes.hasConflict) {
                                                         dragConflictWidget = id
-                                                        dragConflictPartner = conflictPartnerOf(cand, id)
+                                                        dragConflictPartner = cRes.partnerId
                                                     } else {
                                                         dragConflictWidget = null
                                                         dragConflictPartner = null
@@ -1610,22 +1499,17 @@ fun HomeGrid(
                                                         accX = rc.x - startRootPt.x
                                                         accY = rc.y - startRootPt.y
                                                         dragOverTrash = overTrash(rc.x, rc.y)
-                                                        // 画面端でホームを自動スクロール
-                                                        val vx = rc.x - vpOrigin.x - hScroll.value
-                                                        val vy = rc.y - vpOrigin.y - scrollState.value
-                                                        val edgePx = 72f * density
-                                                        if (vy < edgePx) {
-                                                            scrollState.dispatchRawDelta(-max(8f, (edgePx - vy) * 0.3f))
-                                                        } else if (vy > viewportHpx - edgePx) {
-                                                            scrollState.dispatchRawDelta(max(8f, (vy - (viewportHpx - edgePx)) * 0.3f))
-                                                        }
-                                                        if (pageCountState.value > 1) {
-                                                            if (vx < edgePx) {
-                                                                hScroll.dispatchRawDelta(-max(8f, (edgePx - vx) * 0.3f))
-                                                            } else if (vx > pageWpx - edgePx) {
-                                                                hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgePx)) * 0.3f))
-                                                            }
-                                                        }
+                                                        // 画面端でホームを自動スクロール（3系統共通ヘルパー）
+                                                        autoScrollOnEdge(
+                                                            vx = rc.x - vpOrigin.x - hScroll.value,
+                                                            vy = rc.y - vpOrigin.y - scrollState.value,
+                                                            pageWpx = pageWpx,
+                                                            viewportHpx = viewportHpx,
+                                                            density = density,
+                                                            pageCount = pageCountState.value,
+                                                            scrollState = scrollState,
+                                                            hScroll = hScroll
+                                                        )
                                                     } else {
                                                         accX += drag.x
                                                         accY += drag.y
@@ -1634,18 +1518,11 @@ fun HomeGrid(
                                                     val dxCanvas = accX + (hScroll.value - hscroll0)
                                                     val dyCanvas = accY + (scrollState.value - scroll0)
                                                     pendingFree = Offset(dxCanvas, dyCanvas)
-                                                    val totalU = latestColumns[0]
-                                                    val nc = snapColForDrag(st.col, dxCanvas)
-                                                        .coerceIn(0, (totalU - st.spanX).coerceAtLeast(0))
-                                                    val nr = (st.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
-                                                    val cand = st.copy(col = nc, row = nr)
+                                                    val cand = metrics.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
+                                                    val cRes = evaluateWidgetConflict(cand, pendId, latestRects, iconCells, sub)
                                                     lastCand = cand
                                                     pendingCand = cand
-                                                    pendingConflict = latestRects.entries.firstOrNull { (oid, o) ->
-                                                        oid != pendId &&
-                                                            cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
-                                                            cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                                                    }?.key ?: if (rectHitsIcon(cand)) -1 else null
+                                                    pendingConflict = cRes.partnerId ?: if (cRes.hitsIcon) -1 else null
                                                 },
                                                 onDragEnd = {
                                                     val st = startRect
@@ -1912,260 +1789,3 @@ fun HomeGrid(
     }
 }
 
-/**
- * ウィジェット編集モードのリサイズハンドル。
- * dirH: -1=左辺, 1=右辺, 0=無し / dirV: -1=上辺, 1=下辺, 0=無し。
- */
-@Composable
-private fun BoxScope.WidgetResizeHandle(
-    id: Int,
-    dirH: Int,
-    dirV: Int,
-    alignment: Alignment,
-    w: Dp,
-    h: Dp,
-    unitWpx: Float,
-    unitHpx: Float,
-    step: Int,
-    latestColumns: IntArray,
-    latestRects: Map<Int, WidgetGrid>,
-    iconBlocked: (WidgetGrid) -> Boolean,
-    dragRects: MutableMap<Int, WidgetGrid>,
-    haptic: HapticFeedback,
-    onConflict: (Boolean, Int?) -> Unit,
-    onStart: () -> Unit,
-    onEnd: () -> Unit,
-    onCommit: (WidgetGrid?, WidgetGrid) -> Unit
-) {
-    Box(
-        Modifier.align(alignment).size(w, h)
-            .background(Color(0xFF7FE3EE).copy(alpha = 0.9f), RoundedCornerShape(50))
-            .semantics {
-                val hLabel = when { dirH < 0 -> "左"; dirH > 0 -> "右"; else -> "中" }
-                val vLabel = when { dirV < 0 -> "上"; dirV > 0 -> "下"; else -> "中" }
-                contentDescription = "サイズ変更($hLabel$vLabel)"
-            }
-            .pointerInput(id, dirH, dirV, unitWpx, unitHpx, step) {
-                var lastStepKey = ""
-                var start: WidgetGrid? = null
-                var accX = 0f
-                var accY = 0f
-                detectDragGestures(
-                    onDragStart = {
-                        start = dragRects[id] ?: latestRects[id]
-                        accX = 0f
-                        accY = 0f
-                        onStart()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    },
-                    onDrag = { change, drag ->
-                        val st = start ?: return@detectDragGestures
-                        change.consume()
-                        accX += drag.x
-                        accY += drag.y
-                        val cols = latestColumns[0]
-                        val dX = (accX / unitWpx / step).roundToInt() * step
-                        val dY = (accY / unitHpx / step).roundToInt() * step
-                        var c = st.col
-                        var sx = st.spanX
-                        var r = st.row
-                        var sy = st.spanY
-                        if (dirH > 0) {
-                            sx = (st.spanX + dX).coerceIn(1, (cols - st.col).coerceAtLeast(1))
-                        } else if (dirH < 0) {
-                            val nc = (st.col + dX).coerceIn(0, st.col + st.spanX - 1)
-                            c = nc
-                            sx = st.col + st.spanX - nc
-                        }
-                        if (dirV > 0) {
-                            sy = (st.spanY + dY).coerceIn(1, 16 * GRID_SUB)
-                        } else if (dirV < 0) {
-                            val nr = (st.row + dY).coerceIn(0, st.row + st.spanY - 1)
-                            r = nr
-                            sy = st.row + st.spanY - nr
-                        }
-                        val cand = WidgetGrid(c, r, sx, sy)
-                        val conflict = latestRects.any { (oid, o) ->
-                            oid != id &&
-                                cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
-                                cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                        } || iconBlocked(cand)
-                        if (conflict) {
-                            val partner = latestRects.entries.firstOrNull { (oid, o) ->
-                                oid != id &&
-                                    cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
-                                    cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                            }?.key
-                            onConflict(true, partner)
-                        } else {
-                            onConflict(false, null)
-                            dragRects[id] = cand
-                            // 1マス拡縮するたびに軽い触覚フィードバック
-                            val stepKey = "${cand.col},${cand.row},${cand.spanX},${cand.spanY}"
-                            if (stepKey != lastStepKey) {
-                                lastStepKey = stepKey
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        }
-                    },
-                    onDragEnd = {
-                        onConflict(false, null)
-                        onEnd()
-                        val cur = dragRects[id]
-                        if (cur != null && cur != start) onCommit(start, cur)
-                    },
-                    onDragCancel = {
-                        onConflict(false, null)
-                        onEnd()
-                        start?.let { dragRects[id] = it }
-                    }
-                )
-            }
-    )
-}
-
-/**
- * AppWidgetHostView を包み、ウィジェット本体がタッチを消費しても長押しを検知する Android 側ラッパー。
- * 長押し確定時は子へ ACTION_CANCEL を送ってウィジェット側の長押し処理を止め、以降のイベントを消費する。
- */
-private class WidgetTouchShield(context: Context) : FrameLayout(context) {
-    var onLongPress: (() -> Unit)? = null
-    // 指が乗っているか（DOWN〜UP/CANCEL）を親へ通知
-    var onTouchActive: ((Boolean) -> Unit)? = null
-    // 編集中か（true の間は子ウィジェットへタッチを渡さない）
-    var editingActive: (() -> Boolean)? = null
-    // 編集中にタップされた → 選択をこのウィジェットに切り替える
-    var onTapInEditing: (() -> Unit)? = null
-
-    private val handler = Handler(Looper.getMainLooper())
-    private val timeout = ViewConfiguration.getLongPressTimeout().toLong()
-    private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private var downX = 0f
-    private var downY = 0f
-    private var armed = false
-    private var fired = false
-    private var suppressed = false
-    // 0=未確定, 1=親へ委譲(横スワイプまたは非スクロール縦スワイプ), 2=子ウィジェット内スクロール優先
-    private var gestureMode = 0
-
-    private fun canAnyChildScrollVertically(v: View, dir: Int): Boolean {
-        if (v !== this && v.canScrollVertically(dir)) return true
-        if (v is ViewGroup) {
-            for (i in 0 until v.childCount) {
-                if (canAnyChildScrollVertically(v.getChildAt(i), dir)) return true
-            }
-        }
-        return false
-    }
-
-    private fun cancelChild(ev: MotionEvent) {
-        val cancel = MotionEvent.obtain(ev)
-        cancel.action = MotionEvent.ACTION_CANCEL
-        super.dispatchTouchEvent(cancel)
-        cancel.recycle()
-    }
-
-    private val fire = Runnable {
-        if (armed && !fired) {
-            fired = true
-            // 長押しドラッグ確定時のみ親のスクロールを抑止する
-            onTouchActive?.invoke(true)
-            parent?.requestDisallowInterceptTouchEvent(true)
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            // ウィジェット側に押下継続をキャンセルさせる
-            if (!suppressed) {
-                val cancel = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_CANCEL, downX, downY, 0)
-                super.dispatchTouchEvent(cancel)
-                cancel.recycle()
-            }
-            onLongPress?.invoke()
-        }
-    }
-
-    private fun disarm() {
-        armed = false
-        handler.removeCallbacks(fire)
-    }
-
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = ev.x
-                downY = ev.y
-                armed = true
-                fired = false
-                gestureMode = 0
-                suppressed = editingActive?.invoke() == true
-                handler.removeCallbacks(fire)
-                if (suppressed) {
-                    // 編集中: 子に渡さず、長押しでドラッグ開始／タップで選択切替のみ受け付ける
-                    onTouchActive?.invoke(true)
-                    handler.postDelayed(fire, timeout)
-                    return true
-                }
-                handler.postDelayed(fire, timeout)
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (suppressed) return true
-                if (fired) return true
-                if (gestureMode == 1) return false
-                val dx = ev.x - downX
-                val dy = ev.y - downY
-                if (gestureMode == 0 && (abs(dx) > slop || abs(dy) > slop)) {
-                    disarm()
-                    if (abs(dx) > abs(dy)) {
-                        // 横スワイプ: 即座に子ウィジェットをキャンセルし、親の横ページ送りへ委譲
-                        gestureMode = 1
-                        cancelChild(ev)
-                        onTouchActive?.invoke(false)
-                        parent?.requestDisallowInterceptTouchEvent(false)
-                        return false
-                    } else {
-                        // 縦スワイプ: 子ウィジェットが縦スクロール可能な場合のみ優先、そうでなければ親へ委譲
-                        val dir = if (dy < 0f) 1 else -1
-                        if (canAnyChildScrollVertically(this, dir)) {
-                            gestureMode = 2
-                            onTouchActive?.invoke(true)
-                            parent?.requestDisallowInterceptTouchEvent(true)
-                        } else {
-                            gestureMode = 1
-                            cancelChild(ev)
-                            onTouchActive?.invoke(false)
-                            parent?.requestDisallowInterceptTouchEvent(false)
-                            return false
-                        }
-                    }
-                }
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                val wasPassedToParent = (gestureMode == 1)
-                disarm()
-                gestureMode = 0
-                onTouchActive?.invoke(false)
-                parent?.requestDisallowInterceptTouchEvent(false)
-                if (suppressed) {
-                    suppressed = false
-                    if (fired) {
-                        fired = false
-                    } else if (ev.actionMasked == MotionEvent.ACTION_UP) {
-                        onTapInEditing?.invoke()
-                    }
-                    return true
-                }
-                if (fired) {
-                    fired = false
-                    return true
-                }
-                if (wasPassedToParent) return false
-            }
-        }
-        if (fired) return true // 長押し確定後のイベントはウィジェットに渡さない
-        return super.dispatchTouchEvent(ev)
-    }
-
-    override fun onDetachedFromWindow() {
-        disarm()
-        onTouchActive?.invoke(false)
-        super.onDetachedFromWindow()
-    }
-}

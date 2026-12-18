@@ -1,0 +1,220 @@
+package jp.kirin.ethereal
+
+import androidx.compose.foundation.ScrollState
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * ホームグリッドの座標・サブグリッド変換メトリクス。
+ * ページ毎の左右8dp余白を含めた dp/px ⇔ サブカラム/セル列 の変換を一元管理する。
+ */
+internal data class HomeGridMetrics(
+    val viewportWdp: Float,
+    val cellWdp: Float,
+    val cellHdp: Float,
+    val columns: Int,
+    val pageCount: Int,
+    val totalCols: Int,
+    val sub: Int,
+    val step: Int,
+    val density: Float
+) {
+    val cellWpx: Float get() = cellWdp * density
+    val cellHpx: Float get() = cellHdp * density
+    val unitWdp: Float get() = cellWdp / sub
+    val unitHdp: Float get() = cellHdp / sub
+    val unitWpx: Float get() = cellWpx / sub
+    val unitHpx: Float get() = cellHpx / sub
+    val perPageUnits: Int get() = columns * sub
+    val pageWpx: Float get() = viewportWdp * density
+
+    fun snapUnits(px: Float, unitPx: Float): Int =
+        (px / unitPx / step).roundToInt() * step
+
+    // 列 → x(dp)。ページごとに左右8dpの余白を挟む
+    fun colXdp(col: Int): Float {
+        val pg = col / perPageUnits
+        return pg * viewportWdp + 8f + (col - pg * perPageUnits) * unitWdp
+    }
+
+    fun colXpx(col: Int): Float = colXdp(col) * density
+    fun cellColXdp(col: Int): Float = colXdp(col * sub)
+    fun cellColXpx(col: Int): Float = colXpx(col * sub)
+
+    // コンテンツx(px) → 連続サブカラム。ページの余白/ギャップは近いページ端へ寄せる
+    fun xPxToColF(xPx: Float): Float {
+        if (pageWpx <= 0f) return ((xPx - 8f * density) / unitWpx).coerceIn(0f, (totalCols * sub).toFloat())
+        val pg = floor(xPx / pageWpx).toInt()
+        val raw = when {
+            pg < 0 -> (xPx - 8f * density) / unitWpx
+            pg >= pageCount -> (pageCount - 1) * perPageUnits +
+                ((xPx - (pageCount - 1) * pageWpx - 8f * density) / unitWpx)
+            else -> pg * perPageUnits + ((xPx - pg * pageWpx - 8f * density) / unitWpx)
+        }
+        return raw.coerceIn(0f, (totalCols * sub).toFloat())
+    }
+
+    fun cellColFromXpx(xPx: Float): Int =
+        floor(xPxToColF(xPx) / sub).toInt().coerceIn(0, (totalCols - 1).coerceAtLeast(0))
+
+    // ドラッグ移動量からスナップ後のサブカラムを求める（ページ間余白ギャップも跨ぐ）
+    fun snapColForDrag(startCol: Int, dxPx: Float): Int =
+        (xPxToColF(colXpx(startCol) + dxPx) / step).roundToInt() * step
+
+    // ウィジェットドラッグ共通: キャンバス移動量からスナップ候補矩形を計算する
+    fun computeWidgetDragCandidate(start: WidgetGrid, dxCanvas: Float, dyCanvas: Float, totalColsUnits: Int): WidgetGrid {
+        val nc = snapColForDrag(start.col, dxCanvas)
+            .coerceIn(0, (totalColsUnits - start.spanX).coerceAtLeast(0))
+        val nr = (start.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
+        return start.copy(col = nc, row = nr)
+    }
+}
+
+/** 2つのウィジェット矩形が重なるか（サブグリッド単位） */
+internal fun widgetsOverlap(a: WidgetGrid, b: WidgetGrid): Boolean =
+    a.col < b.col + b.spanX && a.col + a.spanX > b.col &&
+        a.row < b.row + b.spanY && a.row + a.spanY > b.row
+
+/** 衝突相手となる最初のウィジェットIDを返す（重なり無しなら null） */
+internal fun findConflictPartner(cand: WidgetGrid, selfId: Int, rects: Map<Int, WidgetGrid>): Int? =
+    rects.entries.firstOrNull { (oid, o) -> oid != selfId && widgetsOverlap(cand, o) }?.key
+
+/** ウィジェット矩形がアイコン/フォルダのセルと重なるか */
+internal fun rectHitsIcons(g: WidgetGrid, iconCells: Set<Long>, sub: Int): Boolean {
+    val c0 = g.col / sub
+    val c1 = (g.col + g.spanX - 1) / sub
+    val r0 = g.row / sub
+    val r1 = (g.row + g.spanY - 1) / sub
+    for (rr in r0..r1) {
+        for (cc in c0..c1) {
+            if (iconCells.contains(rr * 1000L + cc)) return true
+        }
+    }
+    return false
+}
+
+internal data class WidgetConflict(
+    val hasConflict: Boolean,
+    val partnerId: Int?,
+    val hitsIcon: Boolean
+)
+
+/** ウィジェットドラッグ3系統共通の衝突評価 */
+internal fun evaluateWidgetConflict(
+    cand: WidgetGrid,
+    selfId: Int,
+    rects: Map<Int, WidgetGrid>,
+    iconCells: Set<Long>,
+    sub: Int
+): WidgetConflict {
+    val partner = findConflictPartner(cand, selfId, rects)
+    val hitIcon = rectHitsIcons(cand, iconCells, sub)
+    return WidgetConflict(hasConflict = partner != null || hitIcon, partnerId = partner, hitsIcon = hitIcon)
+}
+
+/** 離指時に重なった相手ウィジェットを退避させる最寄り空きマスを探索する */
+internal fun findDisplaceSpot(
+    selfId: Int,
+    selfCand: WidgetGrid,
+    partnerId: Int,
+    partnerRect: WidgetGrid,
+    totalColsUnits: Int,
+    rects: Map<Int, WidgetGrid>,
+    sub: Int
+): WidgetGrid? {
+    var best: WidgetGrid? = null
+    var bestD = Int.MAX_VALUE
+    for (rr in 0..(24 * sub) step sub) {
+        for (cc in 0..(totalColsUnits - partnerRect.spanX) step sub) {
+            val nr = WidgetGrid(cc, rr, partnerRect.spanX, partnerRect.spanY)
+            if (widgetsOverlap(nr, selfCand)) continue
+            val bad = rects.any { (oid, oo) -> oid != selfId && oid != partnerId && widgetsOverlap(nr, oo) }
+            if (bad) continue
+            val d = abs(rr - partnerRect.row) + abs(cc - partnerRect.col)
+            if (d < bestD) {
+                bestD = d
+                best = nr
+            }
+        }
+    }
+    return best
+}
+
+/** ウィジェット自動配置の空きマス探索（複数ページ時は現在→次→前ページの1ページ高を優先） */
+internal fun findFreeWidgetSpot(
+    sx: Int,
+    sy: Int,
+    preferPage: Int,
+    columns: Int,
+    pageCount: Int,
+    totalCols: Int,
+    rowsMin: Int,
+    sub: Int,
+    fitsFree: (WidgetGrid) -> Boolean
+): WidgetGrid {
+    val perPage = columns * sub
+    val w = sx.coerceIn(1, perPage)
+    if (pageCount > 1) {
+        val pageMaxRow = rowsMin.coerceAtLeast(1) * sub
+        val order = if (preferPage in 0 until pageCount) {
+            listOf(preferPage) + ((preferPage + 1) until pageCount) + (0 until preferPage)
+        } else (0 until pageCount).toList()
+        if (sy <= pageMaxRow) {
+            for (pg in order) {
+                val c0 = pg * perPage
+                var row = 0
+                while (row + sy <= pageMaxRow) {
+                    for (col in c0..(c0 + perPage - w) step sub) {
+                        val cand = WidgetGrid(col, row, w, sy)
+                        if (fitsFree(cand)) return cand
+                    }
+                    row += sub
+                }
+            }
+        }
+    }
+    var row = 0
+    while (row < 500 * sub) {
+        for (col in 0..(totalCols * sub - w) step sub) {
+            val cand = WidgetGrid(col, row, w, sy)
+            if (fitsFree(cand)) return cand
+        }
+        row += sub
+    }
+    return WidgetGrid(0, row, w, sy)
+}
+
+/**
+ * ウィジェットドラッグ3系統共通の画面端オートスクロール（縦＋横ページ）。
+ * onRightEdgeAtEnd は最終ページの右端に到達したときの自動ページ追加フック。
+ */
+internal fun autoScrollOnEdge(
+    vx: Float?,
+    vy: Float,
+    pageWpx: Float,
+    viewportHpx: Float,
+    density: Float,
+    pageCount: Int,
+    scrollState: ScrollState,
+    hScroll: ScrollState,
+    onRightEdgeAtEnd: (() -> Unit)? = null
+) {
+    val edgePx = 72f * density
+    if (vy < edgePx) {
+        scrollState.dispatchRawDelta(-max(8f, (edgePx - vy) * 0.3f))
+    } else if (vy > viewportHpx - edgePx) {
+        scrollState.dispatchRawDelta(max(8f, (vy - (viewportHpx - edgePx)) * 0.3f))
+    }
+    if (vx != null && pageCount > 1 && pageWpx > 0f) {
+        if (vx < edgePx) {
+            hScroll.dispatchRawDelta(-max(8f, (edgePx - vx) * 0.3f))
+        } else if (vx > pageWpx - edgePx) {
+            if (onRightEdgeAtEnd != null && abs(hScroll.value - hScroll.maxValue) <= 2f) {
+                onRightEdgeAtEnd()
+            }
+            hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgePx)) * 0.3f))
+        }
+    }
+}
