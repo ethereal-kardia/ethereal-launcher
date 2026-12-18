@@ -152,6 +152,8 @@ fun HomeGrid(
         val wState = rememberHomeGridWidgetState(latestRects, latestColumns, iconCells)
         val dragRects = wState.dragRects
         val dragLastCand = remember { mutableMapOf<Int, WidgetGrid>() }
+        val lastLandscape = remember { booleanArrayOf(landscape) }
+        if (lastLandscape[0] != landscape) { lastLandscape[0] = landscape; dragRects.clear(); dragLastCand.clear() }
 
         var editingWidget by wState.editingWidgetState
         var pendingGridUndo by wState.pendingGridUndoState
@@ -458,9 +460,7 @@ fun HomeGrid(
                 },
                 onDeleteEditWidget = { editId ->
                     editingWidget = null
-                    pendingUndo = editId
-                    undoDeletedGrid = effective[editId]?.let { editId to it }
-                    widgetManager.hide(editId)
+                    wState.scheduleWidgetDelete(editId, effective[editId], widgetManager)
                     onWidgetsChanged()
                 },
                 onUndoGrid = { gridUndo ->

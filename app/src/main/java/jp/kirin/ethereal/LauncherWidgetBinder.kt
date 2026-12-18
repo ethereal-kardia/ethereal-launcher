@@ -59,10 +59,14 @@ internal fun rememberWidgetBindStarter(
         }
     }
 
-    // 起動できたら true。起動できなければIDは残したまま false
+    // 起動できたら true（先に pendingId を設定し、失敗時のみ戻す）。起動できなければIDは残したまま false
     fun launchConfigureOrFalse(id: Int): Boolean {
         val ci = widgetManager.configureIntent(id) ?: return false
-        return runCatching { configureLauncher.launch(ci) }.isSuccess
+        val prev = pendingId
+        pendingId = id
+        val ok = runCatching { configureLauncher.launch(ci) }.isSuccess
+        if (!ok) pendingId = prev
+        return ok
     }
 
     // ウィジェットbind許可ダイアログの結果待ち
@@ -95,8 +99,6 @@ internal fun rememberWidgetBindStarter(
         if (bound) {
             if (!launchConfigureOrFalse(id)) {
                 addWidgetOrToast(id)
-            } else {
-                pendingId = id
             }
         } else {
             // 許可ダイアログ(ACTION_APPWIDGET_BIND)を出す

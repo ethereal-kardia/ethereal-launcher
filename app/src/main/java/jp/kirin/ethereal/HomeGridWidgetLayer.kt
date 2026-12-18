@@ -393,9 +393,7 @@ internal fun HomeGridWidgetLayer(
                                             dragConflictPartner = null
                                             dragRects.remove(id)
                                             shieldStartRects.remove(id)
-                                            pendingUndo = id
-                                            undoDeletedGrid = latestRects[id]?.let { id to it }
-                                            widgetManager.hide(id)
+                                            wState.scheduleWidgetDelete(id, latestRects[id], widgetManager)
                                             onWidgetsChanged()
                                             return@detectDragGestures
                                         }

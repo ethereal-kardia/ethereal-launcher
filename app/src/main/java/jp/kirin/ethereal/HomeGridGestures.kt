@@ -173,9 +173,7 @@ internal fun Modifier.homeGridCanvasGestures(
                     val origGrid = shieldStartRects[wid]
                     dragRects.remove(wid)
                     shieldStartRects.remove(wid)
-                    pendingUndo = wid
-                    undoDeletedGrid = origGrid?.let { wid to it }
-                    widgetManager.hide(wid)
+                    wState.scheduleWidgetDelete(wid, origGrid, widgetManager)
                     onWidgetsChanged()
                 } else if (dragOwned && draggingWidget == wid) {
                     draggingWidget = null

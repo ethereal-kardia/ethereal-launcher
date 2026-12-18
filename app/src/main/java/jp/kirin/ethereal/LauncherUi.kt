@@ -41,7 +41,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     // widgetTick が変わるたびにホストビュー一覧を取り直す
     val widgetViews = remember(widgetTick, resumeTick) { widgetManager.views() }
     val pickerOpenState = remember { mutableStateOf(false) }; var pickerOpen by pickerOpenState
-    val pendingIdState = remember { mutableStateOf(-1) }
+    val pendingIdState = rememberSaveable { mutableStateOf(-1) }
     // 追加した直後に「長押しドラッグで配置」待ちになっているウィジェットID。
     // 自動配置せず浮かせておき、ユーザーが置き場所を決めるまで他のアイコン/ウィジェットを動かさない。
     val pendingNewWidgetState = rememberSaveable { mutableStateOf<Int?>(null) }; var pendingNewWidget by pendingNewWidgetState

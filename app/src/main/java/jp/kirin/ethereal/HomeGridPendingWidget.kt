@@ -223,9 +223,7 @@ internal fun HomeGridPendingWidgetLayer(
                                             pendingLocal = pendId
                                             dragRects.remove(pendId)
                                             shieldStartRects.remove(pendId)
-                                            pendingUndo = pendId
-                                            undoDeletedGrid = st?.let { pendId to it }
-                                            widgetManager.hide(pendId)
+                                            wState.scheduleWidgetDelete(pendId, st, widgetManager)
                                             onNewWidgetPlaced()
                                             onWidgetsChanged()
                                         } else if (conflicted) {

@@ -133,7 +133,7 @@ internal fun HomeGridEffects(
     // ウィジェットへ実サイズを通知（リサイズ時に再通知）
     val layoutKey = effective.entries.joinToString(";") {
         "${it.key}:${it.value.col},${it.value.row},${it.value.spanX},${it.value.spanY}"
-    } + "|" + columns + "|" + s + "|" + widgetPadding
+    } + "|" + landscape + "|" + columns + "|" + unitWdp.toInt() + "x" + unitHdp.toInt() + "|" + s + "|" + widgetPadding
     LaunchedEffect(layoutKey) {
         effective.forEach { (id, r) ->
             val w = (r.spanX * unitWdp - widgetPadding * 2).toInt().coerceAtLeast(40)
@@ -263,4 +263,23 @@ internal fun HomeGridEffects(
             }
         }
     }
+}
+
+/** 6秒Undo付きウィジェット削除の共通処理（猶予中の連続削除で前のIDがリークしないよう即確定する） */
+internal fun HomeGridWidgetState.scheduleWidgetDelete(
+    id: Int,
+    savedGrid: WidgetGrid?,
+    widgetManager: WidgetHostManager
+) {
+    val prev = pendingUndoState.value
+    if (prev != null && prev != id) {
+        if (pendingLocalState.value == prev) {
+            pendingLocalState.value = null
+            pendingRectState.value = null
+        }
+        widgetManager.remove(prev)
+    }
+    pendingUndoState.value = id
+    undoDeletedGridState.value = savedGrid?.let { id to it }
+    widgetManager.hide(id)
 }
