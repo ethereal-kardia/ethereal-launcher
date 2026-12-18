@@ -105,6 +105,43 @@ fun sortGroupKey(label: String): String {
     }
 }
 
+/** ドロワー表示順を決定する純粋関数（検索中はランク順を保持、通常時は名前順または保存順） */
+internal fun <T> orderDrawerItems(
+    items: List<T>,
+    hasQuery: Boolean,
+    sortAlpha: Boolean,
+    savedOrder: List<String>,
+    keyOf: (T) -> String,
+    labelOf: (T) -> String
+): List<T> {
+    if (hasQuery) return items
+    if (sortAlpha) return items.sortedBy { SearchUtil.normalize(labelOf(it)) }
+    if (savedOrder.isEmpty()) return items
+    val idx = HashMap<String, Int>(savedOrder.size)
+    savedOrder.forEachIndexed { i, k -> idx[k] = i }
+    return items.sortedBy { idx[keyOf(it)] ?: Int.MAX_VALUE }
+}
+
+/** 名前順インデックスバー用の (グループ文字, 先頭インデックス) 一覧を構築する純粋関数 */
+internal fun <T> buildDrawerIndexGroups(
+    ordered: List<T>,
+    sortAlpha: Boolean,
+    hasQuery: Boolean,
+    labelOf: (T) -> String
+): List<Pair<String, Int>> {
+    if (!sortAlpha || hasQuery) return emptyList()
+    val out = ArrayList<Pair<String, Int>>()
+    var prev: String? = null
+    ordered.forEachIndexed { i, item ->
+        val g = sortGroupKey(labelOf(item))
+        if (g != prev) {
+            out.add(g to i)
+            prev = g
+        }
+    }
+    return out
+}
+
 
 @Composable
 fun DrawerContent(
@@ -214,21 +251,19 @@ fun DrawerContent(
         // ドロワーの並び順（保存済みの順序を優先、新規はデフォルト順のまま後ろに付く）
         var orderTick by remember { mutableIntStateOf(0) }
         val orderedEntries = remember(entries, tokens, orderTick, orderReloadTick, sortAlpha) {
-            if (tokens.isNotEmpty()) return@remember entries
-            val saved = DrawerOrderStore.list(ctx)
-            if (sortAlpha) {
-                // 名前順（NFKC・カタカナ→ひらがな正規化で五十音順。ラテン文字も自然に並ぶ）
-                entries.sortedBy {
+            orderDrawerItems(
+                items = entries,
+                hasQuery = tokens.isNotEmpty(),
+                sortAlpha = sortAlpha,
+                savedOrder = DrawerOrderStore.list(ctx),
+                keyOf = ::gridItemKey,
+                labelOf = {
                     when (it) {
-                        is GridItem.AppItem -> SearchUtil.normalize(it.app.label)
-                        is GridItem.FolderItem -> SearchUtil.normalize(it.folder.name)
+                        is GridItem.AppItem -> it.app.label
+                        is GridItem.FolderItem -> it.folder.name
                     }
                 }
-            } else if (saved.isEmpty()) entries else {
-                val idx = HashMap<String, Int>()
-                saved.forEachIndexed { i, k -> idx[k] = i }
-                entries.sortedBy { idx[gridItemKey(it)] ?: Int.MAX_VALUE }
-            }
+            )
         }
         Row(
             Modifier.fillMaxWidth()
@@ -329,19 +364,17 @@ fun DrawerContent(
             val scope = rememberCoroutineScope()
             // 名前順のときだけ右端に五十音/ABCのインデックスを出す
             val indexGroups = remember(orderedEntries, tokens, sortAlpha) {
-                if (!sortAlpha || tokens.isNotEmpty()) emptyList()
-                else orderedEntries.mapIndexedNotNull { i, e ->
-                    val label = when (e) {
-                        is GridItem.AppItem -> e.app.label
-                        is GridItem.FolderItem -> e.folder.name
+                buildDrawerIndexGroups(
+                    ordered = orderedEntries,
+                    sortAlpha = sortAlpha,
+                    hasQuery = tokens.isNotEmpty(),
+                    labelOf = {
+                        when (it) {
+                            is GridItem.AppItem -> it.app.label
+                            is GridItem.FolderItem -> it.folder.name
+                        }
                     }
-                    val g = sortGroupKey(label)
-                    if (i == 0 || sortGroupKey(
-                            when (orderedEntries[i - 1]) {
-                                is GridItem.AppItem -> orderedEntries[i - 1].let { it as GridItem.AppItem }.app.label
-                                is GridItem.FolderItem -> (orderedEntries[i - 1] as GridItem.FolderItem).folder.name
-                            } ) != g) g to i else null
-                }
+                )
             }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 LauncherGrid(
