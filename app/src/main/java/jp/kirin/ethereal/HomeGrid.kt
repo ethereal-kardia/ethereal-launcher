@@ -440,7 +440,7 @@ fun HomeGrid(
                 lockedMenuWidget = lockedMenuWidget,
                 editingWidget = editingWidget,
                 lockTick = lockTick,
-                hasDraggingIcon = dragPositions.isNotEmpty(),
+                hasDraggingIcon = dragPositions.isNotEmpty() || pendingDrag,
                 dragOverTrash = dragOverTrash,
                 pendingGridUndo = pendingGridUndo,
                 pendingUndo = pendingUndo,
@@ -457,6 +457,7 @@ fun HomeGrid(
                 onDeleteEditWidget = { editId ->
                     editingWidget = null
                     pendingUndo = editId
+                    undoDeletedGrid = effective[editId]?.let { editId to it }
                     widgetManager.hide(editId)
                     onWidgetsChanged()
                 },

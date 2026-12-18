@@ -185,7 +185,7 @@ internal fun HomeGridEffects(
     // 浮遊中に画面を回転したら、新しい列数・ページ幅で中央に置き直す
     LaunchedEffect(landscape, columns) {
         val pid = pendingNewWidget ?: pendingLocal
-        if (pid != null) placePendingCenter(pid)
+        if (pid != null && wState.pendingUndoState.value != pid) placePendingCenter(pid)
     }
 
     var prevPageCount by remember { mutableStateOf(pageCount) }

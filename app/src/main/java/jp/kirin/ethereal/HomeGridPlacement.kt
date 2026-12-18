@@ -93,11 +93,11 @@ internal fun computeHomeGridLayout(
         val dragged = dragRects[id]
         val baseRect = dragged ?: widgetManager.gridRect(id, landscape)
         val rect: WidgetGrid = if (baseRect != null) {
-            val sx = baseRect.spanX.coerceIn(1, totalCols * sub)
+            val sx = baseRect.spanX.coerceIn(1, columns * sub)
             val sy = baseRect.spanY.coerceIn(1, 16 * sub)
             val c = baseRect.col.coerceIn(0, (totalCols * sub - sx).coerceAtLeast(0))
             val fixed = WidgetGrid(c, baseRect.row.coerceAtLeast(0), sx, sy)
-            if (dragged != null || fitsFree(fixed)) fixed else findFree(defSX, defSY, currentPage)
+            if (dragged != null || fitsFree(fixed)) fixed else findFree(sx, sy, currentPage)
         } else {
             findFree(defSX, defSY, currentPage)
         }

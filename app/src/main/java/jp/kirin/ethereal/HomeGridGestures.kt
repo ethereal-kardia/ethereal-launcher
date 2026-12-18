@@ -122,7 +122,7 @@ internal fun Modifier.homeGridCanvasGestures(
                         val vy = c.position.y - scrollState.value
                         val vx = c.position.x - hScroll.value
                         val vh = size.height.toFloat()
-                        val overNowW = overTrash(getVpOrigin().x + c.position.x, getVpOrigin().y + c.position.y)
+                        val overNowW = overTrash(getVpOrigin().x + c.position.x, getVpOrigin().y + c.position.y - scrollState.value)
                         if (overNowW && !dragOverTrash) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                         dragOverTrash = overNowW
                         autoScrollOnEdge(

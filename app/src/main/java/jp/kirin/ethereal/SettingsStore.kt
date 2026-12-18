@@ -223,11 +223,14 @@ object SettingsStore {
     }
 
     /** ドックの太さ dp（0=段数から自動、長押しドラッグで任意値に、縫横独立） */
+    internal fun sanitizeDockThickness(raw: Int): Int =
+        if (raw <= 0) 0 else raw.coerceIn(MIN_DOCK_THICKNESS, MAX_DOCK_THICKNESS)
+
     fun dockThickness(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
         val key = orientedKey(KEY_DOCK_THICKNESS, landscape)
-        val raw = if (p.contains(key)) p.getInt(key, DEFAULT_DOCK_THICKNESS) else p.getInt(KEY_DOCK_THICKNESS, DEFAULT_DOCK_THICKNESS)
-        return raw.coerceIn(0, MAX_DOCK_THICKNESS)
+        val raw = if (p.contains(key)) p.getInt(key, DEFAULT_DOCK_THICKNESS) else DEFAULT_DOCK_THICKNESS
+        return sanitizeDockThickness(raw)
     }
 
     fun setDockThickness(ctx: Context, dp: Int, landscape: Boolean = false) {
@@ -327,8 +330,8 @@ object SettingsStore {
             .apply()
     }
 
-    private fun sanitizeDockPos(p: Int): Int =
-        if (p in DOCK_BOTTOM..DOCK_RIGHT) p else DOCK_BOTTOM
+    internal fun sanitizeDockPos(p: Int, defaultPos: Int = DOCK_BOTTOM): Int =
+        if (p in DOCK_BOTTOM..DOCK_RIGHT) p else defaultPos
 
     /** 縦画面のドック位置（下/上/左/右 = 0..3） */
     fun dockPosPortrait(ctx: Context): Int {
@@ -349,7 +352,8 @@ object SettingsStore {
     fun dockPosLandscape(ctx: Context): Int {
         return sanitizeDockPos(
             ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-                .getInt(KEY_DOCK_POS_LANDSCAPE, DOCK_LEFT)
+                .getInt(KEY_DOCK_POS_LANDSCAPE, DOCK_LEFT),
+            DOCK_LEFT
         )
     }
 

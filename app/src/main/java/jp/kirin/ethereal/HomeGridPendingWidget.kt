@@ -147,7 +147,7 @@ internal fun HomeGridPendingWidgetLayer(
                                 if (pConflict) Color(0xFFFF5252) else Color(0xFF7FE3EE),
                                 RoundedCornerShape(12.dp)
                             )
-                            .pointerInput(pendId, unitWpx, unitHpx, subgridStep, density) {
+                            .pointerInput(pendId, unitWpx, unitHpx, subgridStep, density, landscape, metrics) {
                                 var startRect: WidgetGrid? = null
                                 var startRootPt = Offset.Zero
                                 var scroll0 = 0
@@ -184,7 +184,7 @@ internal fun HomeGridPendingWidgetLayer(
                                             // 画面端でホームを自動スクロール（3系統共通ヘルパー）
                                             autoScrollOnEdge(
                                                 vx = rc.x - vpOrigin.x - hScroll.value,
-                                                vy = rc.y - vpOrigin.y - scrollState.value,
+                                                vy = rc.y - vpOrigin.y,
                                                 pageWpx = pageWpx,
                                                 viewportHpx = viewportHpx,
                                                 density = density,
@@ -202,6 +202,7 @@ internal fun HomeGridPendingWidgetLayer(
                                         pendingFree = Offset(dxCanvas, dyCanvas)
                                         val cand = metrics.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
                                         val cRes = evaluateWidgetConflict(cand, pendId, latestRects, iconCells, sub)
+                                        if (cand != lastCand) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         lastCand = cand
                                         pendingCand = cand
                                         pendingConflict = cRes.partnerId ?: if (cRes.hitsIcon) -1 else null
