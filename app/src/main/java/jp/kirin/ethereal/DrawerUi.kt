@@ -90,7 +90,7 @@ fun sortGroupKey(label: String): String {
     if (c.isDigit()) return "#"
     val code = c.code
     return when {
-        code in 0x3041..0x304A -> "あ"
+        code in 0x3041..0x304A || code == 0x3094 -> "あ"
         code in 0x304B..0x3054 -> "か"
         code in 0x3055..0x305E -> "さ"
         code in 0x305F..0x3069 -> "た"
@@ -156,6 +156,7 @@ fun DrawerContent(
                     }
                 } else if (available.y < 0f) {
                     dragDown = 0f
+                    dragOffset = 0f
                 }
                 return Offset.Zero
             }
@@ -211,7 +212,8 @@ fun DrawerContent(
         }
         // ドロワーの並び順（保存済みの順序を優先、新規はデフォルト順のまま後ろに付く）
         var orderTick by remember { mutableIntStateOf(0) }
-        val orderedEntries = remember(entries, orderTick, orderReloadTick, sortAlpha) {
+        val orderedEntries = remember(entries, tokens, orderTick, orderReloadTick, sortAlpha) {
+            if (tokens.isNotEmpty()) return@remember entries
             val saved = DrawerOrderStore.list(ctx)
             if (sortAlpha) {
                 // 名前順（NFKC・カタカナ→ひらがな正規化で五十音順。ラテン文字も自然に並ぶ）
@@ -275,7 +277,7 @@ fun DrawerContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "レイアウト編集: ${editSelected.size}件選択 (長押しドラッグで並び替え)",
+                    if (sortAlpha) "レイアウト編集: ${editSelected.size}件選択 (名前順のため並び替え不可)" else "レイアウト編集: ${editSelected.size}件選択 (長押しドラッグで並び替え)",
                     color = Color.White,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
@@ -325,8 +327,8 @@ fun DrawerContent(
             val gridState = rememberLazyGridState()
             val scope = rememberCoroutineScope()
             // 名前順のときだけ右端に五十音/ABCのインデックスを出す
-            val indexGroups = remember(orderedEntries, sortAlpha) {
-                if (!sortAlpha) emptyList()
+            val indexGroups = remember(orderedEntries, tokens, sortAlpha) {
+                if (!sortAlpha || tokens.isNotEmpty()) emptyList()
                 else orderedEntries.mapIndexedNotNull { i, e ->
                     val label = when (e) {
                         is GridItem.AppItem -> e.app.label
@@ -358,13 +360,13 @@ fun DrawerContent(
                     selectable = editMode,
                     selectedKeys = editSelected,
                     onToggleSelect = onToggleSelect,
-                    reorderable = editMode && tokens.isEmpty(),
+                    reorderable = editMode && tokens.isEmpty() && !sortAlpha,
                     onReorder = { newKeys ->
                         DrawerOrderStore.save(ctx, newKeys)
                         orderTick++
                     },
                     state = gridState,
-                    dragOutEnabled = !editMode && tokens.isEmpty() && onAppDragToHome != null,
+                    dragOutEnabled = !editMode && onAppDragToHome != null,
                     onAppDragOut = onAppDragToHome,
                     modifier = Modifier.fillMaxSize()
                 )

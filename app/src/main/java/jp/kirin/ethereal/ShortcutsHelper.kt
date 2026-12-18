@@ -23,11 +23,15 @@ object ShortcutsHelper {
             )
         val list = la.getShortcuts(query, Process.myUserHandle()) ?: emptyList()
         val density = ctx.resources.displayMetrics.densityDpi
-        list.map { s ->
-            val label = (s.shortLabel ?: s.longLabel ?: "").toString()
-            val icon = runCatching { la.getShortcutIconDrawable(s, density) }.getOrNull()
-            AppShortcut(s.id, label, icon)
-        }.filter { it.label.isNotEmpty() }
+        list.filter { it.isEnabled }
+            .sortedBy { it.rank }
+            .mapNotNull { s ->
+                val label = (s.shortLabel ?: s.longLabel ?: "").toString()
+                if (label.isEmpty()) return@mapNotNull null
+                val icon = runCatching { la.getShortcutIconDrawable(s, density) }.getOrNull()
+                AppShortcut(s.id, label, icon)
+            }
+            .take(6)
     }.getOrDefault(emptyList())
 
     fun launch(ctx: Context, packageName: String, shortcutId: String) {

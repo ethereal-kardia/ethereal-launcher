@@ -136,6 +136,9 @@ fun LauncherGrid(
                 }
             }
             if (reorderable && onReorder != null) {
+                androidx.compose.runtime.DisposableEffect(key) {
+                    onDispose { boundsMap.remove(key) }
+                }
                 Box(
                     Modifier.fillMaxWidth()
                         .animateItem(

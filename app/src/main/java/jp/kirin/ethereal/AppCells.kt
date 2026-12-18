@@ -377,7 +377,7 @@ fun AppDialog(
                                 .padding(horizontal = 24.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val bmp = remember(sc.id) { sc.icon?.let { runCatching { it.toBitmap(72, 72).asImageBitmap() }.getOrNull() } }
+                            val bmp = remember(app.component.packageName, sc.id) { sc.icon?.let { runCatching { it.toBitmap(72, 72).asImageBitmap() }.getOrNull() } }
                             if (bmp != null) {
                                 Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)))
                             }

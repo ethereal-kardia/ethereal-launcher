@@ -41,6 +41,7 @@ class SearchUtilTest {
     @Test
     fun sortGroupKey_mapsJapaneseRowsLatinDigitsAndKanji() {
         assertEquals("あ", sortGroupKey("アプリ"))
+        assertEquals("あ", sortGroupKey("ヴィレッジ"))
         assertEquals("か", sortGroupKey("カメラ"))
         assertEquals("か", sortGroupKey("ｶﾒﾗ"))
         assertEquals("A", sortGroupKey("agent"))
