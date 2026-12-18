@@ -176,10 +176,10 @@ fun AppCell(
     longPressToggles: Boolean = true
 ) {
     val idx = (scale - SettingsStore.MIN_ICON_SCALE).coerceIn(0, 6)
-    val baseIcon = listOf(22, 28, 36, 44, 52, 62, 72)[idx]
+    val baseIcon = ICON_DP_STEPS[idx]
     val iconDp = if (maxIconDp > 0) baseIcon.coerceAtMost(maxIconDp) else baseIcon
     val compact = iconDp <= 32
-    val labelSp = listOf(8, 8.5f, 9, 10, 11, 12, 13)[idx].toFloat()
+    val labelSp = LABEL_SP_STEPS[idx]
     val padV = if (compact) 1.dp else 4.dp
     val labelTopPad = if (compact) 1.dp else 4.dp
     val interaction = remember { MutableInteractionSource() }
@@ -203,11 +203,15 @@ fun AppCell(
             Modifier.fillMaxWidth()
         }
         Column(
-            clickModifier.padding(vertical = padV).scale(pressScale),
+            clickModifier.padding(vertical = padV).graphicsLayer { scaleX = pressScale; scaleY = pressScale },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val bmp = remember(app.component) { AppRepository.iconBitmap(app, 128) }
-            Image(bitmap = bmp, contentDescription = app.label, modifier = Modifier.size(iconDp.dp))
+            val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 128) }.getOrNull() }
+            if (bmp != null) {
+                Image(bitmap = bmp, contentDescription = app.label, modifier = Modifier.size(iconDp.dp))
+            } else {
+                Icon(Icons.Default.Apps, contentDescription = app.label, tint = Color.White, modifier = Modifier.size(iconDp.dp))
+            }
             if (showLabel) {
                 Text(
                     app.label,
@@ -243,15 +247,15 @@ fun FolderCell(
     interactive: Boolean = true
 ) {
     val idx = (scale - SettingsStore.MIN_ICON_SCALE).coerceIn(0, 6)
-    val baseIcon = listOf(22, 28, 36, 44, 52, 62, 72)[idx]
+    val baseIcon = ICON_DP_STEPS[idx]
     val iconDp = if (maxIconDp > 0) baseIcon.coerceAtMost(maxIconDp) else baseIcon
     val compact = iconDp <= 32
-    val labelSp = listOf(8, 8.5f, 9, 10, 11, 12, 13)[idx].toFloat()
+    val labelSp = LABEL_SP_STEPS[idx]
     val folderBoxDp = if (compact) iconDp + 6 else iconDp + 12
     val miniDp = (folderBoxDp * 0.38f).toInt().coerceIn(8, 20)
     val padV = if (compact) 1.dp else 4.dp
     val labelTopPad = if (compact) 1.dp else 4.dp
-    val members = folder.keys.mapNotNull { appsByKey[it] }.take(4)
+    val members = remember(folder.keys, appsByKey) { folder.keys.mapNotNull { appsByKey[it] }.take(4) }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "folderPress")
@@ -261,7 +265,7 @@ fun FolderCell(
             indication = null,
             onClick = onOpen
         ) else Modifier.fillMaxWidth())
-            .padding(vertical = padV).scale(pressScale),
+            .padding(vertical = padV).graphicsLayer { scaleX = pressScale; scaleY = pressScale },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -300,9 +304,16 @@ fun FolderCell(
 
 @Composable
 private fun MiniAppIcon(app: AppEntry, sizeDp: Int = 20) {
-    val bmp = remember(app.component) { AppRepository.iconBitmap(app, 64) }
-    Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(sizeDp.dp))
+    val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 64) }.getOrNull() }
+    if (bmp != null) {
+        Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(sizeDp.dp))
+    } else {
+        Icon(Icons.Default.Apps, contentDescription = null, tint = Color.White, modifier = Modifier.size(sizeDp.dp))
+    }
 }
+
+private val ICON_DP_STEPS = intArrayOf(22, 28, 36, 44, 52, 62, 72)
+private val LABEL_SP_STEPS = floatArrayOf(8f, 8.5f, 9f, 10f, 11f, 12f, 13f)
 
 @Composable
 fun AppDialog(

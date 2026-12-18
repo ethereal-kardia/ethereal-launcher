@@ -14,11 +14,21 @@ object AppAdmin {
             return@runCatching false
         }
         val out = p.inputStream.bufferedReader().use { it.readText() }
-        p.exitValue() == 0 &&
-            !out.contains("Exception", ignoreCase = true) &&
-            !out.contains("Permission denied", ignoreCase = true) &&
-            !out.contains("Error", ignoreCase = true)
+        isSuccessOutput(p.exitValue(), out)
     }.getOrDefault(false)
+
+    /** pm/su 出力を行単位で判定し、パッケージ名中の "error" 等による誤爆を防ぐ純粋関数 */
+    internal fun isSuccessOutput(exitCode: Int, out: String): Boolean {
+        if (exitCode != 0) return false
+        return out.lineSequence().none { raw ->
+            val line = raw.trim()
+            line.startsWith("Failure", ignoreCase = true) ||
+                line.startsWith("Error:", ignoreCase = true) ||
+                line.startsWith("Error ", ignoreCase = true) ||
+                line.contains("Exception", ignoreCase = true) ||
+                line.contains("Permission denied", ignoreCase = true)
+        }
+    }
 
     /** アプリをアンインストール（root必須・--user 0）。成功で true */
     fun uninstall(pkg: String): Boolean {

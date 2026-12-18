@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,7 +35,10 @@ import kotlinx.coroutines.withContext
 
 /** ウィジェット提供元のプレビュー画像を生成する。previewLayout(API31+) → previewImage → アプリアイコン の順で試す */
 object WidgetPreview {
-    private val cache = android.util.LruCache<String, Bitmap>(24)
+    // 最大 16MB（KB単位）のメモリ上限付きキャッシュ
+    private val cache = object : android.util.LruCache<String, Bitmap>(16 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+    }
 
     suspend fun loadSuspend(ctx: Context, info: AppWidgetProviderInfo, widthDp: Int, heightDp: Int): Bitmap? {
         val cacheKey = "${info.provider.flattenToShortString()}:${widthDp}x${heightDp}"
@@ -88,7 +92,7 @@ object WidgetPreview {
 
 @Composable
 fun WidgetPreviewCard(info: AppWidgetProviderInfo, ctx: Context, widthDp: Int = 140, heightDp: Int = 90) {
-    val bmp by produceState<Bitmap?>(initialValue = null, info.provider) {
+    val bmp by produceState<Bitmap?>(initialValue = null, info.provider, widthDp, heightDp) {
         value = runCatching { WidgetPreview.loadSuspend(ctx, info, widthDp, heightDp) }.getOrNull()
     }
     Box(
@@ -97,8 +101,9 @@ fun WidgetPreviewCard(info: AppWidgetProviderInfo, ctx: Context, widthDp: Int = 
     ) {
         val b = bmp
         if (b != null) {
+            val img = remember(b) { b.asImageBitmap() }
             Image(
-                bitmap = b.asImageBitmap(),
+                bitmap = img,
                 contentDescription = safeWidgetLabel(info, ctx.packageManager),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()

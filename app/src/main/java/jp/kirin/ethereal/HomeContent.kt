@@ -304,30 +304,10 @@ fun HomeContent(
                 }
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
-            val clockText by produceState(initialValue = "" to "", ctx) {
-                val timeFmt = SimpleDateFormat(if (DateFormat.is24HourFormat(ctx)) "HH:mm" else "h:mm", Locale.getDefault())
-                val dateFmt = SimpleDateFormat("M月d日 (E)", Locale.JAPAN)
-                while (true) {
-                    val now = Date()
-                    value = timeFmt.format(now) to dateFmt.format(now)
-                    // 次の分境界で更新（1秒ごとの再コンポーズを避ける）
-                    delay(60_000L - (now.time % 60_000L))
-                }
-            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 if (clockVisible) {
                     // 時計/日付を長押しで非表示（設定「時計を表示」で戻せる）
-                    Column(Modifier.weight(1f).combinedClickable(onClick = { openClockApp(ctx) }, onLongClick = onHideClock)) {
-                        Text(
-                            clockText.first, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White,
-                            // 明るい壁紙でも読めるよう影を付ける
-                            style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 2f), blurRadius = 8f))
-                        )
-                        Text(
-                            clockText.second, fontSize = 14.sp, color = Color.White,
-                            style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1.5f), blurRadius = 4f))
-                        )
-                    }
+                    HomeClock(ctx = ctx, onHideClock = onHideClock, modifier = Modifier.weight(1f))
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
@@ -369,7 +349,7 @@ fun HomeContent(
             onDoubleClick = {
                 if (SettingsStore.doubleTapLock(ctx)) {
                     if (!ScreenLockService.lock()) {
-                        android.widget.Toast.makeText(ctx, "画面オフにはアクセシビリティ設定で EtherealLauncher を有効にしてね", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, "設定 > ユーザー補助 で「Ethereal 画面ロック」を有効にして", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 } else onOpenDrawer()
             }
@@ -490,7 +470,7 @@ fun HomeContent(
 }
 
 
-private fun openClockApp(ctx: Context) {
+internal fun openClockApp(ctx: Context) {
     val launch = ctx.packageManager.getLaunchIntentForPackage("com.android.deskclock")
         ?: Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
     runCatching { ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
