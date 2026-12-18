@@ -1351,11 +1351,12 @@ fun HomeGrid(
                                                         .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
                                                     val nr = (st.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
                                                     val cand = st.copy(col = nc, row = nr)
+                                                    // 他ウィジェットとの重なり（押しのけ対象）とアイコン/フォルダのセル衝突（置けない）
                                                     val conflict = latestRects.any { (oid, o) ->
                                                         oid != id &&
                                                             cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
                                                             cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                                                    }
+                                                    } || rectHitsIcon(cand)
                                                     lastCand = cand
                                                     if (conflict) {
                                                         dragConflictWidget = id
@@ -1394,9 +1395,9 @@ fun HomeGrid(
                                                     dragConflictWidget = null
                                                     dragConflictPartner = null
                                                     if (conflict) {
-                                                        // 重なり → 相手を空きマスへ押しのけて確定を試みる。ダメなら元位置へ戻す
+                                                        // 重なり → 相手を空きマスへ押しのけて確定を試みる。アイコン衝突なら押しのけず元位置へ戻す
                                                         val lc = lastCand
-                                                        if (lc != null && displaceOnDrop(id, lc)) {
+                                                        if (lc != null && !rectHitsIcon(lc) && displaceOnDrop(id, lc)) {
                                                             if (st != null) pendingGridUndo = GridUndo(listOfNotNull(id to st, partnerOld), "移動")
                                                         } else {
                                                             if (st != null) dragRects[id] = st
@@ -1427,14 +1428,14 @@ fun HomeGrid(
                                     widgetManager.setGridRect(id, g, landscape)
                                     if (old != null) pendingGridUndo = GridUndo(listOf(id to old), "サイズ変更")
                                 }
-                                WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 20.dp, 60.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 20.dp, 60.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                                WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, latestColumns, latestRects, ::rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, latestColumns, latestRects, ::rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 20.dp, 60.dp, unitWpx, unitHpx, step, latestColumns, latestRects, ::rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 20.dp, 60.dp, unitWpx, unitHpx, step, latestColumns, latestRects, ::rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, ::rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, ::rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, ::rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                                WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 32.dp, 32.dp, unitWpx, unitHpx, step, latestColumns, latestRects, ::rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
                                 // リサイズ/移動中は現在の位置とサイズを表示
                                 if (resizingWidget == id || draggingWidget == id) {
                                     Box(
@@ -1846,6 +1847,7 @@ private fun BoxScope.WidgetResizeHandle(
     step: Int,
     latestColumns: IntArray,
     latestRects: Map<Int, WidgetGrid>,
+    iconBlocked: (WidgetGrid) -> Boolean,
     dragRects: MutableMap<Int, WidgetGrid>,
     haptic: HapticFeedback,
     onConflict: (Boolean, Int?) -> Unit,
@@ -1905,7 +1907,7 @@ private fun BoxScope.WidgetResizeHandle(
                             oid != id &&
                                 cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
                                 cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                        }
+                        } || iconBlocked(cand)
                         if (conflict) {
                             val partner = latestRects.entries.firstOrNull { (oid, o) ->
                                 oid != id &&
