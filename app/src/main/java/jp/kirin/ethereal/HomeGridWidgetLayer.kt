@@ -1,34 +1,16 @@
 package jp.kirin.ethereal
 
 import android.appwidget.AppWidgetHostView
-import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import android.view.HapticFeedbackConstants
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,72 +19,36 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.max
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.withTimeoutOrNull
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -140,6 +86,47 @@ internal class HomeGridWidgetState(
     val latestColumns: IntArray,
     val iconCells: Set<Long>
 )
+
+@Composable
+internal fun rememberHomeGridWidgetState(
+    latestRects: MutableMap<Int, WidgetGrid>,
+    latestColumns: IntArray,
+    iconCells: HashSet<Long>
+): HomeGridWidgetState {
+    val editingWidgetState = rememberSaveable { mutableStateOf<Int?>(null) }
+    val pendingLocalState = rememberSaveable { mutableStateOf<Int?>(null) }
+    val pendingGridUndoState = remember { mutableStateOf<GridUndo?>(null) }
+    val pendingUndoState = remember { mutableStateOf<Int?>(null) }
+    val undoDeletedGridState = remember { mutableStateOf<Pair<Int, WidgetGrid>?>(null) }
+    val dragOverTrashState = remember { mutableStateOf(false) }
+    val draggingWidgetState = remember { mutableStateOf<Int?>(null) }
+    val widgetTouchActiveState = remember { mutableStateOf(false) }
+    val dragConflictWidgetState = remember { mutableStateOf<Int?>(null) }
+    val dragConflictPartnerState = remember { mutableStateOf<Int?>(null) }
+    val lockedMenuWidgetState = remember { mutableStateOf<Int?>(null) }
+    val resizingWidgetState = remember { mutableStateOf<Int?>(null) }
+    val pendingRectState = remember { mutableStateOf<WidgetGrid?>(null) }
+    val pendingFreeState = remember { mutableStateOf(Offset.Zero) }
+    val pendingDragState = remember { mutableStateOf(false) }
+    val pendingConflictState = remember { mutableStateOf<Int?>(null) }
+    val pendingCandState = remember { mutableStateOf<WidgetGrid?>(null) }
+    val pendingCoordsState = remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    val dragRects = remember { mutableStateMapOf<Int, WidgetGrid>() }
+    val dragFreeW = remember { mutableStateMapOf<Int, Offset>() }
+    val shieldStartRects = remember { mutableMapOf<Int, WidgetGrid>() }
+    val widgetRootOrigin = remember { mutableStateMapOf<Int, Offset>() }
+    val widgetCoords = remember { mutableStateMapOf<Int, androidx.compose.ui.layout.LayoutCoordinates>() }
+    return remember {
+        HomeGridWidgetState(
+            editingWidgetState, pendingLocalState, pendingGridUndoState, pendingUndoState,
+            undoDeletedGridState, dragOverTrashState, draggingWidgetState, widgetTouchActiveState,
+            dragConflictWidgetState, dragConflictPartnerState, lockedMenuWidgetState, resizingWidgetState,
+            pendingRectState, pendingFreeState, pendingDragState, pendingConflictState,
+            pendingCandState, pendingCoordsState, dragRects, dragFreeW, shieldStartRects,
+            widgetRootOrigin, widgetCoords, latestRects, latestColumns, iconCells
+        )
+    }
+}
 
 /**
  * ホームグリッドのウィジェット描画・編集モード（移動＋8方向リサイズ）・未配置ウィジェット浮遊配置レイヤー。
@@ -478,186 +465,22 @@ internal fun HomeGridWidgetLayer(
             }
         }
     }
-    // 追加直後の未配置ウィジェット: 浮かせて「長押し→ドラッグ」で置き場所を決めてもらう。
-    // 置くまではグリッドを占有しないので、他のアイコンやウィジェットは動かない。
-    val pendId = pendingNewWidget ?: pendingLocal
-    val pend = pendingRect
-    if (pendId != null && pend != null) {
-        val hv = widgetViews.firstOrNull { it.appWidgetId == pendId }
-        if (hv != null) {
-            key("pending-$pendId") {
-                val haptic = LocalHapticFeedback.current
-                val pConflict = pendingConflict != null
-                val pCand = pendingCand ?: pend
-                Box(
-                    Modifier.offset(
-                        x = (colXdp(pend.col) + pendingFree.x / density).dp,
-                        y = (unitHdp * pend.row + pendingFree.y / density).dp
-                    )
-                        .width((unitWdp * pend.spanX).dp)
-                        .height((unitHdp * pend.spanY).dp)
-                        .zIndex(20f)
-                        .onGloballyPositioned { pendingCoords = it }
-                        .graphicsLayer {
-                            scaleX = if (pendingDrag) 1.03f else 1f
-                            scaleY = if (pendingDrag) 1.03f else 1f
-                            alpha = if (pendingDrag) 0.96f else 1f
-                        }
-                ) {
-                    Box(Modifier.fillMaxSize().padding(widgetPadding.dp)) {
-                        AndroidView(
-                            factory = { c ->
-                                (hv.parent as? ViewGroup)?.removeView(hv)
-                                WidgetTouchShield(c).apply {
-                                    onTouchActive = { active -> widgetTouchActive = active }
-                                    addView(
-                                        hv,
-                                        FrameLayout.LayoutParams(
-                                            ViewGroup.LayoutParams.MATCH_PARENT,
-                                            ViewGroup.LayoutParams.MATCH_PARENT
-                                        )
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    // タッチはこのオーバーレイで受ける（ウィジェット本体には触れさせない）
-                    Box(
-                        Modifier.matchParentSize()
-                            .border(
-                                3.dp,
-                                if (pConflict) Color(0xFFFF5252) else Color(0xFF7FE3EE),
-                                RoundedCornerShape(12.dp)
-                            )
-                            .pointerInput(pendId, unitWpx, unitHpx, subgridStep, density) {
-                                var startRect: WidgetGrid? = null
-                                var startRootPt = Offset.Zero
-                                var scroll0 = 0
-                                var hscroll0 = 0
-                                var accX = 0f
-                                var accY = 0f
-                                var lastCand: WidgetGrid? = null
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { off ->
-                                        val st = pendingRect
-                                        if (st != null) {
-                                            startRect = st
-                                            startRootPt = pendingCoords?.takeIf { it.isAttached }?.localToRoot(off)
-                                                ?: Offset.Zero
-                                            scroll0 = scrollState.value
-                                            hscroll0 = hScroll.value
-                                            accX = 0f
-                                            accY = 0f
-                                            lastCand = st
-                                            pendingCand = st
-                                            pendingConflict = null
-                                            pendingDrag = true
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        }
-                                    },
-                                    onDrag = { change, drag ->
-                                        val st = startRect ?: return@detectDragGesturesAfterLongPress
-                                        change.consume()
-                                        val rc = pendingCoords?.takeIf { it.isAttached }?.localToRoot(change.position)
-                                        if (rc != null) {
-                                            accX = rc.x - startRootPt.x
-                                            accY = rc.y - startRootPt.y
-                                            dragOverTrash = overTrash(rc.x, rc.y)
-                                            // 画面端でホームを自動スクロール（3系統共通ヘルパー）
-                                            autoScrollOnEdge(
-                                                vx = rc.x - vpOrigin.x - hScroll.value,
-                                                vy = rc.y - vpOrigin.y - scrollState.value,
-                                                pageWpx = pageWpx,
-                                                viewportHpx = viewportHpx,
-                                                density = density,
-                                                pageCount = pageCountState.value,
-                                                scrollState = scrollState,
-                                                hScroll = hScroll
-                                            )
-                                        } else {
-                                            accX += drag.x
-                                            accY += drag.y
-                                            dragOverTrash = false
-                                        }
-                                        val dxCanvas = accX + (hScroll.value - hscroll0)
-                                        val dyCanvas = accY + (scrollState.value - scroll0)
-                                        pendingFree = Offset(dxCanvas, dyCanvas)
-                                        val cand = metrics.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
-                                        val cRes = evaluateWidgetConflict(cand, pendId, latestRects, iconCells, sub)
-                                        lastCand = cand
-                                        pendingCand = cand
-                                        pendingConflict = cRes.partnerId ?: if (cRes.hitsIcon) -1 else null
-                                    },
-                                    onDragEnd = {
-                                        val st = startRect
-                                        val cand = lastCand
-                                        val conflicted = pendingConflict != null
-                                        val toTrash = dragOverTrash && (pendingCand ?: st) != null
-                                        pendingDrag = false
-                                        pendingFree = Offset.Zero
-                                        pendingConflict = null
-                                        pendingCand = null
-                                        dragOverTrash = false
-                                        if (toTrash) {
-                                            // ゴミ箱へドロップ → 削除（6秒Undo付き）。Undo で浮遊状態に戻せるよう pendingLocal に残す
-                                            pendingRect = null
-                                            pendingLocal = pendId
-                                            dragRects.remove(pendId)
-                                            shieldStartRects.remove(pendId)
-                                            pendingUndo = pendId
-                                            undoDeletedGrid = st?.let { pendId to it }
-                                            widgetManager.hide(pendId)
-                                            onNewWidgetPlaced()
-                                            onWidgetsChanged()
-                                        } else if (conflicted) {
-                                            // 置けない位置 → 元の浮遊位置へ戻す
-                                            if (st != null) pendingRect = st
-                                        } else if (st != null && cand != null) {
-                                            // 確定してそのまま編集モードへ（微調整できる）
-                                            widgetManager.setGridRect(pendId, cand, landscape)
-                                            dragRects[pendId] = cand
-                                            pendingRect = null
-                                            if (pendingLocal == pendId) pendingLocal = null
-                                            onNewWidgetPlaced()
-                                            editingWidget = pendId
-                                        }
-                                        lastCand = null
-                                        startRect = null
-                                    },
-                                    onDragCancel = {
-                                        pendingDrag = false
-                                        pendingFree = Offset.Zero
-                                        pendingConflict = null
-                                        pendingCand = null
-                                        dragOverTrash = false
-                                        startRect?.let { pendingRect = it }
-                                        startRect = null
-                                        lastCand = null
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            Modifier.background(
-                                if (pConflict) Color(0xCCFF5252) else Color.Black.copy(alpha = 0.72f),
-                                RoundedCornerShape(8.dp)
-                            ).padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                when {
-                                    pConflict -> "ここには置けない"
-                                    pendingDrag -> "列${fmtUnits(pCand.col / sub.toFloat() + 1f)} 行${fmtUnits(pCand.row / sub.toFloat() + 1f)}  ${fmtUnits(pCand.spanX / sub.toFloat())}×${fmtUnits(pCand.spanY / sub.toFloat())}"
-                                    else -> "長押ししてドラッグで配置"
-                                },
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
+    HomeGridPendingWidgetLayer(
+        widgetViews = widgetViews,
+        widgetManager = widgetManager,
+        metrics = metrics,
+        landscape = landscape,
+        widgetPadding = widgetPadding,
+        subgridStep = subgridStep,
+        pendingNewWidget = pendingNewWidget,
+        viewportHpx = viewportHpx,
+        vpOrigin = vpOrigin,
+        scrollState = scrollState,
+        hScroll = hScroll,
+        pageCountState = pageCountState,
+        wState = wState,
+        overTrash = overTrash,
+        onNewWidgetPlaced = onNewWidgetPlaced,
+        onWidgetsChanged = onWidgetsChanged
+    )
 }

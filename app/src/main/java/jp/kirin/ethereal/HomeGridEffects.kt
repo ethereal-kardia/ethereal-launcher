@@ -1,0 +1,215 @@
+package jp.kirin.ethereal
+
+import android.appwidget.AppWidgetHostView
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
+
+
+/**
+ * ホームグリッドの副作用群:
+ * ウィジェット実サイズ通知 / 未配置中央配置・回転再計算 / ページ追加・横スナップ・Overview同期 / 新規ウィジェット自動スクロール。
+ */
+@Composable
+internal fun HomeGridEffects(
+    widgetViews: List<AppWidgetHostView>,
+    effective: Map<Int, WidgetGrid>,
+    placements: List<Triple<GridItem, String, IntArray>>,
+    widgetManager: WidgetHostManager,
+    metrics: HomeGridMetrics,
+    rowsMin: Int,
+    landscape: Boolean,
+    scale: Int,
+    widgetPadding: Int,
+    currentPage: Int,
+    viewportHpx: Float,
+    pendingNewWidget: Int?,
+    scrollState: ScrollState,
+    hScroll: ScrollState,
+    dotScope: kotlinx.coroutines.CoroutineScope,
+    wState: HomeGridWidgetState
+) {
+    val s = scale
+    val columns = metrics.columns
+    val pageCount = metrics.pageCount
+    val sub = metrics.sub
+    val cellWdp = metrics.cellWdp
+    val cellHdp = metrics.cellHdp
+    val unitWdp = metrics.unitWdp
+    val unitHdp = metrics.unitHdp
+    val unitHpx = metrics.unitHpx
+    val pageWpx = metrics.pageWpx
+    val dragRects = wState.dragRects
+    var dragOverTrash by wState.dragOverTrashState
+    var pendingRect by wState.pendingRectState
+    var pendingFree by wState.pendingFreeState
+    var pendingDrag by wState.pendingDragState
+    var pendingConflict by wState.pendingConflictState
+    var pendingCand by wState.pendingCandState
+    val pendingLocal by wState.pendingLocalState
+
+    // ウィジェットへ実サイズを通知（リサイズ時に再通知）
+    val layoutKey = effective.entries.joinToString(";") {
+        "${it.key}:${it.value.col},${it.value.row},${it.value.spanX},${it.value.spanY}"
+    } + "|" + columns + "|" + s + "|" + widgetPadding
+    LaunchedEffect(layoutKey) {
+        effective.forEach { (id, r) ->
+            val w = (r.spanX * unitWdp - widgetPadding * 2).toInt().coerceAtLeast(40)
+            val h = (r.spanY * unitHdp - widgetPadding * 2).toInt().coerceAtLeast(20)
+            widgetManager.updateWidgetOptions(id, w, h)
+        }
+        // 自動配置されたウィジェットはその位置を確定保存する（他のウィジェットが動いて空きができても勝手に移動しない）
+        widgetViews.forEach { hv ->
+            val id = hv.appWidgetId
+            if (dragRects[id] == null && widgetManager.gridRect(id, landscape) == null) {
+                effective[id]?.let { widgetManager.setGridRect(id, it, landscape) }
+            }
+        }
+    }
+
+    // 浮遊中の未配置ウィジェットを現在ページの中央へ置き直す（初期配置・回転時の再計算）
+    fun placePendingCenter(pid: Int, resetDrag: Boolean = true) {
+        val minDp = widgetManager.infoMinSizeDp(pid)
+        val sx = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns) * sub
+        val sy = ceil(minDp.second / cellHdp).toInt().coerceIn(1, 8) * sub
+        val perPage = columns * sub
+        val pg = if (pageCount > 1 && pageWpx > 0f) {
+            (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
+        } else 0
+        val pageCol0 = pg * perPage
+        val c = (pageCol0 + ((perPage - sx) / 2).coerceAtLeast(0)).coerceAtLeast(pageCol0)
+        val r = ((scrollState.value + viewportHpx / 2f) / unitHpx - sy / 2f)
+            .roundToInt().coerceAtLeast(0)
+        pendingRect = WidgetGrid(c, r, sx, sy)
+        if (resetDrag) {
+            pendingFree = Offset.Zero
+            pendingCand = null
+            pendingConflict = null
+        }
+    }
+    // 追加直後の未配置ウィジェット: 現在表示中のページの見えている範囲の中央に浮かせる
+    LaunchedEffect(pendingNewWidget) {
+        val pid = pendingNewWidget
+        pendingConflict = null
+        pendingDrag = false
+        pendingFree = Offset.Zero
+        dragOverTrash = false
+        if (pid == null) {
+            pendingRect = null
+        } else {
+            placePendingCenter(pid, resetDrag = false)
+        }
+    }
+    // 浮遊中に画面を回転したら、新しい列数・ページ幅で中央に置き直す
+    LaunchedEffect(landscape, columns) {
+        val pid = pendingNewWidget ?: pendingLocal
+        if (pid != null) placePendingCenter(pid)
+    }
+
+    var prevPageCount by remember { mutableStateOf(pageCount) }
+    // ページ追加直後は新しいページへスライドして見せる
+    LaunchedEffect(pageCount, pageWpx) {
+        if (pageCount > prevPageCount && pageWpx > 0f) {
+            kotlinx.coroutines.delay(80)
+            hScroll.animateScrollTo(((pageCount - 1) * pageWpx).toInt().coerceIn(0, hScroll.maxValue))
+        }
+        prevPageCount = pageCount
+    }
+    // 横ページはスナップ（遅延なし・スプリング吸着）。縦は連続スクロール
+    LaunchedEffect(pageCount, pageWpx) {
+        if (pageCount > 1 && pageWpx > 0f) {
+            snapshotFlow { hScroll.value to hScroll.isScrollInProgress }
+                .collectLatest { (_, scrolling) ->
+                    if (!scrolling) {
+                        val p = (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
+                        val target = (p * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue)
+                        if (hScroll.value != target) {
+                            hScroll.animateScrollTo(
+                                target,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        }
+                    }
+                }
+        }
+    }
+    // ピンチインのページ俯瞰（オーバービュー）用に現在のレイアウトを書き出す
+    val snapshotSig = placements.joinToString(",") { it.second + ":" + it.third[0] + "," + it.third[1] } +
+        "|" + effective.values.joinToString(";") { "${it.col},${it.row},${it.spanX},${it.spanY}" } +
+        "|" + pageCount + "|" + columns + "|" + rowsMin + "|" + sub
+    LaunchedEffect(snapshotSig, currentPage) {
+        HomeOverviewBus.snapshot = OverviewSnapshot(
+            pageCount = pageCount,
+            columns = columns,
+            rows = maxOf(rowsMin, (placements.maxOfOrNull { it.third[1] } ?: 0) + 1),
+            sub = sub,
+            currentPage = currentPage,
+            items = placements.map { OverviewItem(it.second, it.third[0], it.third[1]) },
+            widgets = effective.values.map { OverviewWidget(it.col, it.row, it.spanX, it.spanY) }
+        )
+    }
+    // オーバービューでページをタップされたらそのページへスライド
+    LaunchedEffect(HomeOverviewBus.jumpRequest) {
+        val pg = HomeOverviewBus.jumpRequest ?: return@LaunchedEffect
+        HomeOverviewBus.jumpRequest = null
+        if (pageWpx > 0f) dotScope.launch {
+            hScroll.animateScrollTo((pg * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue))
+        }
+    }
+    // 新しく追加されたウィジェットまで自動スクロールして見えるようにする
+    val knownWidgetIds = remember { widgetViews.map { it.appWidgetId }.toMutableList() }
+    LaunchedEffect(widgetViews) {
+        val ids = widgetViews.map { it.appWidgetId }
+        val added = ids.filter { it !in knownWidgetIds }
+        knownWidgetIds.clear()
+        knownWidgetIds.addAll(ids)
+        if (added.isNotEmpty()) {
+            val r = added.mapNotNull { effective[it] }.firstOrNull()
+            if (r != null) {
+                kotlinx.coroutines.delay(150)
+                val target = (r.row * unitHpx).toInt().coerceIn(0, scrollState.maxValue)
+                scrollState.animateScrollTo(target)
+                // 別ページに置かれた場合はそのページへも横スクロール
+                val pg = (r.col / (columns * sub)).coerceIn(0, pageCount - 1)
+                if (pageCount > 1 && pageWpx > 0f) {
+                    val want = (pg * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
+                    if (abs(hScroll.value - want) > 4) hScroll.animateScrollTo(want)
+                }
+            }
+        }
+    }
+}

@@ -1,48 +1,19 @@
 package jp.kirin.ethereal
 
-import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
-import android.text.format.DateFormat
-import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.unit.Velocity
-import kotlinx.coroutines.delay
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,95 +26,37 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Dock
-import androidx.compose.material.icons.filled.DriveFileMove
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 
 /** 通知シェードを下ろす（スワイプダウンで通知。EXPAND_STATUS_BAR権限が必要） */
@@ -176,120 +89,46 @@ fun gridItemKey(item: GridItem): String = when (item) {
 
 @Composable
 fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity: Context, widgetManager: WidgetHostManager, onReloadApps: () -> Unit = {}) {
-    var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    val drawerOpenState = rememberSaveable { mutableStateOf(false) }; var drawerOpen by drawerOpenState
     // ホームの上スワイプ中にドロワーを指へ追従させる進捗（0..1）
-    var drawerPull by remember { mutableStateOf(0f) }
+    val drawerPullState = remember { mutableStateOf(0f) }; var drawerPull by drawerPullState
     // ホームの検索バーから開いたときだけ検索欄にフォーカスしてキーボードを出す
     var drawerFocusSearch by remember { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var selected by remember { mutableStateOf<SelectedApp?>(null) }
-    var widgetTick by remember { mutableIntStateOf(0) }
+    val queryState = rememberSaveable { mutableStateOf("") }; var query by queryState
+    val selectedState = remember { mutableStateOf<SelectedApp?>(null) }; var selected by selectedState
+    val widgetTickState = remember { mutableIntStateOf(0) }; var widgetTick by widgetTickState
     // widgetTick が変わるたびにホストビュー一覧を取り直す
     val widgetViews = remember(widgetTick, resumeTick) { widgetManager.views() }
-    var pickerOpen by remember { mutableStateOf(false) }
-    var pendingId by remember { mutableStateOf(-1) }
+    val pickerOpenState = remember { mutableStateOf(false) }; var pickerOpen by pickerOpenState
+    val pendingIdState = remember { mutableStateOf(-1) }
     // 追加した直後に「長押しドラッグで配置」待ちになっているウィジェットID。
     // 自動配置せず浮かせておき、ユーザーが置き場所を決めるまで他のアイコン/ウィジェットを動かさない。
-    var pendingNewWidget by rememberSaveable { mutableStateOf<Int?>(null) }
+    val pendingNewWidgetState = rememberSaveable { mutableStateOf<Int?>(null) }; var pendingNewWidget by pendingNewWidgetState
     // 設定（SettingsStore に永続化）
-    var settingsOpen by remember { mutableStateOf(false) }
+    val settingsOpenState = remember { mutableStateOf(false) }; var settingsOpen by settingsOpenState
     // 縦向き/横向きでレイアウトプロファイル（列数・行数・アイコンサイズ・ページ数・ドック等）を完全独立保存する
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val settings = rememberLauncherSettingsState(activity, landscape)
-    var dockTick by remember { mutableIntStateOf(0) }
+    val dockTickState = remember { mutableIntStateOf(0) }; var dockTick by dockTickState
     val dockKeys = remember(dockTick) { DockStore.list(activity) }
-    var dockPickerOpen by remember { mutableStateOf(false) }
+    val dockPickerOpenState = remember { mutableStateOf(false) }; var dockPickerOpen by dockPickerOpenState
 
-    // ウィジェット追加の失敗通知と、configure画面起動の安全ラッパー
-    // (提供元の configure Activity が無い/起動できない場合に ActivityNotFoundException で落ちるのを防ぐ)
-    fun widgetToast(msg: String) {
-        android.widget.Toast.makeText(activity, msg, android.widget.Toast.LENGTH_SHORT).show()
-    }
-
-    fun addWidgetOrToast(id: Int) {
-        // 配置先を決めていないウィジェットが浮いている間に別のを追加すると、先のやつが勝手に自動配置されてしまう
-        if (pendingNewWidget != null) {
-            widgetManager.discard(id)
-            widgetToast("先に配置中のウィジェットを置いてください")
-            return
-        }
-        if (widgetManager.addView(id)) {
-            pendingNewWidget = id
-            widgetTick++
-        } else {
-            widgetToast("このウィジェットは追加できなかった")
-        }
-    }
-
-    // 設定Activityの結果待ち: OKならビュー追加、キャンセルならID破棄
-    val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val id = pendingId
-        pendingId = -1
-        if (id >= 0) {
-            if (res.resultCode == android.app.Activity.RESULT_OK) {
-                addWidgetOrToast(id)
-            } else {
-                widgetManager.discard(id)
-            }
-        }
-    }
-
-    // 起動できたら true。起動できなければIDは残したまま false
-    fun launchConfigureOrFalse(id: Int): Boolean {
-        val ci = widgetManager.configureIntent(id) ?: return false
-        return runCatching { configureLauncher.launch(ci) }.isSuccess
-    }
-
-    // ウィジェットbind許可ダイアログの結果待ち
-    val bindLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val id = pendingId
-        if (id >= 0) {
-            if (res.resultCode != android.app.Activity.RESULT_OK) {
-                widgetManager.discard(id)
-                pendingId = -1
-                widgetToast("ウィジェットを追加できなかった")
-            } else if (!launchConfigureOrFalse(id)) {
-                pendingId = -1
-                addWidgetOrToast(id)
-            }
-        }
-    }
-
-    // 提供元を選んだ後のバインド〜追加フロー
-    fun startBind(info: AppWidgetProviderInfo) {
-        val id = widgetManager.allocate()
-        if (id < 0) {
-            widgetToast("このウィジェットは追加できなかった")
-            return
-        }
-        val bound = runCatching { widgetManager.tryBind(id, info) }.getOrDefault(false)
-        if (bound) {
-            if (!launchConfigureOrFalse(id)) {
-                addWidgetOrToast(id)
-            } else {
-                pendingId = id
-            }
-        } else {
-            // 許可ダイアログ(ACTION_APPWIDGET_BIND)を出す
-            pendingId = id
-            val launched = runCatching { bindLauncher.launch(widgetManager.bindIntent(id, info)) }.isSuccess
-            if (!launched) {
-                pendingId = -1
-                runCatching { widgetManager.discard(id) }
-                widgetToast("このウィジェットは追加できなかった")
-            }
-        }
-    }
-
+    val startBind = rememberWidgetBindStarter(
+        activity = activity,
+        widgetManager = widgetManager,
+        pendingIdState = pendingIdState,
+        pendingNewWidgetState = pendingNewWidgetState,
+        widgetTickState = widgetTickState
+    )
     // 非表示アプリ（AppVisibility の保存集合でフィルタ）
-    var refreshTick by remember { mutableIntStateOf(0) }
+    val refreshTickState = remember { mutableIntStateOf(0) }; var refreshTick by refreshTickState
     val hidden = remember(refreshTick) { AppVisibility.hiddenKeys(activity) }
     val visibleApps = remember(apps, hidden) { apps.filter { !hidden.contains(it.component.flattenToString()) } }
     val appsByKey = remember(visibleApps) { visibleApps.associateBy { it.component.flattenToString() } }
-    var hiddenDialogOpen by remember { mutableStateOf(false) }
-    var homeMenuOpen by remember { mutableStateOf(false) }
+    val hiddenDialogOpenState = remember { mutableStateOf(false) }; var hiddenDialogOpen by hiddenDialogOpenState
+    val homeMenuOpenState = remember { mutableStateOf(false) }; var homeMenuOpen by homeMenuOpenState
     // 「アイコン配置を自動整列に戻す」の確認ダイアログ（取り消し不可の操作なので確認を挟む）
-    var confirmResetLayout by remember { mutableStateOf(false) }
+    val confirmResetLayoutState = remember { mutableStateOf(false) }; var confirmResetLayout by confirmResetLayoutState
 
     // 最近使ったアプリ（ドロワーを開くたびに読み直す）
     var recentKeys by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -301,18 +140,18 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     }
 
     // フォルダ（ドロワー / ホーム）
-    var folderTick by remember { mutableIntStateOf(0) }
+    val folderTickState = remember { mutableIntStateOf(0) }; var folderTick by folderTickState
     val drawerFolders = remember(folderTick) { FolderStore.list(activity, "drawer") }
     val homeFolders = remember(folderTick) { FolderStore.list(activity, "home") }
-    var openFolderRef by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    var assignTarget by remember { mutableStateOf<SelectedApp?>(null) }
-    var pickAppsForFolder by remember { mutableStateOf<String?>(null) }
-    var folderNamePending by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
-    var drawerEdit by remember { mutableStateOf(false) }
-    var editSelected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val openFolderRefState = remember { mutableStateOf<Pair<String, Long>?>(null) }; var openFolderRef by openFolderRefState
+    val assignTargetState = remember { mutableStateOf<SelectedApp?>(null) }; var assignTarget by assignTargetState
+    val pickAppsForFolderState = remember { mutableStateOf<String?>(null) }; var pickAppsForFolder by pickAppsForFolderState
+    val folderNamePendingState = remember { mutableStateOf<Pair<String, List<String>>?>(null) }; var folderNamePending by folderNamePendingState
+    val drawerEditState = remember { mutableStateOf(false) }; var drawerEdit by drawerEditState
+    val editSelectedState = remember { mutableStateOf<Set<String>>(emptySet()) }; var editSelected by editSelectedState
 
     // ホーム固定アプリ（初期状態は空。ドロワーから追加したアプリだけ並ぶ）
-    var favTick by remember { mutableIntStateOf(0) }
+    val favTickState = remember { mutableIntStateOf(0) }; var favTick by favTickState
     val favKeys = remember(favTick) { Favorites.list(activity) }
     // ドックから引き出したアイコンの着地リクエスト（ホーム側で指の位置に着地させる）
     var homeDrop by remember { mutableStateOf<HomeDropRequest?>(null) }
@@ -378,12 +217,22 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     }
 
     // 自動アップデート: 起動時に GitHub Releases を確認
-    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
-    var updateBusy by remember { mutableStateOf(false) }
-    var updateMsg by remember { mutableStateOf<String?>(null) }
-    var updateCheckBusy by remember { mutableStateOf(false) }
-    var updateCheckMsg by remember { mutableStateOf<String?>(null) }
+    val updateInfoState = remember { mutableStateOf<UpdateInfo?>(null) }; var updateInfo by updateInfoState
+    val updateBusyState = remember { mutableStateOf(false) }; var updateBusy by updateBusyState
+    val updateMsgState = remember { mutableStateOf<String?>(null) }; var updateMsg by updateMsgState
+    val updateCheckBusyState = remember { mutableStateOf(false) }; var updateCheckBusy by updateCheckBusyState
+    val updateCheckMsgState = remember { mutableStateOf<String?>(null) }; var updateCheckMsg by updateCheckMsgState
     val scope = rememberCoroutineScope()
+    val dState = remember {
+        LauncherDialogHostState(
+            selectedState, hiddenDialogOpenState, homeMenuOpenState, confirmResetLayoutState,
+            dockPickerOpenState, settingsOpenState, pickerOpenState, openFolderRefState,
+            assignTargetState, pickAppsForFolderState, folderNamePendingState, drawerOpenState,
+            drawerPullState, queryState, drawerEditState, editSelectedState,
+            refreshTickState, favTickState, folderTickState, dockTickState,
+            updateInfoState, updateBusyState, updateMsgState, updateCheckBusyState, updateCheckMsgState
+        )
+    }
     fun currentVersion(): String = runCatching {
         activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: ""
     }.getOrDefault("")
@@ -646,453 +495,26 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         }
     }
 
-    selected?.let { sel ->
-        val app = sel.app
-        val key = app.component.flattenToString()
-        AppDialog(
-            app = app,
-            onDismiss = { selected = null },
-            ctx = activity,
-            onHide = {
-                AppVisibility.setHidden(activity, key, true)
-                refreshTick++
-                selected = null
-            },
-            isFavorite = favKeys.contains(key),
-            onToggleFavorite = {
-                val nowFav = !favKeys.contains(key)
-                Favorites.setFavorite(activity, key, nowFav)
-                if (!nowFav) FolderStore.removeKeyFromAll(activity, "home", key)
-                favTick++
-                folderTick++
-                selected = null
-            },
-            onMoveFolder = {
-                assignTarget = sel
-                selected = null
-            },
-            inDock = dockKeys.contains(key),
-            onToggleDock = {
-                DockStore.setInDock(activity, key, !dockKeys.contains(key))
-                dockTick++
-                selected = null
-            },
-            scopeLabel = if (sel.scope == "home") "ホーム" else "ドロワー"
-        )
-    }
-
-    // 非表示アプリの選択ダイアログ
-    if (hiddenDialogOpen) {
-        HiddenAppsDialog(
-            apps = apps,
-            hiddenKeys = hidden,
-            ctx = activity,
-            onToggle = { key, hide ->
-                AppVisibility.setHidden(activity, key, hide)
-                refreshTick++
-            },
-            onChanged = { refreshTick++; onReloadApps() },
-            onShowAll = {
-                hidden.forEach { AppVisibility.setHidden(activity, it, false) }
-                refreshTick++
-            },
-            onClose = { hiddenDialogOpen = false }
-        )
-    }
-
-    // 最後のページにアイコン/フォルダ/ウィジェットが残っているか（ページ削除で見えなくなるのを防ぐ）
-    fun lastPageHasItems(): Boolean {
-        if (settings.homePages <= 1) return false
-        val snap = HomeOverviewBus.snapshot ?: return false
-        val last = settings.homePages - 1
-        val subCols = snap.columns * snap.sub
-        if (snap.items.any { it.col / snap.columns == last }) return true
-        if (snap.widgets.any { it.col / subCols >= last }) return true
-        return false
-    }
-
-    if (homeMenuOpen) {
-        HomeMenu(
-            onOpenSettings = { homeMenuOpen = false; settingsOpen = true },
-            onAddWidget = { homeMenuOpen = false; pickerOpen = true },
-            onAddFolder = { homeMenuOpen = false; pickAppsForFolder = "home" },
-            onSelectDockApps = { homeMenuOpen = false; dockPickerOpen = true },
-            onManageHidden = { homeMenuOpen = false; hiddenDialogOpen = true },
-            onResetIconLayout = {
-                homeMenuOpen = false
-                confirmResetLayout = true
-            },
-            homePages = settings.homePages,
-            maxHomePages = SettingsStore.MAX_HOME_PAGES,
-            onAddHomePage = {
-                if (settings.homePages < SettingsStore.MAX_HOME_PAGES) {
-                    settings.updateHomePages(settings.homePages + 1)
-                    android.widget.Toast.makeText(activity, "ページを追加した (${settings.homePages}/${SettingsStore.MAX_HOME_PAGES})", android.widget.Toast.LENGTH_SHORT).show()
-                }
-                homeMenuOpen = false
-            },
-            onRemoveHomePage = {
-                if (settings.homePages > 1) {
-                    if (lastPageHasItems()) {
-                        android.widget.Toast.makeText(activity, "最後のページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
-                    } else {
-                        settings.updateHomePages(settings.homePages - 1)
-                        android.widget.Toast.makeText(activity, "最後のページを削除した (${settings.homePages})", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-                homeMenuOpen = false
-            },
-            overview = {
-                HomeOverviewStrip(appsByKey = appsByKey, onSelectPage = { p ->
-                    homeMenuOpen = false
-                    HomeOverviewBus.jumpRequest = p
-                })
-            },
-            onDismiss = { homeMenuOpen = false }
-        )
-    }
-
-    if (confirmResetLayout) {
-        DarkDialog(
-            title = "アイコン配置を整列し直す",
-            onDismiss = { confirmResetLayout = false },
-            buttons = {
-                DialogTextButton("キャンセル", onClick = { confirmResetLayout = false })
-                DialogTextButton("整列し直す", color = DDanger, onClick = {
-                    confirmResetLayout = false
-                    HomeLayoutStore.clearAll(activity)
-                    favTick++
-                    android.widget.Toast.makeText(activity, "アイコン配置を整列し直した", android.widget.Toast.LENGTH_SHORT).show()
-                })
-            }
-        ) {
-            Text(
-                "ホームのアイコンの位置をすべて初期の並びに戻します。この操作は元に戻せません。",
-                color = DDim,
-                fontSize = 14.sp
-            )
-        }
-    }
-
-    if (dockPickerOpen) {
-        AppMultiSelectDialog(
-            title = "ドックに入れるアプリを選択",
-            apps = visibleApps,
-            initialSelected = dockKeys.toSet(),
-            onConfirm = { keys ->
-                // 既存の並び順を保ちつつ、新規は選択順（集合なので末尾）
-                val ordered = dockKeys.filter { it in keys } + keys.filter { it !in dockKeys }
-                DockStore.setList(activity, ordered)
-                dockTick++
-                dockPickerOpen = false
-            },
-            onDismiss = { dockPickerOpen = false }
-        )
-    }
-
-    if (settingsOpen) {
-        SettingsDialog(
-            columns = settings.columns,
-            gridRows = settings.gridRows,
-            drawerColumns = settings.drawerColumns,
-            clockVisible = settings.clockVisible,
-            searchVisible = settings.searchVisible,
-            homeLabelsVisible = settings.homeLabelsVisible,
-            drawerLabelsVisible = settings.drawerLabelsVisible,
-            iconScale = settings.iconScale,
-            widgetPadding = settings.widgetPadding,
-            subgridStep = settings.subgridStep,
-            homePages = settings.homePages,
-            dockRows = settings.dockRows,
-            dockThickness = settings.dockThickness,
-            dockPosPortrait = settings.dockPosPortrait,
-            dockPosLandscape = settings.dockPosLandscape,
-            dockScrollWith = settings.dockScrollWith,
-            onHomePagesChange = {
-                if (it < settings.homePages && lastPageHasItems()) {
-                    android.widget.Toast.makeText(activity, "最後のページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
-                } else {
-                    settings.updateHomePages(it)
-                }
-            },
-            onDockRowsChange = { settings.updateDockRows(it) },
-            onDockThicknessReset = { settings.resetDockThickness() },
-            onDockPosPortraitChange = { settings.updateDockPosPortrait(it) },
-            onDockPosLandscapeChange = { settings.updateDockPosLandscape(it) },
-            onDockScrollWithChange = { settings.updateDockScrollWith(it) },
-            drawerSwipeEnabled = settings.drawerSwipeEnabled,
-            onDrawerSwipeEnabledChange = { on ->
-                settings.updateDrawerSwipeEnabled(on)
-                if (!on) drawerPull = 0f
-            },
-            drawerSortAlpha = settings.drawerSortAlpha,
-            onDrawerSortAlphaChange = { settings.updateDrawerSortAlpha(it) },
-            drawerRecent = settings.drawerRecent,
-            onDrawerRecentChange = { settings.updateDrawerRecent(it) },
-            onColumnsChange = { settings.updateColumns(it) },
-            onGridRowsChange = { settings.updateGridRows(it) },
-            onDrawerColumnsChange = { settings.updateDrawerColumns(it) },
-            onClockVisibleChange = { settings.updateClockVisible(it) },
-            doubleTapLock = settings.doubleTapLock,
-            onDoubleTapLockChange = { on ->
-                settings.updateDoubleTapLock(on)
-                if (on && !ScreenLockService.isEnabled()) {
-                    android.widget.Toast.makeText(activity, "設定 > ユーザー補助 で「Ethereal 画面ロック」を有効にして", android.widget.Toast.LENGTH_LONG).show()
-                    runCatching {
-                        activity.startActivity(
-                            android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                        )
-                    }
-                }
-            },
-            onSearchVisibleChange = { settings.updateSearchVisible(it) },
-            onHomeLabelsVisibleChange = { settings.updateHomeLabelsVisible(it) },
-            onDrawerLabelsVisibleChange = { settings.updateDrawerLabelsVisible(it) },
-            onIconScaleChange = { settings.updateIconScale(it) },
-            onWidgetPaddingChange = { settings.updateWidgetPadding(it) },
-            onSubgridStepChange = { settings.updateSubgridStep(it) },
-            backupMsg = backupMsg,
-            onBackup = { exportLauncher.launch("ethereal-backup.json") },
-            onRestore = { importLauncher.launch(arrayOf("application/json")) },
-            updateVersion = updateInfo?.version,
-            updateBusy = updateBusy,
-            updateChecking = updateCheckBusy,
-            updateStatusMsg = updateCheckMsg,
-            onCheckUpdate = {
-                if (!updateCheckBusy) {
-                    updateCheckBusy = true
-                    updateCheckMsg = null
-                    scope.launch {
-                        val ver = currentVersion()
-                        val res = withContext(Dispatchers.IO) { UpdateChecker.checkDetailed(ver) }
-                        updateCheckBusy = false
-                        when (res.status) {
-                            UpdateStatus.AVAILABLE -> {
-                                updateInfo = res.info
-                                // 「×」で閉じた後でも設定から再確認したらバナーを復活させる
-                                SettingsStore.setDismissedUpdateVersion(activity, "")
-                                updateMsg = null
-                                updateCheckMsg = "新しいバージョン v${res.info?.version} があります"
-                            }
-                            UpdateStatus.UP_TO_DATE -> updateCheckMsg = "最新版です (v$ver)"
-                            UpdateStatus.FAILED -> updateCheckMsg = "確認失敗（通信エラー）"
-                        }
-                    }
-                }
-            },
-            onUpdate = startUpdate,
-            onDismiss = { settingsOpen = false }
-        )
-    }
-
-    // ウィジェットピッカー（プレビュー付き）
-    if (pickerOpen) {
-        val pm = activity.packageManager
-        var pickerQuery by remember { mutableStateOf("") }
-        // アプリごとにグループ化して見出しを付ける
-        // (debug/release 等でパッケージが分かれていても同じアプリ名なら1グループにまとめる)
-        val groups = remember(pickerOpen) {
-            widgetManager.providers()
-                .groupBy { it.provider.packageName }
-                .map { (pkg, list) ->
-                    val appLabel = runCatching {
-                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                    }.getOrDefault(pkg)
-                    Triple(pkg, appLabel, list.sortedBy { safeWidgetLabel(it, pm) })
-                }
-                .groupBy { it.second }
-                .map { (appLabel, members) ->
-                    Triple(members.first().first, appLabel, members.flatMap { it.third })
-                }
-                .sortedBy { it.second.lowercase() }
-        }
-        val q = pickerQuery.trim()
-        val qt = SearchUtil.tokens(q)
-        val filtered = if (q.isEmpty()) groups else groups.mapNotNull { (pkg, appLabel, list) ->
-            val l2 = list.filter {
-                SearchUtil.matches(appLabel, qt) || SearchUtil.matches(safeWidgetLabel(it, pm), qt)
-            }
-            if (l2.isEmpty()) null else Triple(pkg, appLabel, l2)
-        }
-        DarkDialog(
-            title = "ウィジェットを追加",
-            onDismiss = { pickerOpen = false },
-            maxWidth = 560.dp,
-            buttons = {
-                DialogTextButton("キャンセル", onClick = { pickerOpen = false })
-            }
-        ) {
-            DarkSearchField(
-                value = pickerQuery,
-                onValueChange = { pickerQuery = it },
-                placeholder = "アプリ・ウィジェットを検索",
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-            )
-            if (filtered.isEmpty()) {
-                Text(
-                    if (q.isEmpty()) "ウィジェットが見つからなかった" else "「$q」に一致するウィジェットはない",
-                    color = DDim,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    filtered.forEach { (pkg, appLabel, list) ->
-                        // 同じラベルのウィジェットが複数パッケージにまたがる場合だけパッケージ名を添える
-                        val dupLabels = list.groupingBy { safeWidgetLabel(it, pm) }
-                            .eachCount().filterValues { it > 1 }.keys
-                        item(key = "header/$pkg", span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                "$appLabel (${list.size})",
-                                color = DAccent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                letterSpacing = 1.sp,
-                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                            )
-                        }
-                        items(list, key = { it.provider.flattenToString() + "/" + safeWidgetLabel(it, pm) }) { info ->
-                            Column(
-                                Modifier.fillMaxWidth()
-                                    .clickable {
-                                        pickerOpen = false
-                                        startBind(info)
-                                    }
-                                    .padding(4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Box(Modifier.fillMaxWidth().height(96.dp)) {
-                                    WidgetPreviewCard(info, activity, 140, 90)
-                                }
-                                Text(
-                                    safeWidgetLabel(info, pm).let { lbl ->
-                                        if (lbl in dupLabels) "$lbl (${info.provider.packageName})" else lbl
-                                    },
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // フォルダの中身ダイアログ
-    openFolderRef?.let { (sc, id) ->
-        val folders = if (sc == "home") homeFolders else drawerFolders
-        val folder = folders.firstOrNull { it.id == id }
-        if (folder != null) {
-            FolderDialog(
-                folder = folder,
-                allApps = visibleApps,
-                ctx = activity,
-                onSetMembers = { keys ->
-                    // 既存メンバーの順序を保ち、新しく足された分は末尾へ
-                    val ordered = folder.keys.filter { it in keys } + keys.filter { it !in folder.keys }
-                    FolderStore.setMembers(activity, sc, id, ordered)
-                    if (sc == "home") keys.forEach { Favorites.setFavorite(activity, it, true) }
-                    favTick++
-                    folderTick++
-                },
-                onReorderMembers = { keys ->
-                    FolderStore.setMembers(activity, sc, id, keys)
-                    folderTick++
-                },
-                onRename = { name ->
-                    FolderStore.rename(activity, sc, id, name)
-                    folderTick++
-                },
-                onDelete = {
-                    FolderStore.delete(activity, sc, id)
-                    folderTick++
-                    openFolderRef = null
-                },
-                onLaunch = { app ->
-                    AppRepository.launch(activity, app)
-                    openFolderRef = null
-                    if (sc == "drawer") {
-                        drawerOpen = false
-                        query = ""
-                        drawerEdit = false
-                    }
-                },
-                onClose = { openFolderRef = null }
-            )
-        }
-    }
-
-    // アプリをフォルダへ割り当てるダイアログ
-    assignTarget?.let { sel ->
-        val sc = sel.scope
-        val key = sel.app.component.flattenToString()
-        val folders = if (sc == "home") homeFolders else drawerFolders
-        val current = FolderStore.folderOf(folders, key)?.id
-        FolderAssignDialog(
-            scopeLabel = if (sc == "home") "ホーム" else "ドロワー",
-            folders = folders,
-            currentFolderId = current,
-            onAssign = { fid ->
-                FolderStore.assign(activity, sc, key, fid)
-                if (sc == "home") Favorites.setFavorite(activity, key, true)
-                favTick++
-                folderTick++
-                assignTarget = null
-            },
-            onCreateNew = { name ->
-                if (sc == "home") Favorites.setFavorite(activity, key, true)
-                FolderStore.create(activity, sc, name, listOf(key))
-                favTick++
-                folderTick++
-                assignTarget = null
-            },
-            onRemove = {
-                FolderStore.removeKeyFromAll(activity, sc, key)
-                folderTick++
-                assignTarget = null
-            },
-            onDismiss = { assignTarget = null }
-        )
-    }
-
-    // ホームメニューから「フォルダを作成」→ アプリ選択
-    pickAppsForFolder?.let { sc ->
-        AppMultiSelectDialog(
-            title = "フォルダに入れるアプリを選択",
-            apps = visibleApps,
-            onConfirm = { keys ->
-                pickAppsForFolder = null
-                if (keys.isNotEmpty()) folderNamePending = sc to keys.toList()
-            },
-            onDismiss = { pickAppsForFolder = null }
-        )
-    }
-
-    // フォルダ名入力 → 作成（ドロワー編集モードの選択アプリからもここへ来る）
-    folderNamePending?.let { (sc, keys) ->
-        InputDialog(
-            title = "新しいフォルダ名",
-            label = "フォルダ名",
-            onConfirm = { name ->
-                if (sc == "home") keys.forEach { Favorites.setFavorite(activity, it, true) }
-                FolderStore.create(activity, sc, name, keys)
-                favTick++
-                folderTick++
-                if (sc == "drawer") editSelected = emptySet()
-                folderNamePending = null
-            },
-            onDismiss = { folderNamePending = null }
-        )
-    }
+    LauncherDialogs(
+        activity = activity,
+        apps = apps,
+        visibleApps = visibleApps,
+        appsByKey = appsByKey,
+        hidden = hidden,
+        favKeys = favKeys,
+        dockKeys = dockKeys,
+        homeFolders = homeFolders,
+        drawerFolders = drawerFolders,
+        settings = settings,
+        widgetManager = widgetManager,
+        backupMsg = backupMsg,
+        scope = scope,
+        dState = dState,
+        currentVersion = ::currentVersion,
+        onReloadApps = onReloadApps,
+        onStartBind = startBind,
+        onBackup = { exportLauncher.launch("ethereal-backup.json") },
+        onRestore = { importLauncher.launch(arrayOf("application/json")) },
+        onStartUpdate = startUpdate
+    )
 }
-
-
