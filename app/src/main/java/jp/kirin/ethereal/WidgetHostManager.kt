@@ -22,6 +22,7 @@ class WidgetHostManager(private val context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("ethereal_widgets", Context.MODE_PRIVATE)
 
     private val ids = mutableListOf<Int>()
+    private val pendingRestoreIds = mutableListOf<Int>()
     private val hostViews = mutableListOf<AppWidgetHostView>()
 
     companion object {
@@ -32,19 +33,29 @@ class WidgetHostManager(private val context: Context) {
     }
 
     fun start() {
-        host.startListening()
+        runCatching { host.startListening() }
+            .onFailure { android.util.Log.w("EtherealWidget", "startListening failed", it) }
     }
 
     fun stop() {
-        host.stopListening()
+        runCatching { host.stopListening() }
+            .onFailure { android.util.Log.w("EtherealWidget", "stopListening failed", it) }
     }
 
-    fun providers(): List<AppWidgetProviderInfo> = manager.getInstalledProviders()
+    fun providers(): List<AppWidgetProviderInfo> =
+        runCatching { manager.getInstalledProviders() }
+            .onFailure { android.util.Log.w("EtherealWidget", "getInstalledProviders failed", it) }
+            .getOrDefault(emptyList())
 
-    fun allocate(): Int = host.allocateAppWidgetId()
+    fun allocate(): Int =
+        runCatching { host.allocateAppWidgetId() }
+            .onFailure { android.util.Log.w("EtherealWidget", "allocateAppWidgetId failed", it) }
+            .getOrDefault(-1)
 
     fun tryBind(id: Int, info: AppWidgetProviderInfo): Boolean =
-        manager.bindAppWidgetIdIfAllowed(id, info.provider, options(defaultWidthDp(), defaultHeightDp(info)))
+        runCatching {
+            manager.bindAppWidgetIdIfAllowed(id, info.provider, options(defaultWidthDp(), defaultHeightDp(info)))
+        }.onFailure { android.util.Log.w("EtherealWidget", "tryBind failed for $id", it) }.getOrDefault(false)
 
     fun bindIntent(id: Int, info: AppWidgetProviderInfo): Intent {
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
@@ -54,7 +65,7 @@ class WidgetHostManager(private val context: Context) {
     }
 
     fun configureIntent(id: Int): Intent? {
-        val info = manager.getAppWidgetInfo(id) ?: return null
+        val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return null
         val c = info.configure ?: return null
         return Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).setComponent(c).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
     }
@@ -62,7 +73,7 @@ class WidgetHostManager(private val context: Context) {
     fun addView(id: Int): Boolean {
         if (id in ids) return false
 
-        val info = manager.getAppWidgetInfo(id) ?: return false
+        val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return false
         if (!prefs.contains(sizeKey(id))) {
             saveSize(id, defaultWidthDp(), defaultHeightDp(info))
         }
@@ -79,6 +90,7 @@ class WidgetHostManager(private val context: Context) {
             discard(id)
             return false
         }
+        pendingRestoreIds.remove(id)
         ids.add(id)
         hostViews.add(v)
         save()
@@ -87,6 +99,7 @@ class WidgetHostManager(private val context: Context) {
 
     fun restore(): List<AppWidgetHostView> {
         ids.clear()
+        pendingRestoreIds.clear()
         hostViews.clear()
         hidden.clear()
         // 前回セッションでUndo待ちのまま残った隠しIDは、Undo猶予が切れているので破棄する
@@ -106,6 +119,7 @@ class WidgetHostManager(private val context: Context) {
             val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull()
             if (info == null) {
                 android.util.Log.w("EtherealWidget", "restore: provider info null for $id (keep id for retry)")
+                pendingRestoreIds.add(id)
                 keptIds.add(id)
                 return@forEach
             }
@@ -122,18 +136,16 @@ class WidgetHostManager(private val context: Context) {
                 keptIds.add(id)
             } catch (t: Throwable) {
                 android.util.Log.w("EtherealWidget", "restore: createView failed for $id (${info.provider})", t)
+                pendingRestoreIds.add(id)
                 keptIds.add(id)
             }
         }
-        prefs.edit().putString("ids", keptIds.joinToString(",")).apply()
+        prefs.edit().putString("ids", keptIds.distinct().joinToString(",")).apply()
         return hostViews.toList()
     }
 
     /** 再起動直後に復元しきれなかったIDが残っていれば true（onResumeで再試行する用） */
-    fun hasPendingRestore(): Boolean {
-        val stored = (prefs.getString("ids", "") ?: "").split(",").mapNotNull { it.toIntOrNull() }
-        return stored.any { it !in ids }
-    }
+    fun hasPendingRestore(): Boolean = pendingRestoreIds.isNotEmpty()
 
     fun views(): List<AppWidgetHostView> = hostViews.filter { it.appWidgetId !in hidden }
 
@@ -159,24 +171,22 @@ class WidgetHostManager(private val context: Context) {
     }
 
     fun remove(id: Int) {
-        if (id !in ids) return
+        if (id !in ids && id !in pendingRestoreIds) return
         hidden.remove(id)
         persistHidden()
         ids.remove(id)
+        pendingRestoreIds.remove(id)
         hostViews.removeIf { it.appWidgetId == id }
-        try {
-            host.deleteAppWidgetId(id)
-        } catch (e: Exception) {}
+        runCatching { host.deleteAppWidgetId(id) }
         prefs.edit().remove(sizeKey(id)).remove(gridKey(id, false)).remove(gridKey(id, true)).remove(lockKey(id)).apply()
         save()
     }
 
     fun discard(id: Int) {
         ids.remove(id)
+        pendingRestoreIds.remove(id)
         hostViews.removeIf { it.appWidgetId == id }
-        try {
-            host.deleteAppWidgetId(id)
-        } catch (e: Exception) {}
+        runCatching { host.deleteAppWidgetId(id) }
         prefs.edit().remove(sizeKey(id)).remove(gridKey(id, false)).remove(gridKey(id, true)).remove(lockKey(id)).apply()
         save()
     }
@@ -194,27 +204,8 @@ class WidgetHostManager(private val context: Context) {
     private fun gridKey(id: Int, landscape: Boolean = false) = if (landscape) "grid_L_$id" else "grid_$id"
 
     /** グリッド配置（未設定なら null） */
-    fun gridRect(id: Int, landscape: Boolean = false): WidgetGrid? {
-        val raw = prefs.getString(gridKey(id, landscape), null) ?: return null
-        val p = raw.split(",")
-        if (p.size == 5 && p[0] == "u") {
-            // 現行形式 "u,col,row,spanX,spanY"（サブ単位）
-            val c = p[1].toIntOrNull() ?: return null
-            val r = p[2].toIntOrNull() ?: return null
-            val sx = p[3].toIntOrNull() ?: return null
-            val sy = p[4].toIntOrNull() ?: return null
-            return WidgetGrid(c, r, sx, sy)
-        }
-        if (p.size == 4) {
-            // 旧形式（セル単位）→ サブ単位へ移行
-            val c = p[0].toIntOrNull() ?: return null
-            val r = p[1].toIntOrNull() ?: return null
-            val sx = p[2].toIntOrNull() ?: return null
-            val sy = p[3].toIntOrNull() ?: return null
-            return WidgetGrid(c * GRID_SUB, r * GRID_SUB, sx * GRID_SUB, sy * GRID_SUB)
-        }
-        return null
-    }
+    fun gridRect(id: Int, landscape: Boolean = false): WidgetGrid? =
+        parseWidgetGrid(prefs.getString(gridKey(id, landscape), null))
 
     fun setGridRect(id: Int, g: WidgetGrid, landscape: Boolean = false) {
         prefs.edit().putString(gridKey(id, landscape), "u,${g.col},${g.row},${g.spanX},${g.spanY}").apply()
@@ -222,7 +213,7 @@ class WidgetHostManager(private val context: Context) {
 
     /** 提供元の最小サイズ(dp) */
     fun infoMinSizeDp(id: Int): Pair<Int, Int> {
-        val info = manager.getAppWidgetInfo(id) ?: return Pair(100, 100)
+        val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return Pair(100, 100)
         val d = context.resources.displayMetrics.density
         return Pair((info.minWidth / d).toInt(), (info.minHeight / d).toInt())
     }
@@ -230,8 +221,8 @@ class WidgetHostManager(private val context: Context) {
     /** レイアウト上の実サイズをウィジェットへ通知 */
     fun updateWidgetOptions(id: Int, widthDp: Int, heightDp: Int) {
         val opts = options(widthDp.coerceAtLeast(40), heightDp.coerceAtLeast(20))
-        manager.updateAppWidgetOptions(id, opts)
-        hostViews.firstOrNull { it.appWidgetId == id }?.updateAppWidgetOptions(opts)
+        runCatching { manager.updateAppWidgetOptions(id, opts) }
+        runCatching { hostViews.firstOrNull { it.appWidgetId == id }?.updateAppWidgetOptions(opts) }
     }
 
     fun screenWidthDp(): Int = context.resources.configuration.screenWidthDp.let { if (it <= 0) 360 else it }
@@ -257,7 +248,7 @@ class WidgetHostManager(private val context: Context) {
                 }
             }
         }
-        val info = manager.getAppWidgetInfo(id)
+        val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull()
         return Pair(defaultWidthDp(), if (info != null) defaultHeightDp(info) else 100)
     }
 
@@ -271,8 +262,8 @@ class WidgetHostManager(private val context: Context) {
         val h = heightDp.coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP)
         saveSize(id, w, h)
         val opts = options(w, h)
-        manager.updateAppWidgetOptions(id, opts)
-        hostViews.firstOrNull { it.appWidgetId == id }?.updateAppWidgetOptions(opts)
+        runCatching { manager.updateAppWidgetOptions(id, opts) }
+        runCatching { hostViews.firstOrNull { it.appWidgetId == id }?.updateAppWidgetOptions(opts) }
     }
 
     fun heightDp(id: Int): Int = sizeOf(id).second
@@ -287,6 +278,32 @@ class WidgetHostManager(private val context: Context) {
     }
 
     private fun save() {
-        prefs.edit().putString("ids", ids.joinToString(",")).apply()
+        prefs.edit().putString("ids", mergePersistedWidgetIds(ids, pendingRestoreIds)).apply()
     }
 }
+
+/** 復元済みIDと再試行待ちIDを重複なく結合して永続化文字列を作る純粋関数 */
+internal fun mergePersistedWidgetIds(activeIds: List<Int>, pendingRestoreIds: List<Int>): String =
+    (activeIds + pendingRestoreIds).distinct().joinToString(",")
+
+/** SharedPreferences の保存文字列から WidgetGrid を復元する純粋関数（現行 "u,..." / 旧セル単位両対応） */
+internal fun parseWidgetGrid(raw: String?): WidgetGrid? {
+    if (raw == null) return null
+    val p = raw.split(",")
+    if (p.size == 5 && p[0] == "u") {
+        val c = p[1].toIntOrNull() ?: return null
+        val r = p[2].toIntOrNull() ?: return null
+        val sx = p[3].toIntOrNull() ?: return null
+        val sy = p[4].toIntOrNull() ?: return null
+        return WidgetGrid(c, r, sx, sy)
+    }
+    if (p.size == 4) {
+        val c = p[0].toIntOrNull() ?: return null
+        val r = p[1].toIntOrNull() ?: return null
+        val sx = p[2].toIntOrNull() ?: return null
+        val sy = p[3].toIntOrNull() ?: return null
+        return WidgetGrid(c * GRID_SUB, r * GRID_SUB, sx * GRID_SUB, sy * GRID_SUB)
+    }
+    return null
+}
+

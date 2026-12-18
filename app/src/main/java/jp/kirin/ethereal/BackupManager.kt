@@ -43,25 +43,41 @@ object BackupManager {
         val root = JSONObject(data)
         if (root.optString("app") != "ethereal") return false
         val files = root.getJSONObject("files")
+        // 先に全ファイル分をメモリへパースして検証（途中失敗による部分破壊を防止）
+        val parsed = LinkedHashMap<String, LinkedHashMap<String, Any>>()
         FILES.forEach { name ->
-            val ed = prefs(ctx, name).edit().clear()
-            val obj = files.optJSONObject(name)
-            if (obj != null) {
-                obj.keys().forEach { k ->
-                    when (val v = obj.get(k)) {
-                        is Boolean -> ed.putBoolean(k, v)
-                        is Int -> ed.putInt(k, v)
-                        is Long -> ed.putLong(k, v)
-                        is Float -> ed.putFloat(k, v)
-                        is Double -> ed.putFloat(k, v.toFloat())
-                        is String -> ed.putString(k, v)
-                        is JSONArray -> {
-                            val set = HashSet<String>()
-                            for (i in 0 until v.length()) v.optString(i).takeIf { it.isNotEmpty() }?.let { set.add(it) }
-                            ed.putStringSet(k, set)
-                        }
-                        else -> {}
+            val obj = files.optJSONObject(name) ?: return@forEach
+            val entries = LinkedHashMap<String, Any>()
+            obj.keys().forEach { k ->
+                when (val v = obj.get(k)) {
+                    is Boolean -> entries[k] = v
+                    is Int -> entries[k] = v
+                    is Long -> entries[k] = v
+                    is Float -> entries[k] = v
+                    is Double -> entries[k] = v.toFloat()
+                    is String -> entries[k] = v
+                    is JSONArray -> {
+                        val set = HashSet<String>()
+                        for (i in 0 until v.length()) v.optString(i).takeIf { it.isNotEmpty() }?.let { set.add(it) }
+                        entries[k] = set
                     }
+                    else -> {}
+                }
+            }
+            parsed[name] = entries
+        }
+        if (parsed.isEmpty()) return false
+        // 検証通過後にファイル単位で反映（旧版バックアップに無いファイルは既存データを保持）
+        parsed.forEach { (name, entries) ->
+            val ed = prefs(ctx, name).edit().clear()
+            entries.forEach { (k, v) ->
+                when (v) {
+                    is Boolean -> ed.putBoolean(k, v)
+                    is Int -> ed.putInt(k, v)
+                    is Long -> ed.putLong(k, v)
+                    is Float -> ed.putFloat(k, v)
+                    is String -> ed.putString(k, v)
+                    is Set<*> -> @Suppress("UNCHECKED_CAST") ed.putStringSet(k, v as Set<String>)
                 }
             }
             ed.commit()
