@@ -126,7 +126,7 @@ object AppRepository {
         try {
             context.startActivity(intent, options)
         } catch (e: Exception) {
-            // Ignore exceptions when starting activities
+            android.widget.Toast.makeText(context, "アプリを開けませんでした", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -138,7 +138,7 @@ object AppRepository {
         try {
             context.startActivity(intent)
         } catch (e: Exception) {
-            // Ignore exceptions when opening app info
+            android.widget.Toast.makeText(context, "アプリ情報を開けませんでした", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -150,7 +150,7 @@ object AppRepository {
         try {
             context.startActivity(intent)
         } catch (e: Exception) {
-            // Ignore exceptions when launching uninstall dialog
+            android.widget.Toast.makeText(context, "アンインストール画面を開けませんでした", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 }

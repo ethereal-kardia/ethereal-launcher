@@ -163,6 +163,12 @@ internal fun HomeGridItemLayer(
     fun cellColXdp(col: Int): Float = metrics.cellColXdp(col)
     fun cellColXpx(col: Int): Float = metrics.cellColXpx(col)
 
+    LaunchedEffect(placements) {
+        val active = placements.mapTo(HashSet()) { it.second }
+        cellCoords.keys.retainAll(active)
+        cellOrigins.keys.retainAll(active)
+    }
+
     placements.forEach { (item, itemKey, pos) ->
         key(itemKey) {
         val col = pos[0]

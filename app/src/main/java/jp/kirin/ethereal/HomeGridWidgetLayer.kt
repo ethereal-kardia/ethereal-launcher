@@ -193,6 +193,12 @@ internal fun HomeGridWidgetLayer(
     val latestColumns = wState.latestColumns
     val iconCells = wState.iconCells
 
+    androidx.compose.runtime.LaunchedEffect(widgetViews) {
+        val active = widgetViews.mapTo(HashSet()) { it.appWidgetId }
+        widgetCoords.keys.retainAll(active)
+        widgetRootOrigin.keys.retainAll(active)
+    }
+
     widgetViews.forEach { hv ->
         val id = hv.appWidgetId
         val r = effective[id] ?: return@forEach

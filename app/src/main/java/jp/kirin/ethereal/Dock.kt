@@ -111,6 +111,9 @@ fun HomeDock(
     var pressedKey by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
+    androidx.compose.runtime.LaunchedEffect(validKeys) {
+        itemBounds.keys.retainAll(validKeys.toSet())
+    }
     var dockRoot by remember { mutableStateOf(Offset.Zero) }
     var dockSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val cellPx = (iconDp + 16) * density.toFloat()
