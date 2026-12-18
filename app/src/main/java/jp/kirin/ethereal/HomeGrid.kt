@@ -216,7 +216,7 @@ fun HomeGrid(
         // ドラッグ中の最新候補位置（重なり中でも保持し、離指時に相手を押しのけて確定する）
         val dragLastCand = remember { mutableMapOf<Int, WidgetGrid>() }
         // 長押しで編集モードに入ったウィジェットのID（null=通常）
-        var editingWidget by remember { mutableStateOf<Int?>(null) }
+        var editingWidget by rememberSaveable { mutableStateOf<Int?>(null) }
         // 移動/リサイズのUndo（6秒間）
         var pendingGridUndo by remember { mutableStateOf<GridUndo?>(null) }
         LaunchedEffect(pendingGridUndo) {
