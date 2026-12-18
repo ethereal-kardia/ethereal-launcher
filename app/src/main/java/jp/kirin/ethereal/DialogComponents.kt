@@ -265,6 +265,7 @@ fun FolderDialog(
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
+    onAppLongPress: (AppEntry) -> Unit = {},
     onClose: () -> Unit
 ) {
     var editMembers by remember { mutableStateOf(false) }
@@ -287,7 +288,7 @@ fun FolderDialog(
                 entries = memberApps.map { GridItem.AppItem(it) },
                 appsByKey = memberApps.associateBy { it.component.flattenToString() },
                 onAppClick = { onLaunch(it) },
-                onAppLongPress = { },
+                onAppLongPress = onAppLongPress,
                 onFolderClick = { _, _ -> },
                 columns = 4,
                 labelsVisible = true,

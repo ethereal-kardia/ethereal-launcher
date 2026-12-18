@@ -241,16 +241,22 @@ internal fun LauncherDialogs(
             onDismiss = { confirmResetLayout = false },
             buttons = {
                 DialogTextButton("キャンセル", onClick = { confirmResetLayout = false })
-                DialogTextButton("整列し直す", color = DDanger, onClick = {
+                DialogTextButton(if (settings.landscape) "横のみ" else "縦のみ", color = DAccent, onClick = {
+                    confirmResetLayout = false
+                    HomeLayoutStore.clearOrientation(activity, settings.landscape)
+                    favTick++
+                    android.widget.Toast.makeText(activity, if (settings.landscape) "横画面の配置を整列し直した" else "縦画面の配置を整列し直した", android.widget.Toast.LENGTH_SHORT).show()
+                })
+                DialogTextButton("すべて", color = DDanger, onClick = {
                     confirmResetLayout = false
                     HomeLayoutStore.clearAll(activity)
                     favTick++
-                    android.widget.Toast.makeText(activity, "アイコン配置を整列し直した", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(activity, "縦横すべての配置を整列し直した", android.widget.Toast.LENGTH_SHORT).show()
                 })
             }
         ) {
             Text(
-                "ホームのアイコンの位置をすべて初期の並びに戻します。この操作は元に戻せません。",
+                "ホームのアイコン位置を初期の並びに戻します（元に戻せません）。現在の向きだけか、縦横すべてか選んでね。",
                 color = DDim,
                 fontSize = 14.sp
             )
@@ -364,6 +370,8 @@ internal fun LauncherDialogs(
                 }
             },
             onUpdate = onStartUpdate,
+            landscape = settings.landscape,
+            currentVersion = currentVersion(),
             onDismiss = { settingsOpen = false }
         )
     }
@@ -418,6 +426,7 @@ internal fun LauncherDialogs(
                         drawerEdit = false
                     }
                 },
+                onAppLongPress = { openFolderRef = null; selected = SelectedApp(it, sc) },
                 onClose = { openFolderRef = null }
             )
         }

@@ -84,6 +84,8 @@ fun SettingsDialog(
     updateStatusMsg: String? = null,
     onCheckUpdate: () -> Unit = {},
     onUpdate: () -> Unit = {},
+    landscape: Boolean = false,
+    currentVersion: String = "",
     onDismiss: () -> Unit
 ) {
     ScrimDialog(onDismiss = onDismiss) {
@@ -102,7 +104,18 @@ fun SettingsDialog(
                         Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("設定", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
+                        Text("設定", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            if (landscape) "横画面" else "縦画面",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = SAccent,
+                            modifier = Modifier
+                                .background(SAccent.copy(alpha = 0.16f), RoundedCornerShape(50))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                        Spacer(Modifier.weight(1f))
                         IconButton(onClick = onDismiss) { 
                             Icon(Icons.Default.Close, contentDescription = "閉じる", tint = Color.White.copy(alpha = 0.7f)) 
                         }
@@ -179,6 +192,9 @@ fun SettingsDialog(
                         // アップデート
                         Section("アップデート") {
                             SettingCard {
+                                if (currentVersion.isNotEmpty()) {
+                                    Text("現在のバージョン: v$currentVersion", fontSize = 12.sp, color = SDim, modifier = Modifier.padding(top = 10.dp))
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
                                     if (updateVersion != null) {
                                         Button(
