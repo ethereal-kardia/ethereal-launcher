@@ -58,6 +58,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -265,7 +266,7 @@ fun HomeGrid(
         var pendingConflict by remember { mutableStateOf<Int?>(null) }
         var pendingCand by remember { mutableStateOf<WidgetGrid?>(null) }
         // ゴミ箱→Undo で浮遊状態に戻すときの pending ウィジェットID（LauncherUi の pendingNewWidget は既に null のため）
-        var pendingLocal by remember { mutableStateOf<Int?>(null) }
+        var pendingLocal by rememberSaveable { mutableStateOf<Int?>(null) }
         // アイコン/フォルダが居るセル（セル単位: row*1000+col）。未配置ウィジェットの落下先判定に使う
         val iconCells = remember { HashSet<Long>() }
         // 削除Undoの6秒タイマー（pendingRect/pendingLocal を参照するので両方の宣言の後に置く）
@@ -621,7 +622,7 @@ fun HomeGrid(
         // 浮遊中に画面を回転したら、新しい列数・ページ幅で中央に置き直す
         LaunchedEffect(landscape, columns) {
             val pid = pendingNewWidget ?: pendingLocal
-            if (pid != null && pendingRect != null) placePendingCenter(pid)
+            if (pid != null) placePendingCenter(pid)
         }
         // 削除ボタン中心（ルート座標系）: 外側Boxの下端から下パディング24dp+半分28dp
         fun overTrash(x: Float, y: Float): Boolean {
