@@ -188,7 +188,7 @@ internal fun LauncherDialogs(
         if (settings.homePages <= 1) return false
         val last = settings.homePages - 1
         val snap = HomeOverviewBus.snapshot
-        if (snap != null) {
+        if (snap != null && snap.landscape == settings.landscape) {
             val subCols = snap.columns * snap.sub
             return snap.items.any { it.col / snap.columns == last } || snap.widgets.any { it.col / subCols >= last }
         }

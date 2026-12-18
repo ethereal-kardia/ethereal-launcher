@@ -221,13 +221,14 @@ internal fun HomeGridEffects(
     // ピンチインのページ俯瞰（オーバービュー）用に現在のレイアウトを書き出す
     val snapshotSig = placements.joinToString(",") { it.second + ":" + it.third[0] + "," + it.third[1] } +
         "|" + effective.values.joinToString(";") { "${it.col},${it.row},${it.spanX},${it.spanY}" } +
-        "|" + pageCount + "|" + columns + "|" + rowsMin + "|" + sub
+        "|" + landscape + "|" + pageCount + "|" + columns + "|" + rowsMin + "|" + sub
     LaunchedEffect(snapshotSig, currentPage) {
         HomeOverviewBus.snapshot = OverviewSnapshot(
             pageCount = pageCount,
             columns = columns,
             rows = maxOf(rowsMin, (placements.maxOfOrNull { it.third[1] } ?: 0) + 1),
             sub = sub,
+            landscape = landscape,
             currentPage = currentPage,
             items = placements.map { OverviewItem(it.second, it.third[0], it.third[1]) },
             widgets = effective.values.map { OverviewWidget(it.col, it.row, it.spanX, it.spanY) }

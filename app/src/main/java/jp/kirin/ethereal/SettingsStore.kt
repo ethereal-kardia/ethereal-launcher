@@ -360,7 +360,7 @@ object SettingsStore {
     fun setDockPosLandscape(ctx: Context, pos: Int) {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
-            .putInt(KEY_DOCK_POS_LANDSCAPE, sanitizeDockPos(pos))
+            .putInt(KEY_DOCK_POS_LANDSCAPE, sanitizeDockPos(pos, DOCK_LEFT))
             .apply()
     }
 

@@ -73,7 +73,7 @@ object AppRepository {
             .filter { ri ->
                 val pkg = ri.activityInfo.packageName
                 val ai = ri.activityInfo.applicationInfo
-                val setting = pm.getApplicationEnabledSetting(pkg)
+                val setting = runCatching { pm.getApplicationEnabledSetting(pkg) }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
                 ai != null && (!ai.enabled ||
                     setting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER ||
                     setting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED)

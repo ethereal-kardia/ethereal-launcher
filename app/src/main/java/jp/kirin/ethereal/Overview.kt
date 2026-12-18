@@ -43,6 +43,7 @@ data class OverviewSnapshot(
     val columns: Int,
     val rows: Int,
     val sub: Int,
+    val landscape: Boolean = false,
     val currentPage: Int,
     val items: List<OverviewItem>,
     val widgets: List<OverviewWidget>
