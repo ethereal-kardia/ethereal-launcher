@@ -280,7 +280,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 // ホームのアイコンを別のアイコンに重ねたらフォルダ作成、フォルダに重ねたらそのフォルダへ追加（Nova風）
                 if (targetItemKey.startsWith("folder:")) {
                     val fid = targetItemKey.removePrefix("folder:").toLongOrNull()
-                    Favorites.setFavorite(activity, draggedKey, false)
+                    Favorites.setFavorite(activity, draggedKey, true)
                     FolderStore.removeKeyFromAll(activity, "home", draggedKey)
                     if (fid != null) FolderStore.assign(activity, "home", draggedKey, fid)
                 } else {
@@ -289,8 +289,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                         // フォルダは重ねた相手（target）の位置を引き継ぐ（左上へ飛ばさない）
                         val posPortrait = HomeLayoutStore.position(activity, "app:$targetKey", false)
                         val posLandscape = HomeLayoutStore.position(activity, "app:$targetKey", true)
-                        Favorites.setFavorite(activity, draggedKey, false)
-                        Favorites.setFavorite(activity, targetKey, false)
+                        Favorites.setFavorite(activity, draggedKey, true)
+                        Favorites.setFavorite(activity, targetKey, true)
                         val created = FolderStore.create(activity, "home", "フォルダ", listOf(draggedKey, targetKey))
                         // Nova風: 作った直後にフォルダを開いて中身を確認・名前変更できるように
                         openFolderRef = "home" to created.id
@@ -435,7 +435,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 if (editSelected.isNotEmpty()) folderNamePending = "drawer" to editSelected.toList()
             },
             onHideApps = { keys ->
-                keys.forEach { AppVisibility.setHidden(activity, it, true) }
+                AppVisibility.setHiddenAll(activity, keys, true)
                 refreshTick++
                 editSelected = emptySet()
             },

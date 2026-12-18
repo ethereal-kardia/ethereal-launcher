@@ -212,7 +212,7 @@ internal fun HomeGridEffects(
         HomeOverviewBus.snapshot = OverviewSnapshot(
             pageCount = pageCount,
             columns = columns,
-            rows = maxOf(rowsMin, (placements.maxOfOrNull { it.third[1] } ?: 0) + 1),
+            rows = maxOf(rowsMin, (placements.maxOfOrNull { it.third[1] } ?: 0) + 1, effective.values.maxOfOrNull { (it.row + it.spanY + sub - 1) / sub } ?: 0),
             sub = sub,
             landscape = landscape,
             currentPage = currentPage,

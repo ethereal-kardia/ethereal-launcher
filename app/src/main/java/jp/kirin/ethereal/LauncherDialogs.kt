@@ -151,7 +151,7 @@ internal fun LauncherDialogs(
             },
             onChanged = { refreshTick++; onReloadApps() },
             onShowAll = {
-                hidden.forEach { AppVisibility.setHidden(activity, it, false) }
+                AppVisibility.clearAll(activity)
                 refreshTick++
             },
             onClose = { hiddenDialogOpen = false }
@@ -376,7 +376,12 @@ internal fun LauncherDialogs(
                     // 既存メンバーの順序を保ち、新しく足された分は末尾へ
                     val ordered = folder.keys.filter { it in keys } + keys.filter { it !in folder.keys }
                     FolderStore.setMembers(activity, sc, id, ordered)
-                    if (sc == "home") keys.forEach { Favorites.setFavorite(activity, it, true) }
+                    if (ordered.isEmpty()) {
+                        if (sc == "home") HomeLayoutStore.clearBoth(activity, "folder:$id")
+                        openFolderRef = null
+                    } else if (sc == "home") {
+                        keys.forEach { Favorites.setFavorite(activity, it, true) }
+                    }
                     favTick++
                     folderTick++
                 },
@@ -406,6 +411,8 @@ internal fun LauncherDialogs(
                 onAppLongPress = { openFolderRef = null; selected = SelectedApp(it, sc) },
                 onClose = { openFolderRef = null }
             )
+        } else {
+            androidx.compose.runtime.LaunchedEffect(sc, id) { openFolderRef = null }
         }
     }
 

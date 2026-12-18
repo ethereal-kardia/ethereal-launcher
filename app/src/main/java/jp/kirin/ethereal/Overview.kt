@@ -68,8 +68,8 @@ private fun MiniOverviewIcon(app: AppEntry, modifier: Modifier = Modifier, size:
 @Composable
 fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> Unit) {
     val snap = HomeOverviewBus.snapshot ?: return
-    val thumbW = 88f
-    val thumbH = 140f
+    val thumbW = if (snap.landscape) 132f else 88f
+    val thumbH = if (snap.landscape) 84f else 140f
     val cols = snap.columns.coerceAtLeast(1)
     val rows = snap.rows.coerceAtLeast(1)
     val sub = snap.sub.coerceAtLeast(1)
@@ -114,7 +114,7 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
                 pageItems.forEach { it ->
                     val c = it.col % cols
                     val r = it.row.coerceIn(0, rows - 1)
-                    val iw = thumbW / cols * 0.6f
+                    val iw = minOf(thumbW / cols, thumbH / rows) * 0.62f
                     val x = (c * thumbW / cols + (thumbW / cols - iw) / 2f).dp
                     val y = (r * thumbH / rows + (thumbH / rows - iw) / 2f).dp
                         if (it.key.startsWith("folder:")) {
