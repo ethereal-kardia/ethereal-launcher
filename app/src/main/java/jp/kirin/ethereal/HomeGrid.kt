@@ -585,6 +585,26 @@ fun HomeGrid(
         }
 
         val viewportHpx = maxHeight.value * density
+        // 浮遊中の未配置ウィジェットを現在ページの中央へ置き直す（初期配置・回転時の再計算）
+        fun placePendingCenter(pid: Int, resetDrag: Boolean = true) {
+            val minDp = widgetManager.infoMinSizeDp(pid)
+            val sx = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns) * sub
+            val sy = ceil(minDp.second / cellHdp).toInt().coerceIn(1, 8) * sub
+            val perPage = columns * sub
+            val pg = if (pageCount > 1 && pageWpx > 0f) {
+                (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
+            } else 0
+            val pageCol0 = pg * perPage
+            val c = (pageCol0 + ((perPage - sx) / 2).coerceAtLeast(0)).coerceAtLeast(pageCol0)
+            val r = ((scrollState.value + viewportHpx / 2f) / unitHpx - sy / 2f)
+                .roundToInt().coerceAtLeast(0)
+            pendingRect = WidgetGrid(c, r, sx, sy)
+            if (resetDrag) {
+                pendingFree = Offset.Zero
+                pendingCand = null
+                pendingConflict = null
+            }
+        }
         // 追加直後の未配置ウィジェット: 現在表示中のページの見えている範囲の中央に浮かせる
         LaunchedEffect(pendingNewWidget) {
             val pid = pendingNewWidget
@@ -595,19 +615,13 @@ fun HomeGrid(
             if (pid == null) {
                 pendingRect = null
             } else {
-                val minDp = widgetManager.infoMinSizeDp(pid)
-                val sx = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns) * sub
-                val sy = ceil(minDp.second / cellHdp).toInt().coerceIn(1, 8) * sub
-                val perPage = columns * sub
-                val pg = if (pageCount > 1 && pageWpx > 0f) {
-                    (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
-                } else 0
-                val pageCol0 = pg * perPage
-                val c = (pageCol0 + ((perPage - sx) / 2).coerceAtLeast(0)).coerceAtLeast(pageCol0)
-                val r = ((scrollState.value + viewportHpx / 2f) / unitHpx - sy / 2f)
-                    .roundToInt().coerceAtLeast(0)
-                pendingRect = WidgetGrid(c, r, sx, sy)
+                placePendingCenter(pid, resetDrag = false)
             }
+        }
+        // 浮遊中に画面を回転したら、新しい列数・ページ幅で中央に置き直す
+        LaunchedEffect(landscape, columns) {
+            val pid = pendingNewWidget ?: pendingLocal
+            if (pid != null && pendingRect != null) placePendingCenter(pid)
         }
         // 削除ボタン中心（ルート座標系）: 外側Boxの下端から下パディング24dp+半分28dp
         fun overTrash(x: Float, y: Float): Boolean {

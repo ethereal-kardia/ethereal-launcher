@@ -213,7 +213,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var pendingId by remember { mutableStateOf(-1) }
     // 追加した直後に「長押しドラッグで配置」待ちになっているウィジェットID。
     // 自動配置せず浮かせておき、ユーザーが置き場所を決めるまで他のアイコン/ウィジェットを動かさない。
-    var pendingNewWidget by remember { mutableStateOf<Int?>(null) }
+    var pendingNewWidget by rememberSaveable { mutableStateOf<Int?>(null) }
     // 設定（SettingsStore に永続化）
     var settingsOpen by remember { mutableStateOf(false) }
     // 縦向き/横向きでホームの配列(列数・行数・アイコン配置)を別々に保存する
