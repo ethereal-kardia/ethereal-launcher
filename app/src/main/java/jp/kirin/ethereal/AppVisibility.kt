@@ -1,7 +1,6 @@
 package jp.kirin.ethereal
 
 import android.content.Context
-import android.content.SharedPreferences
 import org.json.JSONArray
 
 object AppVisibility {
@@ -41,13 +40,22 @@ object AppVisibility {
     }
 
     fun setHidden(context: Context, componentKey: String, hidden: Boolean) {
+        val clean = sanitizeStoreKey(componentKey) ?: return
+        setHiddenAll(context, listOf(clean), hidden)
+    }
+
+    /** 複数キーを一括で非表示/解除（SharedPreferences の1回書き込みにまとめる） */
+    fun setHiddenAll(context: Context, componentKeys: Collection<String>, hidden: Boolean) {
+        val cleanKeys = componentKeys.mapNotNull { sanitizeStoreKey(it) }
+        if (cleanKeys.isEmpty()) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val set = HashSet(hiddenKeys(context))
-        if (hidden) {
-            set.add(componentKey)
-        } else {
-            set.remove(componentKey)
-        }
+        if (hidden) set.addAll(cleanKeys) else set.removeAll(cleanKeys.toSet())
         prefs.edit().putStringSet(KEY, set).apply()
+    }
+
+    fun clearAll(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putStringSet(KEY, emptySet()).apply()
     }
 }

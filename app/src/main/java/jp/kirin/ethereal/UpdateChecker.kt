@@ -2,7 +2,6 @@ package jp.kirin.ethereal
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.core.content.FileProvider
 import org.json.JSONObject
 import java.io.File
@@ -18,19 +17,18 @@ object UpdateChecker {
     const val RELEASES_API = "https://api.github.com/repos/ethereal-kardia/ethereal-launcher/releases/latest"
 
     fun fetchLatest(): UpdateInfo? {
-        val conn = URL(RELEASES_API).openConnection() as HttpURLConnection
+        var conn: HttpURLConnection? = null
         try {
-            conn.connectTimeout = 8000
-            conn.readTimeout = 15000
-            conn.setRequestProperty("User-Agent", "EtherealLauncher")
-            conn.setRequestProperty("Accept", "application/vnd.github+json")
-            if (conn.responseCode != 200) {
-                conn.disconnect()
-                return null
-            }
-            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val c = (URL(RELEASES_API).openConnection() as? HttpURLConnection) ?: return null
+            conn = c
+            c.connectTimeout = 8000
+            c.readTimeout = 15000
+            c.setRequestProperty("User-Agent", "EtherealLauncher")
+            c.setRequestProperty("Accept", "application/vnd.github+json")
+            if (c.responseCode != 200) return null
+            val text = c.inputStream.bufferedReader().use { it.readText() }
             val obj = JSONObject(text)
-            val version = obj.getString("tag_name").replace(Regex("^[" + "Vv" + "]+"), "")
+            val version = obj.getString("tag_name").replace(Regex("^[Vv]+"), "")
             val assets = obj.getJSONArray("assets")
             var url: String? = null
             for (i in 0 until assets.length()) {
@@ -40,12 +38,12 @@ object UpdateChecker {
                     break
                 }
             }
-            if (url == null) return null
+            if (url == null || !url.startsWith("https://")) return null
             return UpdateInfo(version, url)
         } catch (e: Exception) {
             return null
         } finally {
-            conn.disconnect()
+            conn?.disconnect()
         }
     }
 
@@ -76,19 +74,27 @@ object UpdateChecker {
     fun checkUpdate(currentVersion: String): UpdateInfo? = checkDetailed(currentVersion).info
 
     fun download(context: Context, url: String): File? {
+        if (!url.startsWith("https://")) return null
         val dir = File(context.cacheDir, "update").apply { mkdirs() }
         val tmp = File(dir, "ethereal.apk.tmp")
         val dest = File(dir, "ethereal.apk")
-        val conn = URL(url).openConnection() as HttpURLConnection
+        var conn: HttpURLConnection? = null
         try {
-            conn.connectTimeout = 8000
-            conn.readTimeout = 15000
-            conn.setRequestProperty("User-Agent", "EtherealLauncher")
-            if (conn.responseCode != 200) return null
-            conn.inputStream.use { input ->
+            val c = (URL(url).openConnection() as? HttpURLConnection) ?: return null
+            conn = c
+            c.connectTimeout = 8000
+            c.readTimeout = 15000
+            c.setRequestProperty("User-Agent", "EtherealLauncher")
+            if (c.responseCode != 200) return null
+            c.inputStream.use { input ->
                 tmp.outputStream().use { out ->
                     input.copyTo(out, 8192)
                 }
+            }
+            val expected = c.contentLengthLong
+            if (tmp.length() <= 0L || (expected > 0L && tmp.length() != expected)) {
+                tmp.delete()
+                return null
             }
             if (dest.exists()) dest.delete()
             if (!tmp.renameTo(dest)) {
@@ -100,7 +106,7 @@ object UpdateChecker {
             tmp.delete()
             return null
         } finally {
-            conn.disconnect()
+            conn?.disconnect()
         }
     }
 

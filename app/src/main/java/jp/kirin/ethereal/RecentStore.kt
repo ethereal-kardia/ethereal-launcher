@@ -8,18 +8,16 @@ object RecentStore {
     private const val MAX = 12
 
     /** 最近使ったアプリの component.flattenToString() を新しい順で返す */
-    fun list(ctx: Context): List<String> {
-        val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "") ?: ""
-        if (raw.isEmpty()) return emptyList()
-        return raw.split("\n").filter { it.isNotEmpty() }
-    }
+    fun list(ctx: Context): List<String> =
+        parseKeyList(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, ""))
 
     /** key を先頭に追加（既にあれば先頭へ移動）し、MAX件に切り詰めて保存 */
     fun record(ctx: Context, key: String) {
-        val updated = (listOf(key) + list(ctx).filter { it != key }).take(MAX)
+        val clean = sanitizeStoreKey(key) ?: return
+        val updated = (listOf(clean) + list(ctx).filter { it != clean }).take(MAX)
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY, updated.joinToString("\n"))
+            .putString(KEY, serializeKeyList(updated))
             .apply()
     }
 }
