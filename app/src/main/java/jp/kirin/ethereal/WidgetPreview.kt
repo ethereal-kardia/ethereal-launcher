@@ -34,17 +34,22 @@ import kotlinx.coroutines.withContext
 
 /** ウィジェット提供元のプレビュー画像を生成する。previewLayout(API31+) → previewImage → アプリアイコン の順で試す */
 object WidgetPreview {
-    fun load(ctx: Context, info: AppWidgetProviderInfo, widthDp: Int, heightDp: Int): Bitmap? {
+    private val cache = android.util.LruCache<String, Bitmap>(24)
+
+    suspend fun loadSuspend(ctx: Context, info: AppWidgetProviderInfo, widthDp: Int, heightDp: Int): Bitmap? {
+        val cacheKey = "${info.provider.flattenToShortString()}:${widthDp}x${heightDp}"
+        cache.get(cacheKey)?.let { if (!it.isRecycled) return it }
+
         val pm = ctx.packageManager
         val pkg = info.provider.packageName
         val density = ctx.resources.displayMetrics.density
         val targetW = (widthDp * density).toInt().coerceIn(64, 1200)
         val targetH = (heightDp * density).toInt().coerceIn(64, 1200)
 
-        // 1) API 31+ の previewLayout を実際にインフレートして描画
-        if (Build.VERSION.SDK_INT >= 31) {
+        // 1) API 31+ の previewLayout は Main スレッドで安全にインフレート・描画する
+        if (Build.VERSION.SDK_INT >= 31 && info.previewLayout != 0) {
             val layoutId = info.previewLayout
-            if (layoutId != 0) {
+            val rendered = withContext(Dispatchers.Main) {
                 runCatching {
                     val pkgCtx = ctx.createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY)
                     val view = LayoutInflater.from(pkgCtx).inflate(layoutId, null)
@@ -54,31 +59,37 @@ object WidgetPreview {
                     view.layout(0, 0, targetW, targetH)
                     val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
                     view.draw(Canvas(bmp))
-                    return bmp
-                }
+                    bmp
+                }.getOrNull()
+            }
+            if (rendered != null) {
+                cache.put(cacheKey, rendered)
+                return rendered
             }
         }
-        // 2) previewImage リソース
-        if (info.previewImage != 0) {
+        // 2) previewImage リソース / 3) アプリアイコン（IOスレッド）
+        val fallback = withContext(Dispatchers.IO) {
+            if (info.previewImage != 0) {
+                runCatching {
+                    val pkgCtx = ctx.createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY)
+                    val d = pkgCtx.resources.getDrawable(info.previewImage, null)
+                    d.toBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                }.getOrNull()?.let { return@withContext it }
+            }
             runCatching {
-                val pkgCtx = ctx.createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY)
-                val d = pkgCtx.resources.getDrawable(info.previewImage, null)
-                return d.toBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-            }
+                val d = pm.getApplicationIcon(pkg)
+                d.toBitmap(192, 192, Bitmap.Config.ARGB_8888)
+            }.getOrNull()
         }
-        // 3) アプリアイコンで代用
-        runCatching {
-            val d = pm.getApplicationIcon(pkg)
-            return d.toBitmap(192, 192, Bitmap.Config.ARGB_8888)
-        }
-        return null
+        if (fallback != null) cache.put(cacheKey, fallback)
+        return fallback
     }
 }
 
 @Composable
 fun WidgetPreviewCard(info: AppWidgetProviderInfo, ctx: Context, widthDp: Int = 140, heightDp: Int = 90) {
     val bmp by produceState<Bitmap?>(initialValue = null, info.provider) {
-        value = withContext(Dispatchers.IO) { runCatching { WidgetPreview.load(ctx, info, widthDp, heightDp) }.getOrNull() }
+        value = runCatching { WidgetPreview.loadSuspend(ctx, info, widthDp, heightDp) }.getOrNull()
     }
     Box(
         Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp)).padding(6.dp),

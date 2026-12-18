@@ -50,8 +50,15 @@ object UpdateChecker {
     }
 
     fun isNewer(currentVersion: String, latestVersion: String): Boolean {
-        val currentParts = currentVersion.split("\\.".toRegex()).take(3).map { it.toIntOrNull() ?: 0 }.let { it + List(3 - it.size) { 0 } }
-        val latestParts = latestVersion.split("\\.".toRegex()).take(3).map { it.toIntOrNull() ?: 0 }.let { it + List(3 - it.size) { 0 } }
+        fun parse(v: String): List<Int> {
+            val clean = v.trim().removePrefix("v").removePrefix("V")
+            val nums = clean.split(".").take(3).map { part ->
+                Regex("^\\d+").find(part)?.value?.toIntOrNull() ?: 0
+            }
+            return nums + List((3 - nums.size).coerceAtLeast(0)) { 0 }
+        }
+        val currentParts = parse(currentVersion)
+        val latestParts = parse(latestVersion)
         for (i in 0..2) {
             if (currentParts[i] < latestParts[i]) return true
             if (currentParts[i] > latestParts[i]) return false
@@ -69,7 +76,9 @@ object UpdateChecker {
     fun checkUpdate(currentVersion: String): UpdateInfo? = checkDetailed(currentVersion).info
 
     fun download(context: Context, url: String): File? {
-        val dest = File(context.cacheDir, "update").apply { mkdirs() }.let { File(it, "ethereal.apk") }
+        val dir = File(context.cacheDir, "update").apply { mkdirs() }
+        val tmp = File(dir, "ethereal.apk.tmp")
+        val dest = File(dir, "ethereal.apk")
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = 8000
@@ -77,12 +86,18 @@ object UpdateChecker {
             conn.setRequestProperty("User-Agent", "EtherealLauncher")
             if (conn.responseCode != 200) return null
             conn.inputStream.use { input ->
-                dest.outputStream().use { out ->
+                tmp.outputStream().use { out ->
                     input.copyTo(out, 8192)
                 }
             }
+            if (dest.exists()) dest.delete()
+            if (!tmp.renameTo(dest)) {
+                tmp.copyTo(dest, overwrite = true)
+                tmp.delete()
+            }
             return dest
         } catch (e: Exception) {
+            tmp.delete()
             return null
         } finally {
             conn.disconnect()
