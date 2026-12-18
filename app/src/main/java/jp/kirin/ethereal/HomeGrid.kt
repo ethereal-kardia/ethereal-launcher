@@ -132,6 +132,8 @@ fun HomeGrid(
     onNewWidgetPlaced: () -> Unit = {},
     // Back キーで浮遊ウィジェットの配置をやめるときの破棄通知（LauncherUi が remove する）
     onCancelNewWidget: () -> Unit = {},
+    // アイコン配置リセットなどで placements を再計算させるキー（値を使わずパラメータ変更を伝えるだけ）
+    layoutResetTick: Int = 0,
     onAppClick: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry) -> Unit,
     onFolderClick: (String, AppFolder) -> Unit,
@@ -1705,7 +1707,10 @@ fun HomeGrid(
             // ページインジケータ（横ページが2枚以上のとき）
             if (pageCount > 1) {
                 Row(
-                    Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
+                    Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
+                        // 明るい壁紙でもドットが見えるよう、薄い黒の pill 背景を敷く
+                        .background(Color.Black.copy(alpha = 0.28f), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     repeat(pageCount) { i ->

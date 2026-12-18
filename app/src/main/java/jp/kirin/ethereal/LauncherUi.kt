@@ -330,6 +330,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     val appsByKey = remember(visibleApps) { visibleApps.associateBy { it.component.flattenToString() } }
     var hiddenDialogOpen by remember { mutableStateOf(false) }
     var homeMenuOpen by remember { mutableStateOf(false) }
+    // 「アイコン配置を自動整列に戻す」の確認ダイアログ（取り消し不可の操作なので確認を挟む）
+    var confirmResetLayout by remember { mutableStateOf(false) }
 
     // 最近使ったアプリ（ドロワーを開くたびに読み直す）
     var recentKeys by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -589,6 +591,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 }
                 pendingNewWidget = null
             },
+            layoutResetTick = favTick,
             onAddWidget = { pickerOpen = true },
             onRemoveWidget = { id ->
                 widgetManager.remove(id)
@@ -779,10 +782,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onSelectDockApps = { homeMenuOpen = false; dockPickerOpen = true },
             onManageHidden = { homeMenuOpen = false; hiddenDialogOpen = true },
             onResetIconLayout = {
-                HomeLayoutStore.clearAll(activity)
-                favTick++
                 homeMenuOpen = false
-                android.widget.Toast.makeText(activity, "アイコン配置を整列し直した", android.widget.Toast.LENGTH_SHORT).show()
+                confirmResetLayout = true
             },
             homePages = homePages,
             maxHomePages = SettingsStore.MAX_HOME_PAGES,
@@ -814,6 +815,28 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             },
             onDismiss = { homeMenuOpen = false }
         )
+    }
+
+    if (confirmResetLayout) {
+        DarkDialog(
+            title = "アイコン配置を整列し直す",
+            onDismiss = { confirmResetLayout = false },
+            buttons = {
+                DialogTextButton("キャンセル", onClick = { confirmResetLayout = false })
+                DialogTextButton("整列し直す", color = DDanger, onClick = {
+                    confirmResetLayout = false
+                    HomeLayoutStore.clearAll(activity)
+                    favTick++
+                    android.widget.Toast.makeText(activity, "アイコン配置を整列し直した", android.widget.Toast.LENGTH_SHORT).show()
+                })
+            }
+        ) {
+            Text(
+                "ホームのアイコンの位置をすべて初期の並びに戻します。この操作は元に戻せません。",
+                color = DDim,
+                fontSize = 14.sp
+            )
+        }
     }
 
     if (dockPickerOpen) {
@@ -1201,6 +1224,8 @@ fun HomeContent(
     pendingNewWidget: Int? = null,
     onNewWidgetPlaced: () -> Unit = {},
     onCancelNewWidget: () -> Unit = {},
+    // アイコン配置リセットなどの外部変更を HomeGrid に再計算させるためのキー
+    layoutResetTick: Int = 0,
     onAddWidget: () -> Unit,
     onRemoveWidget: (Int) -> Unit,
     onWidgetsChanged: () -> Unit,
@@ -1468,6 +1493,7 @@ fun HomeContent(
                     pendingNewWidget = pendingNewWidget,
                     onNewWidgetPlaced = onNewWidgetPlaced,
                     onCancelNewWidget = onCancelNewWidget,
+                    layoutResetTick = layoutResetTick,
                     onAppClick = { AppRepository.launch(ctx, it) },
                     onAppLongPress = onLongPress,
                     onFolderClick = { sc, f -> onOpenFolder(sc, f) },
