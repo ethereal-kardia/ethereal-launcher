@@ -275,6 +275,8 @@ fun HomeGrid(
         var pendingDrag by remember { mutableStateOf(false) }
         var pendingConflict by remember { mutableStateOf<Int?>(null) }
         var pendingCand by remember { mutableStateOf<WidgetGrid?>(null) }
+        // アイコン/フォルダが居るセル（セル単位: row*1000+col）。未配置ウィジェットの落下先判定に使う
+        val iconCells = remember { HashSet<Long>() }
         var pendingCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
         // pointerInput のコルーチンから最新の配置を読むための共有マップ（状態ではない）
         val latestRects = remember { mutableMapOf<Int, WidgetGrid>() }
@@ -547,6 +549,17 @@ fun HomeGrid(
         pendingNewWidget?.let { pid -> pendingRect?.let { latestRects[pid] = it } }
         latestItemPositions.clear()
         placements.forEach { (_, k, pos) -> latestItemPositions[k] = pos[0] to pos[1] }
+        iconCells.clear()
+        placements.forEach { (_, _, pos) -> iconCells.add(pos[1] * 1000L + pos[0]) }
+        // ウィジェット矩形がアイコン/フォルダのセルに重なるか（新規ウィジェットはアイコンを押しのけない）
+        fun rectHitsIcon(g: WidgetGrid): Boolean {
+            val c0 = g.col / sub
+            val c1 = (g.col + g.spanX - 1) / sub
+            val r0 = g.row / sub
+            val r1 = (g.row + g.spanY - 1) / sub
+            for (rr in r0..r1) for (cc in c0..c1) if (iconCells.contains(rr * 1000L + cc)) return true
+            return false
+        }
 
         // ウィジェットへ実サイズを通知（リサイズ時に再通知）
         val layoutKey = effective.entries.joinToString(";") {
@@ -1564,7 +1577,7 @@ fun HomeGrid(
                                                         oid != pendId &&
                                                             cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
                                                             cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                                                    }?.key
+                                                    }?.key ?: if (rectHitsIcon(cand)) -1 else null
                                                 },
                                                 onDragEnd = {
                                                     val st = startRect
