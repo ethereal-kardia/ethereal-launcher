@@ -243,17 +243,6 @@ fun HomeGrid(
         var undoDeletedGrid by remember { mutableStateOf<Pair<Int, WidgetGrid>?>(null) }
         // ドラッグ中に削除ボタンの上まで持ってきたか（そのまま離すと削除）
         var dragOverTrash by remember { mutableStateOf(false) }
-        LaunchedEffect(pendingUndo) {
-            val uid = pendingUndo
-            if (uid != null) {
-                kotlinx.coroutines.delay(6000)
-                if (pendingUndo == uid) {
-                    pendingUndo = null
-                    widgetManager.remove(uid)
-                    onWidgetsChanged()
-                }
-            }
-        }
         // 長押し確定〜指を離すまでのドラッグ中ウィジェットID（この間はAndroid側ビューへタッチを渡し続ける）
         var draggingWidget by remember { mutableStateOf<Int?>(null) }
         // ウィジェットに指が乗っている間はホームの縦/横スクロールを止める
@@ -275,8 +264,23 @@ fun HomeGrid(
         var pendingDrag by remember { mutableStateOf(false) }
         var pendingConflict by remember { mutableStateOf<Int?>(null) }
         var pendingCand by remember { mutableStateOf<WidgetGrid?>(null) }
+        // ゴミ箱→Undo で浮遊状態に戻すときの pending ウィジェットID（LauncherUi の pendingNewWidget は既に null のため）
+        var pendingLocal by remember { mutableStateOf<Int?>(null) }
         // アイコン/フォルダが居るセル（セル単位: row*1000+col）。未配置ウィジェットの落下先判定に使う
         val iconCells = remember { HashSet<Long>() }
+        // 削除Undoの6秒タイマー（pendingRect/pendingLocal を参照するので両方の宣言の後に置く）
+        LaunchedEffect(pendingUndo) {
+            val uid = pendingUndo
+            if (uid != null) {
+                kotlinx.coroutines.delay(6000)
+                if (pendingUndo == uid) {
+                    pendingUndo = null
+                    if (pendingLocal == uid) { pendingLocal = null; pendingRect = null }
+                    widgetManager.remove(uid)
+                    onWidgetsChanged()
+                }
+            }
+        }
         var pendingCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
         // pointerInput のコルーチンから最新の配置を読むための共有マップ（状態ではない）
         val latestRects = remember { mutableMapOf<Int, WidgetGrid>() }
@@ -418,7 +422,7 @@ fun HomeGrid(
         widgetViews.forEach { hv ->
             val id = hv.appWidgetId
             // 追加直後の未配置ウィジェットはグリッドを占有しない（アイコン/他ウィジェットを動かさない）
-            if (id == pendingNewWidget) return@forEach
+            if (id == pendingNewWidget || id == pendingLocal) return@forEach
             val minDp = widgetManager.infoMinSizeDp(id)
             val defSX = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns) * sub
             val defSY = ceil(minDp.second / cellHdp).toInt().coerceIn(1, 8) * sub
@@ -546,7 +550,7 @@ fun HomeGrid(
         latestRects.clear()
         latestRects.putAll(effective)
         // 未配置ウィジェットも「ウィジェット領域」として登録しておく（余白長押しでホームメニューが出るのを防ぐ）
-        pendingNewWidget?.let { pid -> pendingRect?.let { latestRects[pid] = it } }
+        (pendingNewWidget ?: pendingLocal)?.let { pid -> pendingRect?.let { latestRects[pid] = it } }
         latestItemPositions.clear()
         placements.forEach { (_, k, pos) -> latestItemPositions[k] = pos[0] to pos[1] }
         iconCells.clear()
@@ -1459,7 +1463,7 @@ fun HomeGrid(
                 }
                 // 追加直後の未配置ウィジェット: 浮かせて「長押し→ドラッグ」で置き場所を決めてもらう。
                 // 置くまではグリッドを占有しないので、他のアイコンやウィジェットは動かない。
-                val pendId = pendingNewWidget
+                val pendId = pendingNewWidget ?: pendingLocal
                 val pend = pendingRect
                 if (pendId != null && pend != null) {
                     val hv = widgetViews.firstOrNull { it.appWidgetId == pendId }
@@ -1591,12 +1595,13 @@ fun HomeGrid(
                                                     pendingCand = null
                                                     dragOverTrash = false
                                                     if (toTrash) {
-                                                        // ゴミ箱へドロップ → 削除（6秒Undo付き）
+                                                        // ゴミ箱へドロップ → 削除（6秒Undo付き）。Undo で浮遊状態に戻せるよう pendingLocal に残す
                                                         pendingRect = null
+                                                        pendingLocal = pendId
                                                         dragRects.remove(pendId)
                                                         shieldStartRects.remove(pendId)
                                                         pendingUndo = pendId
-                                                        undoDeletedGrid = null
+                                                        undoDeletedGrid = st?.let { pendId to it }
                                                         widgetManager.hide(pendId)
                                                         onNewWidgetPlaced()
                                                         onWidgetsChanged()
@@ -1608,6 +1613,7 @@ fun HomeGrid(
                                                         widgetManager.setGridRect(pendId, cand, landscape)
                                                         dragRects[pendId] = cand
                                                         pendingRect = null
+                                                        if (pendingLocal == pendId) pendingLocal = null
                                                         onNewWidgetPlaced()
                                                         editingWidget = pendId
                                                     }
@@ -1813,14 +1819,24 @@ fun HomeGrid(
                 ) {
                     Text("ウィジェットを削除しました", color = Color.White, fontSize = 13.sp)
                     TextButton(onClick = {
+                        val wasPending = pendingLocal == undoId
                         pendingUndo = null
-                        undoDeletedGrid?.let { (uid, g) ->
-                            dragRects[uid] = g
-                            widgetManager.setGridRect(uid, g, landscape)
+                        if (wasPending) {
+                            // 未配置ウィジェットの削除取消し → 選ぶ前の浮遊状態に戻す
+                            undoDeletedGrid?.let { (_, g) -> pendingRect = g }
+                            pendingLocal = undoId
+                            undoDeletedGrid = null
+                            widgetManager.unhide(undoId)
+                            onWidgetsChanged()
+                        } else {
+                            undoDeletedGrid?.let { (uid, g) ->
+                                dragRects[uid] = g
+                                widgetManager.setGridRect(uid, g, landscape)
+                            }
+                            undoDeletedGrid = null
+                            widgetManager.unhide(undoId)
+                            onWidgetsChanged()
                         }
-                        undoDeletedGrid = null
-                        widgetManager.unhide(undoId)
-                        onWidgetsChanged()
                     }) {
                         Text("元に戻す", color = Color(0xFF7FE3EE), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
