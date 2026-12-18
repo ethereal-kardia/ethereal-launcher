@@ -177,6 +177,36 @@ fun HomeGrid(
         val unitWpx = cellWpx / sub
         val unitHpx = cellHpx / sub
         fun snapUnits(px: Float, unitPx: Float): Int = (px / unitPx / step).roundToInt() * step
+
+        // 1ページ内のカラム数（セル/サブ単位）とページ幅
+        val perPageUnits = columns * sub
+        val perPageCells = columns
+        val pageWpx = viewportWdp.value * density
+        // 列 → x(dp)。ページごとに左右8dpの余白を挟む（2ページ目以降が左へ8dp食い込むのを防ぐ）
+        fun colXdp(col: Int): Float {
+            val pg = col / perPageUnits
+            return pg * viewportWdp.value + 8f + (col - pg * perPageUnits) * unitWdp
+        }
+        fun colXpx(col: Int): Float = colXdp(col) * density
+        fun cellColXdp(col: Int): Float = colXdp(col * sub)
+        fun cellColXpx(col: Int): Float = colXpx(col * sub)
+        // コンテンツx(px) → 連続サブカラム。ページの余白/ギャップは近いページ端へ寄せる
+        fun xPxToColF(xPx: Float): Float {
+            if (pageWpx <= 0f) return ((xPx - 8f * density) / unitWpx).coerceIn(0f, (totalCols * sub).toFloat())
+            val pg = kotlin.math.floor(xPx / pageWpx).toInt()
+            val raw = when {
+                pg < 0 -> (xPx - 8f * density) / unitWpx
+                pg >= pageCount -> (pageCount - 1) * perPageUnits +
+                    ((xPx - (pageCount - 1) * pageWpx - 8f * density) / unitWpx)
+                else -> pg * perPageUnits + ((xPx - pg * pageWpx - 8f * density) / unitWpx)
+            }
+            return raw.coerceIn(0f, (totalCols * sub).toFloat())
+        }
+        fun cellColFromXpx(xPx: Float): Int =
+            kotlin.math.floor(xPxToColF(xPx) / sub).toInt().coerceIn(0, (totalCols - 1).coerceAtLeast(0))
+        // ドラッグの移動量からスナップ後のサブカラムを求める（ページ間の余白ギャップも正しく跨ぐ）
+        fun snapColForDrag(startCol: Int, dxPx: Float): Int =
+            (xPxToColF(colXpx(startCol) + dxPx) / step).roundToInt() * step
         val dragRects = remember { mutableStateMapOf<Int, WidgetGrid>() }
         // ウィジェットのドラッグ中の指追従オフセット（px・キャンバス座標系。離した時にサブグリッドへスナップ）
         val dragFreeW = remember { mutableStateMapOf<Int, Offset>() }
@@ -262,7 +292,6 @@ fun HomeGrid(
         val fallbackScroll = rememberScrollState()
         val scrollState = scrollStateIn ?: fallbackScroll
         val hScroll = rememberScrollState()
-        val pageWpx = viewportWdp.value * density
         // 現在表示中のページ（新規ウィジェットの自動配置先に使う）
         val currentPage by remember(pageWpx, pageCount) {
             derivedStateOf {
@@ -419,7 +448,7 @@ fun HomeGrid(
             }
         }
         val dropCol0 = homeDrop?.let { d ->
-            ((d.pos.x - rootOrigin.x + hScroll.value - 8f * density) / cellWpx).toInt().coerceIn(0, (totalCols - 1).coerceAtLeast(0))
+            cellColFromXpx(d.pos.x - rootOrigin.x + hScroll.value)
         } ?: 0
         val dropRow0 = homeDrop?.let { d ->
             ((d.pos.y - rootOrigin.y + scrollState.value) / cellHpx).toInt().coerceAtLeast(0)
@@ -670,12 +699,12 @@ fun HomeGrid(
                         val cy = down.position.y
                         var hitId = -1
                         latestRects.forEach { (wid, r) ->
-                            val x0 = 8f * density + r.col * unitWpx
+                            val x0 = colXpx(r.col)
                             val y0 = r.row * unitHpx
                             if (cx >= x0 && cx < x0 + r.spanX * unitWpx && cy >= y0 && cy < y0 + r.spanY * unitHpx) hitId = wid
                         }
                         // アイコン/フォルダのセル上か
-                        val cellCol = ((cx - 8f * density) / cellWpx).toInt()
+                        val cellCol = cellColFromXpx(cx)
                         val cellRow = (cy / cellHpx).toInt()
                         val hitIcon = latestItemPositions.values.any { it.first == cellCol && it.second == cellRow }
                         if (hitId >= 0) {
@@ -891,13 +920,16 @@ fun HomeGrid(
                         val lineColor = Color.White.copy(alpha = 0.07f)
                         val subColor = Color.White.copy(alpha = 0.03f)
                         val showSub = step < sub
-                        val x0 = 8f * density
-                        var gx = x0
-                        var ix = 0
-                        while (gx <= size.width) {
-                            drawLine(if (showSub && ix % sub != 0) subColor else lineColor, Offset(gx, 0f), Offset(gx, size.height), 1f)
-                            gx += unitWpx
-                            ix++
+                        // ページごとに左右8dp余白ぶんを空けてガイド線を引く
+                        for (pg in 0 until pageCount) {
+                            val base = pg * pageWpx + 8f * density
+                            for (i in 0..perPageUnits) {
+                                val gx = base + i * unitWpx
+                                drawLine(
+                                    if (showSub && i % sub != 0) subColor else lineColor,
+                                    Offset(gx, 0f), Offset(gx, size.height), 1f
+                                )
+                            }
                         }
                         var gy = 0f
                         var iy = 0
@@ -942,7 +974,7 @@ fun HomeGrid(
                     // ドックから引き出した直後は指を離した位置から着地マスまで滑らせる
                     val landOff = if (homeDrop != null && itemKey == homeDrop.itemKey && dropMemo[0] >= 0) {
                         val cellRoot = Offset(
-                            rootOrigin.x + 8f * density + dropMemo[0] * cellWpx - hScroll.value,
+                            rootOrigin.x + cellColXpx(dropMemo[0]) - hScroll.value,
                             rootOrigin.y + dropMemo[1] * cellHpx - scrollState.value
                         )
                         (homeDrop.pos - cellRoot) * dropAnim.value
@@ -950,7 +982,7 @@ fun HomeGrid(
                     val freeOff = dragFree[itemKey] ?: landOff
                     Box(
                         Modifier.offset(
-                            x = (8f + cellWdp * col + (freeOff?.x ?: 0f) / density).dp,
+                            x = (cellColXdp(col) + (freeOff?.x ?: 0f) / density).dp,
                             y = (cellHdp * row + (freeOff?.y ?: 0f) / density).dp
                         )
                             .width(cellWdp.dp).height(cellHdp.dp)
@@ -1153,7 +1185,7 @@ fun HomeGrid(
                         val wfree = dragFreeW[id]
                         Box(
                             Modifier.offset(
-                                x = (8f + unitWdp * r.col + (wfree?.x ?: 0f) / density).dp,
+                                x = (colXdp(r.col) + (wfree?.x ?: 0f) / density).dp,
                                 y = (unitHdp * r.row + (wfree?.y ?: 0f) / density).dp
                             )
                                 .width((unitWdp * r.spanX).dp)
@@ -1302,7 +1334,7 @@ fun HomeGrid(
                                                     val dxCanvas = accX + (hScroll.value - hscroll0)
                                                     val dyCanvas = accY + (scrollState.value - scroll0)
                                                     dragFreeW[id] = Offset(dxCanvas, dyCanvas)
-                                                    val nc = (st.col + snapUnits(dxCanvas, unitWpx))
+                                                    val nc = snapColForDrag(st.col, dxCanvas)
                                                         .coerceIn(0, (cols - st.spanX).coerceAtLeast(0))
                                                     val nr = (st.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
                                                     val cand = st.copy(col = nc, row = nr)
@@ -1424,7 +1456,7 @@ fun HomeGrid(
                             val pCand = pendingCand ?: pend
                             Box(
                                 Modifier.offset(
-                                    x = (8f + unitWdp * pend.col + pendingFree.x / density).dp,
+                                    x = (colXdp(pend.col) + pendingFree.x / density).dp,
                                     y = (unitHdp * pend.row + pendingFree.y / density).dp
                                 )
                                     .width((unitWdp * pend.spanX).dp)
@@ -1522,7 +1554,7 @@ fun HomeGrid(
                                                     val dyCanvas = accY + (scrollState.value - scroll0)
                                                     pendingFree = Offset(dxCanvas, dyCanvas)
                                                     val totalU = latestColumns[0]
-                                                    val nc = (st.col + snapUnits(dxCanvas, unitWpx))
+                                                    val nc = snapColForDrag(st.col, dxCanvas)
                                                         .coerceIn(0, (totalU - st.spanX).coerceAtLeast(0))
                                                     val nr = (st.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
                                                     val cand = st.copy(col = nc, row = nr)
