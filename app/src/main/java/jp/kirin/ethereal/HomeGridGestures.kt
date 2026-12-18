@@ -61,7 +61,7 @@ internal fun Modifier.homeGridCanvasGestures(
 
     onEmptyLongPress: () -> Unit,
     onWidgetsChanged: () -> Unit
-): Modifier = this.pointerInput(metrics.cellWpx, metrics.cellHpx, metrics.columns, metrics.density, subgridStep) {
+): Modifier = this.pointerInput(metrics.cellWpx, metrics.cellHpx, metrics.columns, metrics.density, subgridStep, landscape) {
     val sub = metrics.sub
     val density = metrics.density
     val pageWpx = metrics.pageWpx
@@ -186,8 +186,8 @@ internal fun Modifier.homeGridCanvasGestures(
                     dragConflictPartner = null
                     dragLastCand.remove(wid)
                     if (st != null && conflict && lastCand != null) {
-                        // 重なり → 相手を空きマスへ押しのけて確定を試みる。ダメなら元位置へ戻す
-                        if (displaceOnDrop(wid, lastCand)) {
+                        // 重なり → 相手を空きマスへ押しのけて確定を試みる。アイコン衝突なら押しのけず元位置へ戻す
+                        if (!rectHitsIcons(lastCand, iconCells, sub) && displaceOnDrop(wid, lastCand)) {
                             pendingGridUndo = GridUndo(listOfNotNull(wid to st, partnerOld), "移動")
                         } else {
                             dragRects[wid] = st

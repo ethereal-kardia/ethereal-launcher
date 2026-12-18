@@ -224,7 +224,7 @@ internal fun HomeGridItemLayer(
                     if (dragPositions.containsKey(itemKey)) Color.White.copy(alpha = 0.18f) else Color.Transparent,
                     RoundedCornerShape(12.dp)
                 )
-                .pointerInput(itemKey, cellWpx, cellHpx) {
+                .pointerInput(itemKey, cellWpx, cellHpx, landscape, columns, dockBounds) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         onPressedKeyChange(itemKey)

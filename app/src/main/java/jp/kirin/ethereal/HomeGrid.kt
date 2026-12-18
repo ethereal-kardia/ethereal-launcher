@@ -159,6 +159,10 @@ fun HomeGrid(
         val wState = rememberHomeGridWidgetState(latestRects, latestColumns, iconCells)
         val dragRects = wState.dragRects
         val dragLastCand = remember { mutableMapOf<Int, WidgetGrid>() }
+        LaunchedEffect(landscape) {
+            dragRects.clear()
+            dragLastCand.clear()
+        }
         var editingWidget by wState.editingWidgetState
         var pendingGridUndo by wState.pendingGridUndoState
         var pendingUndo by wState.pendingUndoState

@@ -93,7 +93,7 @@ class WidgetHostManager(private val context: Context) {
         val staleHidden = (prefs.getString("hidden_ids", "") ?: "").split(",").mapNotNull { it.toIntOrNull() }
         staleHidden.forEach { hid ->
             runCatching { host.deleteAppWidgetId(hid) }
-            prefs.edit().remove(sizeKey(hid)).remove(gridKey(hid)).apply()
+            prefs.edit().remove(sizeKey(hid)).remove(gridKey(hid, false)).remove(gridKey(hid, true)).remove(lockKey(hid)).apply()
         }
         prefs.edit().remove("hidden_ids").apply()
         val idsStr = prefs.getString("ids", "") ?: ""
@@ -167,7 +167,7 @@ class WidgetHostManager(private val context: Context) {
         try {
             host.deleteAppWidgetId(id)
         } catch (e: Exception) {}
-        prefs.edit().remove(sizeKey(id)).remove(gridKey(id)).remove(lockKey(id)).apply()
+        prefs.edit().remove(sizeKey(id)).remove(gridKey(id, false)).remove(gridKey(id, true)).remove(lockKey(id)).apply()
         save()
     }
 
@@ -177,7 +177,7 @@ class WidgetHostManager(private val context: Context) {
         try {
             host.deleteAppWidgetId(id)
         } catch (e: Exception) {}
-        prefs.edit().remove(sizeKey(id)).remove(gridKey(id)).apply()
+        prefs.edit().remove(sizeKey(id)).remove(gridKey(id, false)).remove(gridKey(id, true)).remove(lockKey(id)).apply()
         save()
     }
 

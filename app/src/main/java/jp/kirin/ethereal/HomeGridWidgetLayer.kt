@@ -310,7 +310,7 @@ internal fun HomeGridWidgetLayer(
                                 widgetRootOrigin[id] = it.localToRoot(Offset.Zero)
                                 widgetCoords[id] = it
                             }
-                            .pointerInput(id, cellWpx, cellHpx, subgridStep) {
+                            .pointerInput(id, cellWpx, cellHpx, subgridStep, landscape, pageCount) {
                                 var start: WidgetGrid? = null
                                 var accX = 0f
                                 var accY = 0f
@@ -417,6 +417,7 @@ internal fun HomeGridWidgetLayer(
                                         lastCand = null
                                     },
                                     onDragCancel = {
+                                        draggingWidget = null
                                         dragFreeW.remove(id)
                                         dragOverTrash = false
                                         dragConflictWidget = null
