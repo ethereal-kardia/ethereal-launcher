@@ -382,7 +382,13 @@ fun HomeContent(
             interactionSource = remember { MutableInteractionSource() },
             indication = null, // アイコンのタップでも親に波及するため全画面リップルを消す
             onClick = {},
-            onDoubleClick = onOpenDrawer
+            onDoubleClick = {
+                if (SettingsStore.doubleTapLock(ctx)) {
+                    if (!ScreenLockService.lock()) {
+                        android.widget.Toast.makeText(ctx, "画面オフにはアクセシビリティ設定で EtherealLauncher を有効にしてね", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                } else onOpenDrawer()
+            }
         )) {
             if (entries.isEmpty() && widgetViews.isEmpty()) {
                 Column(

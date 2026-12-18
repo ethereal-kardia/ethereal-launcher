@@ -135,8 +135,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     LaunchedEffect(drawerOpen) {
         if (drawerOpen) recentKeys = RecentStore.list(activity)
     }
-    val recentApps = remember(apps, recentKeys) {
-        recentKeys.mapNotNull { k -> apps.firstOrNull { it.component.flattenToString() == k } }
+    val recentApps = remember(visibleApps, recentKeys) {
+        recentKeys.mapNotNull { k -> visibleApps.firstOrNull { it.component.flattenToString() == k } }
     }
 
     // フォルダ（ドロワー / ホーム）
@@ -256,21 +256,38 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             }
         }
     }
+    val lastAutoUpdateCheckMs = remember { longArrayOf(0L) }
     LaunchedEffect(resumeTick) {
-        val ver = currentVersion()
-        updateInfo = withContext(Dispatchers.IO) { UpdateChecker.checkUpdate(ver) }
-            ?.takeIf { it.version != SettingsStore.dismissedUpdateVersion(activity) }
-        // 既に最新版へ更新済みなら残留バナーを消す。失敗メッセージも再表示時にリセットして再試行可能に
+        val now = System.currentTimeMillis()
+        // 6時間クールダウン（onResumeのたびに未認証GitHub APIの60req/h制限を踏み抜かないため）
+        if (now - lastAutoUpdateCheckMs[0] >= 6L * 60L * 60L * 1000L) {
+            lastAutoUpdateCheckMs[0] = now
+            val ver = currentVersion()
+            updateInfo = withContext(Dispatchers.IO) { UpdateChecker.checkUpdate(ver) }
+                ?.takeIf { it.version != SettingsStore.dismissedUpdateVersion(activity) }
+        }
+        // 失敗メッセージは再表示時にリセットして再試行可能に
         updateMsg = null
     }
 
     LaunchedEffect(homeReset) {
         if (homeReset > 0) {
             drawerOpen = false
+            drawerFocusSearch = false
             query = ""
             selected = null
             drawerEdit = false
             editSelected = emptySet()
+            settingsOpen = false
+            homeMenuOpen = false
+            pickerOpen = false
+            hiddenDialogOpen = false
+            dockPickerOpen = false
+            openFolderRef = null
+            assignTarget = null
+            pickAppsForFolder = null
+            folderNamePending = null
+            confirmResetLayout = false
         }
     }
 
@@ -403,11 +420,13 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onRemoveHomeApp = { key ->
                 Favorites.setFavorite(activity, key, false)
                 FolderStore.removeKeyFromAll(activity, "home", key)
+                HomeLayoutStore.clearBoth(activity, "app:$key")
                 favTick++
                 folderTick++
             },
             onRemoveHomeFolder = { id ->
                 FolderStore.delete(activity, "home", id)
+                HomeLayoutStore.clearBoth(activity, "folder:$id")
                 folderTick++
             }
         )
@@ -445,7 +464,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             },
             onLongPress = { selected = SelectedApp(it, "drawer") },
             ctx = activity,
-            hiddenCount = hidden.size,
+            hiddenCount = hidden.count { it in appsByKey },
             onManageHidden = { hiddenDialogOpen = true },
             onOpenSettings = { settingsOpen = true },
             columns = settings.drawerColumns,

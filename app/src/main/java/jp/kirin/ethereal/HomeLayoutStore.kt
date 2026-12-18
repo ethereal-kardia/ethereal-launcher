@@ -27,6 +27,23 @@ object HomeLayoutStore {
             .edit().remove(prefKey(key, landscape)).apply()
     }
 
+    /** 縦横両方の保存済み座標を削除する */
+    fun clearBoth(ctx: Context, key: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove(prefKey(key, false)).remove(prefKey(key, true)).apply()
+    }
+
+    /** 指定向き（縦または横）のアイコン配置だけ消して自動整列に戻す */
+    fun clearOrientation(ctx: Context, landscape: Boolean) {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefix = if (landscape) "p_L_" else "p_"
+        val ed = prefs.edit()
+        for (k in prefs.all.keys) {
+            if (k.startsWith(prefix)) ed.remove(k)
+        }
+        ed.apply()
+    }
+
     /** 保存済みのアイコン配置をすべて消して自動整列に戻す */
     fun clearAll(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()

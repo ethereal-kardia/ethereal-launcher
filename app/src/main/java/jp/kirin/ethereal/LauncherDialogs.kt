@@ -405,6 +405,7 @@ internal fun LauncherDialogs(
                 },
                 onDelete = {
                     FolderStore.delete(activity, sc, id)
+                    if (sc == "home") HomeLayoutStore.clearBoth(activity, "folder:$id")
                     folderTick++
                     openFolderRef = null
                 },

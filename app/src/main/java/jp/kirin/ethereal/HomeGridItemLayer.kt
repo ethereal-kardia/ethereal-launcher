@@ -330,7 +330,7 @@ internal fun HomeGridItemLayer(
                             } else if (droppedOnTrash) {
                                 // ゴミ箱へドロップ→ホームから外す（Nova風）
                                 dragPositions.remove(itemKey)
-                                HomeLayoutStore.clear(ctx, itemKey, landscape)
+                                HomeLayoutStore.clearBoth(ctx, itemKey)
                                 when (item) {
                                     is GridItem.AppItem -> onRemoveHomeApp(item.app.component.flattenToString())
                                     is GridItem.FolderItem -> onRemoveHomeFolder(item.folder.id)

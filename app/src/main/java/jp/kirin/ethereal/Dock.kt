@@ -103,9 +103,10 @@ fun HomeDock(
     val openDrawerCb = rememberUpdatedState(onOpenDrawer)
     val drawerPullCb = rememberUpdatedState(onDrawerPull)
 
-    val apps = remember(keys, appsByKey) { keys.mapNotNull { appsByKey[it] } }
+    val validKeys = remember(keys, appsByKey) { keys.filter { it in appsByKey } }
+    val apps = remember(validKeys, appsByKey) { validKeys.mapNotNull { appsByKey[it] } }
     // ドックの並び替え: 長押し→指に追従してドラッグ、離した時に保存（Nova風）
-    var localKeys by remember(keys) { mutableStateOf(keys) }
+    var localKeys by remember(validKeys) { mutableStateOf(validKeys) }
     var dragKey by remember { mutableStateOf<String?>(null) }
     var pressedKey by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
