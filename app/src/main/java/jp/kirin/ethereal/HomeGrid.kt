@@ -1361,6 +1361,16 @@ fun HomeGrid(
                                                     } else if (vpY > vh - edgePx) {
                                                         scrollState.dispatchRawDelta(max(8f, (vpY - (vh - edgePx)) * 0.3f))
                                                     }
+                                                    // 画面端に近づいたら横ページも自動スクロール（編集ドラッグで別ページへ移動できる）
+                                                    if (rc != null && pageCount > 1 && pageWpx > 0f) {
+                                                        val vx = rc.x - vpOrigin.x - hScroll.value
+                                                        val edgeX = 72f * density
+                                                        if (vx < edgeX) {
+                                                            hScroll.dispatchRawDelta(-max(8f, (edgeX - vx) * 0.3f))
+                                                        } else if (vx > pageWpx - edgeX) {
+                                                            hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgeX)) * 0.3f))
+                                                        }
+                                                    }
                                                     val cols = latestColumns[0]
                                                     // キャンバス座標系での移動量（自動スクロール分も含める）
                                                     val dxCanvas = accX + (hScroll.value - hscroll0)
