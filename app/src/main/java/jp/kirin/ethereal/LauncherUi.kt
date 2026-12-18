@@ -747,6 +747,17 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         )
     }
 
+    // 最後のページにアイコン/フォルダ/ウィジェットが残っているか（ページ削除で見えなくなるのを防ぐ）
+    fun lastPageHasItems(): Boolean {
+        if (homePages <= 1) return false
+        val snap = HomeOverviewBus.snapshot ?: return false
+        val last = homePages - 1
+        val subCols = snap.columns * snap.sub
+        if (snap.items.any { it.col / snap.columns == last }) return true
+        if (snap.widgets.any { it.col / subCols >= last }) return true
+        return false
+    }
+
     if (homeMenuOpen) {
         HomeMenu(
             onOpenSettings = { homeMenuOpen = false; settingsOpen = true },
@@ -772,9 +783,13 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             },
             onRemoveHomePage = {
                 if (homePages > 1) {
-                    homePages -= 1
-                    SettingsStore.setHomePages(activity, homePages)
-                    android.widget.Toast.makeText(activity, "最後のページを削除した ($homePages)", android.widget.Toast.LENGTH_SHORT).show()
+                    if (lastPageHasItems()) {
+                        android.widget.Toast.makeText(activity, "最後のページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        homePages -= 1
+                        SettingsStore.setHomePages(activity, homePages)
+                        android.widget.Toast.makeText(activity, "最後のページを削除した ($homePages)", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
                 homeMenuOpen = false
             },
@@ -822,7 +837,14 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             dockPosPortrait = dockPosPortrait,
             dockPosLandscape = dockPosLandscape,
             dockScrollWith = dockScrollWith,
-            onHomePagesChange = { homePages = it; SettingsStore.setHomePages(activity, it) },
+            onHomePagesChange = {
+                if (it < homePages && lastPageHasItems()) {
+                    android.widget.Toast.makeText(activity, "最後のページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    homePages = it
+                    SettingsStore.setHomePages(activity, it)
+                }
+            },
             onDockRowsChange = {
                 dockRows = it
                 SettingsStore.setDockRows(activity, it)
