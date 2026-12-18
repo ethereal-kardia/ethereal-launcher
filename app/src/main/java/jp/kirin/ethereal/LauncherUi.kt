@@ -216,25 +216,25 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     var pendingNewWidget by rememberSaveable { mutableStateOf<Int?>(null) }
     // 設定（SettingsStore に永続化）
     var settingsOpen by remember { mutableStateOf(false) }
-    // 縦向き/横向きでホームの配列(列数・行数・アイコン配置)を別々に保存する
+    // 縦向き/横向きでレイアウトプロファイル（列数・行数・アイコンサイズ・ページ数・ドック等）を完全独立保存する
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var columns by remember(landscape) { mutableIntStateOf(SettingsStore.gridColumns(activity, landscape)) }
-    var drawerColumns by remember { mutableIntStateOf(SettingsStore.drawerColumns(activity)) }
-    var clockVisible by remember { mutableStateOf(SettingsStore.clockVisible(activity)) }
+    var drawerColumns by remember(landscape) { mutableIntStateOf(SettingsStore.drawerColumns(activity, landscape)) }
+    var clockVisible by remember(landscape) { mutableStateOf(SettingsStore.clockVisible(activity, landscape)) }
     var doubleTapLock by remember { mutableStateOf(SettingsStore.doubleTapLock(activity)) }
     var drawerSwipeEnabled by remember { mutableStateOf(SettingsStore.drawerSwipeEnabled(activity)) }
     var drawerSortAlpha by remember { mutableStateOf(SettingsStore.drawerSortAlpha(activity)) }
     var drawerRecent by remember { mutableStateOf(SettingsStore.drawerRecentVisible(activity)) }
-    var homeLabelsVisible by remember { mutableStateOf(SettingsStore.homeLabelsVisible(activity)) }
+    var homeLabelsVisible by remember(landscape) { mutableStateOf(SettingsStore.homeLabelsVisible(activity, landscape)) }
     var drawerLabelsVisible by remember { mutableStateOf(SettingsStore.drawerLabelsVisible(activity)) }
-    var iconScale by remember { mutableIntStateOf(SettingsStore.iconScale(activity)) }
-    var widgetPadding by remember { mutableIntStateOf(SettingsStore.widgetPadding(activity)) }
-    var subgridStep by remember { mutableIntStateOf(SettingsStore.subgridStep(activity)) }
+    var iconScale by remember(landscape) { mutableIntStateOf(SettingsStore.iconScale(activity, landscape)) }
+    var widgetPadding by remember(landscape) { mutableIntStateOf(SettingsStore.widgetPadding(activity, landscape)) }
+    var subgridStep by remember(landscape) { mutableIntStateOf(SettingsStore.subgridStep(activity, landscape)) }
     var gridRows by remember(landscape) { mutableIntStateOf(SettingsStore.gridRows(activity, landscape)) }
-    var searchVisible by remember { mutableStateOf(SettingsStore.searchVisible(activity)) }
-    var homePages by remember { mutableIntStateOf(SettingsStore.homePages(activity)) }
-    var dockRows by remember { mutableIntStateOf(SettingsStore.dockRows(activity)) }
-    var dockThickness by remember { mutableIntStateOf(SettingsStore.dockThickness(activity)) }
+    var searchVisible by remember(landscape) { mutableStateOf(SettingsStore.searchVisible(activity, landscape)) }
+    var homePages by remember(landscape) { mutableIntStateOf(SettingsStore.homePages(activity, landscape)) }
+    var dockRows by remember(landscape) { mutableIntStateOf(SettingsStore.dockRows(activity, landscape)) }
+    var dockThickness by remember(landscape) { mutableIntStateOf(SettingsStore.dockThickness(activity, landscape)) }
     var dockPosPortrait by remember { mutableIntStateOf(SettingsStore.dockPosPortrait(activity)) }
     var dockPosLandscape by remember { mutableIntStateOf(SettingsStore.dockPosLandscape(activity)) }
     var dockScrollWith by remember { mutableStateOf(SettingsStore.dockScrollWithContent(activity)) }
@@ -378,23 +378,23 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             if (ok) {
                 // 画面状態を読み直す
                 columns = SettingsStore.gridColumns(activity, landscape)
-                drawerColumns = SettingsStore.drawerColumns(activity)
-                clockVisible = SettingsStore.clockVisible(activity)
+                drawerColumns = SettingsStore.drawerColumns(activity, landscape)
+                clockVisible = SettingsStore.clockVisible(activity, landscape)
                 // トグル系も画面状態を読み直す（これが無いと復元後も古いスイッチ状態のまま）
                 doubleTapLock = SettingsStore.doubleTapLock(activity)
                 drawerSwipeEnabled = SettingsStore.drawerSwipeEnabled(activity)
                 drawerSortAlpha = SettingsStore.drawerSortAlpha(activity)
                 drawerRecent = SettingsStore.drawerRecentVisible(activity)
-                homeLabelsVisible = SettingsStore.homeLabelsVisible(activity)
+                homeLabelsVisible = SettingsStore.homeLabelsVisible(activity, landscape)
                 drawerLabelsVisible = SettingsStore.drawerLabelsVisible(activity)
-                iconScale = SettingsStore.iconScale(activity)
-                widgetPadding = SettingsStore.widgetPadding(activity)
-                subgridStep = SettingsStore.subgridStep(activity)
+                iconScale = SettingsStore.iconScale(activity, landscape)
+                widgetPadding = SettingsStore.widgetPadding(activity, landscape)
+                subgridStep = SettingsStore.subgridStep(activity, landscape)
                 gridRows = SettingsStore.gridRows(activity, landscape)
-                searchVisible = SettingsStore.searchVisible(activity)
-                homePages = SettingsStore.homePages(activity)
-                dockRows = SettingsStore.dockRows(activity)
-                dockThickness = SettingsStore.dockThickness(activity)
+                searchVisible = SettingsStore.searchVisible(activity, landscape)
+                homePages = SettingsStore.homePages(activity, landscape)
+                dockRows = SettingsStore.dockRows(activity, landscape)
+                dockThickness = SettingsStore.dockThickness(activity, landscape)
                 dockPosPortrait = SettingsStore.dockPosPortrait(activity)
                 dockPosLandscape = SettingsStore.dockPosLandscape(activity)
                 dockScrollWith = SettingsStore.dockScrollWithContent(activity)
@@ -571,10 +571,12 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             onHideClock = {
                 clockVisible = false
                 SettingsStore.setClockVisible(activity, false)
+                android.widget.Toast.makeText(activity, "時計を非表示にしました（設定のホームから戻せます）", android.widget.Toast.LENGTH_SHORT).show()
             },
             onHideSearch = {
                 searchVisible = false
                 SettingsStore.setSearchVisible(activity, false)
+                android.widget.Toast.makeText(activity, "検索バーを非表示にしました（設定のホームから戻せます）", android.widget.Toast.LENGTH_SHORT).show()
             },
             // ピンチでメニュー（設定ボタンあり）を開く
             onPinch = { if (!settingsOpen) homeMenuOpen = true },
@@ -878,19 +880,19 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                     android.widget.Toast.makeText(activity, "最後のページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
                 } else {
                     homePages = it
-                    SettingsStore.setHomePages(activity, it)
+                    SettingsStore.setHomePages(activity, it, landscape)
                 }
             },
             onDockRowsChange = {
                 dockRows = it
-                SettingsStore.setDockRows(activity, it)
+                SettingsStore.setDockRows(activity, it, landscape)
                 // 段数を変えたら太さは自動に戻す
                 dockThickness = 0
-                SettingsStore.setDockThickness(activity, 0)
+                SettingsStore.setDockThickness(activity, 0, landscape)
             },
             onDockThicknessReset = {
                 dockThickness = 0
-                SettingsStore.setDockThickness(activity, 0)
+                SettingsStore.setDockThickness(activity, 0, landscape)
             },
             onDockPosPortraitChange = { dockPosPortrait = it; SettingsStore.setDockPosPortrait(activity, it) },
             onDockPosLandscapeChange = { dockPosLandscape = it; SettingsStore.setDockPosLandscape(activity, it) },
@@ -913,8 +915,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             },
             onColumnsChange = { columns = it; SettingsStore.setGridColumns(activity, it, landscape) },
             onGridRowsChange = { gridRows = it; SettingsStore.setGridRows(activity, it, landscape) },
-            onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it) },
-            onClockVisibleChange = { clockVisible = it; SettingsStore.setClockVisible(activity, it) },
+            onDrawerColumnsChange = { drawerColumns = it; SettingsStore.setDrawerColumns(activity, it, landscape) },
+            onClockVisibleChange = { clockVisible = it; SettingsStore.setClockVisible(activity, it, landscape) },
             doubleTapLock = doubleTapLock,
             onDoubleTapLockChange = { on ->
                 doubleTapLock = on
@@ -928,12 +930,12 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                     }
                 }
             },
-            onSearchVisibleChange = { searchVisible = it; SettingsStore.setSearchVisible(activity, it) },
-            onHomeLabelsVisibleChange = { homeLabelsVisible = it; SettingsStore.setHomeLabelsVisible(activity, it) },
+            onSearchVisibleChange = { searchVisible = it; SettingsStore.setSearchVisible(activity, it, landscape) },
+            onHomeLabelsVisibleChange = { homeLabelsVisible = it; SettingsStore.setHomeLabelsVisible(activity, it, landscape) },
             onDrawerLabelsVisibleChange = { drawerLabelsVisible = it; SettingsStore.setDrawerLabelsVisible(activity, it) },
-            onIconScaleChange = { iconScale = it; SettingsStore.setIconScale(activity, it) },
-            onWidgetPaddingChange = { widgetPadding = it; SettingsStore.setWidgetPadding(activity, it) },
-            onSubgridStepChange = { subgridStep = it; SettingsStore.setSubgridStep(activity, it) },
+            onIconScaleChange = { iconScale = it; SettingsStore.setIconScale(activity, it, landscape) },
+            onWidgetPaddingChange = { widgetPadding = it; SettingsStore.setWidgetPadding(activity, it, landscape) },
+            onSubgridStepChange = { subgridStep = it; SettingsStore.setSubgridStep(activity, it, landscape) },
             backupMsg = backupMsg,
             onBackup = { exportLauncher.launch("ethereal-backup.json") },
             onRestore = { importLauncher.launch(arrayOf("application/json")) },
@@ -974,19 +976,21 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         var pickerQuery by remember { mutableStateOf("") }
         // アプリごとにグループ化して見出しを付ける
         // (debug/release 等でパッケージが分かれていても同じアプリ名なら1グループにまとめる)
-        val groups = widgetManager.providers()
-            .groupBy { it.provider.packageName }
-            .map { (pkg, list) ->
-                val appLabel = runCatching {
-                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-                }.getOrDefault(pkg)
-                Triple(pkg, appLabel, list.sortedBy { safeWidgetLabel(it, pm) })
-            }
-            .groupBy { it.second }
-            .map { (appLabel, members) ->
-                Triple(members.first().first, appLabel, members.flatMap { it.third })
-            }
-            .sortedBy { it.second.lowercase() }
+        val groups = remember(pickerOpen) {
+            widgetManager.providers()
+                .groupBy { it.provider.packageName }
+                .map { (pkg, list) ->
+                    val appLabel = runCatching {
+                        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                    }.getOrDefault(pkg)
+                    Triple(pkg, appLabel, list.sortedBy { safeWidgetLabel(it, pm) })
+                }
+                .groupBy { it.second }
+                .map { (appLabel, members) ->
+                    Triple(members.first().first, appLabel, members.flatMap { it.third })
+                }
+                .sortedBy { it.second.lowercase() }
+        }
         val q = pickerQuery.trim()
         val qt = SearchUtil.tokens(q)
         val filtered = if (q.isEmpty()) groups else groups.mapNotNull { (pkg, appLabel, list) ->
@@ -1419,8 +1423,15 @@ fun HomeContent(
                 if (clockVisible) {
                     // 時計/日付を長押しで非表示（設定「時計を表示」で戻せる）
                     Column(Modifier.weight(1f).combinedClickable(onClick = { openClockApp(ctx) }, onLongClick = onHideClock)) {
-                        Text(time, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White)
-                        Text(SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White)
+                        Text(
+                            time, fontSize = 40.sp, fontWeight = FontWeight.Light, color = Color.White,
+                            // 明るい壁紙でも読めるよう影を付ける
+                            style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.5f), Offset(0f, 2f), blurRadius = 8f))
+                        )
+                        Text(
+                            SimpleDateFormat("M月d日 (E)", Locale.JAPAN).format(Date()), fontSize = 14.sp, color = Color.White,
+                            style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 1.5f), blurRadius = 4f))
+                        )
                     }
                 } else {
                     Spacer(Modifier.weight(1f))
@@ -1440,7 +1451,7 @@ fun HomeContent(
             Row(
                 Modifier.fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .background(Color.White.copy(alpha = 0.20f), RoundedCornerShape(24.dp))
+                    .background(Color.Black.copy(alpha = 0.30f), RoundedCornerShape(24.dp))
                     .combinedClickable(
                         onClick = { onOpenSearch() },
                         onLongClick = { onHideSearch() } // 長押しで非表示（設定「検索バーを表示」で戻せる）
@@ -1449,7 +1460,11 @@ fun HomeContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Default.Search, contentDescription = null, tint = Color.White)
-                Text("アプリを検索", color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp))
+                Text(
+                    "アプリを検索", color = Color.White.copy(alpha = 0.95f),
+                    style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), blurRadius = 3f)),
+                    modifier = Modifier.padding(start = 8.dp)
+                )
             }
         }
         Box(Modifier.fillMaxWidth().weight(1f).combinedClickable(
@@ -1553,6 +1568,7 @@ fun HomeContent(
         onThicknessCommit = onDockThicknessCommit,
         onReorder = onDockReorder,
         onDragOut = onDockDragOut,
+        onLongPressApp = onLongPress,
         onBoundsChange = { b ->
             // Rect の equals 差異で毎レイアウト更新→再コンポジションのループを避けるため明示比較
             if (b != null) {
@@ -1603,14 +1619,9 @@ fun DrawerContent(
     // ドロワーのアプリアイコンを長押しドラッグしてホームへ置く（Nova風）
     onAppDragToHome: ((AppEntry, Offset) -> Unit)? = null
 ) {
-    // 表示時にふわっと出す（透明度+わずかに下から）
-    val enter = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) {
-        enter.animateTo(1f, androidx.compose.animation.core.tween(150, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-    }
-    val enterDensity = LocalDensity.current.density
     // 上端から下へ引っ張るとドロワーが指に追従して閉じる（下スワイプで閉じる）
     val drawerDensity = LocalDensity.current.density
+    val hostView = androidx.compose.ui.platform.LocalView.current
     val closeCb by rememberUpdatedState(onClose)
     var dragDown by remember { mutableStateOf(0f) }
     var dragOffset by remember { mutableStateOf(0f) }
@@ -1644,8 +1655,7 @@ fun DrawerContent(
     Column(
         Modifier.fillMaxSize()
             .graphicsLayer {
-                alpha = enter.value
-                translationY = (1f - enter.value) * 24f * enterDensity + dragOffset
+                translationY = dragOffset
             }
             .nestedScroll(closeNested)
             .background(Color(0xFF12171C)).statusBarsPadding().imePadding() // ドロワー背景はベタ塗り（透けさせない）
@@ -1660,18 +1670,26 @@ fun DrawerContent(
                 onFocusConsumed()
             }
         }
-        val tokens = SearchUtil.tokens(query)
+        val tokens = remember(query) { SearchUtil.tokens(query) }
         // 一致の強い順（先頭一致→区切り直後→部分一致）に並べる
-        val filtered = if (tokens.isEmpty()) apps else apps.filter { app ->
-            SearchUtil.matches(app.label, tokens)
-        }.sortedBy { SearchUtil.rank(it.label, tokens) }
-        val folderMatches = if (tokens.isEmpty()) emptyList() else folders.filter { SearchUtil.matches(it.name, tokens) }
+        val filtered = remember(apps, tokens) {
+            if (tokens.isEmpty()) apps else apps.filter { app ->
+                SearchUtil.matches(app.label, tokens)
+            }.sortedBy { SearchUtil.rank(it.label, tokens) }
+        }
+        val folderMatches = remember(folders, tokens) {
+            if (tokens.isEmpty()) emptyList() else folders.filter { SearchUtil.matches(it.name, tokens) }
+        }
         val folderKeys = remember(folders) { folders.flatMap { it.keys }.toSet() }
-        val ungrouped = if (tokens.isEmpty()) apps.filter { !folderKeys.contains(it.component.flattenToString()) } else filtered
-        val entries = if (tokens.isEmpty()) {
-            folders.map { GridItem.FolderItem("drawer", it) } + ungrouped.map { GridItem.AppItem(it) }
-        } else {
-            folderMatches.map { GridItem.FolderItem("drawer", it) } + ungrouped.map { GridItem.AppItem(it) }
+        val ungrouped = remember(apps, filtered, folderKeys, tokens) {
+            if (tokens.isEmpty()) apps.filter { !folderKeys.contains(it.component.flattenToString()) } else filtered
+        }
+        val entries = remember(folders, folderMatches, ungrouped, tokens) {
+            if (tokens.isEmpty()) {
+                folders.map { GridItem.FolderItem("drawer", it) } + ungrouped.map { GridItem.AppItem(it) }
+            } else {
+                folderMatches.map { GridItem.FolderItem("drawer", it) } + ungrouped.map { GridItem.AppItem(it) }
+            }
         }
         // ドロワーの並び順（保存済みの順序を優先、新規はデフォルト順のまま後ろに付く）
         var orderTick by remember { mutableIntStateOf(0) }
@@ -1721,7 +1739,7 @@ fun DrawerContent(
                 keyboardActions = KeyboardActions(onSearch = {
                     // 検索キーで先頭候補をそのまま起動
                     if (!editMode) {
-                        filtered.firstOrNull()?.let { AppRepository.launch(ctx, it); onClose() }
+                        filtered.firstOrNull()?.let { AppRepository.launch(ctx, it, sourceView = hostView); onClose() }
                     }
                 }),
                 modifier = Modifier.weight(1f).focusRequester(focusRequester)
@@ -1776,7 +1794,7 @@ fun DrawerContent(
             ) {
                 items(recentApps, key = { "recent/" + it.component.flattenToString() }) { app ->
                     Box(Modifier.width(72.dp)) {
-                        AppCell(app, onLongPress, onLaunch = { AppRepository.launch(ctx, app); onClose() }, scale = iconScale)
+                        AppCell(app, onLongPress, onLaunch = { AppRepository.launch(ctx, app, sourceView = hostView); onClose() }, scale = iconScale)
                     }
                 }
             }
@@ -1810,7 +1828,7 @@ fun DrawerContent(
                     appsByKey = appsByKey,
                     onAppClick = { app ->
                         if (!editMode) {
-                            AppRepository.launch(ctx, app)
+                            AppRepository.launch(ctx, app, sourceView = hostView)
                             onClose()
                         }
                     },
@@ -2052,7 +2070,7 @@ fun LauncherGrid(
     }
     // 指に追従するゴーストアイコン
     dragOutApp?.let { app ->
-        val bmp = remember(app.icon) { app.icon.toBitmap(128, 128).asImageBitmap() }
+        val bmp = remember(app.component) { AppRepository.iconBitmap(app, 128) }
         Box(
             Modifier
                 .offset {
@@ -2100,10 +2118,13 @@ fun AppCell(
     interactive: Boolean = true,
     longPressToggles: Boolean = true
 ) {
-    val s = scale.coerceIn(0, 4)
-    val baseIcon = listOf(36, 44, 52, 62, 72)[s]
+    val idx = (scale - SettingsStore.MIN_ICON_SCALE).coerceIn(0, 6)
+    val baseIcon = listOf(22, 28, 36, 44, 52, 62, 72)[idx]
     val iconDp = if (maxIconDp > 0) baseIcon.coerceAtMost(maxIconDp) else baseIcon
-    val labelSp = listOf(9, 10, 11, 12, 13)[s]
+    val compact = iconDp <= 32
+    val labelSp = listOf(8, 8.5f, 9, 10, 11, 12, 13)[idx].toFloat()
+    val padV = if (compact) 1.dp else 4.dp
+    val labelTopPad = if (compact) 1.dp else 4.dp
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "appPress")
@@ -2125,10 +2146,10 @@ fun AppCell(
             Modifier.fillMaxWidth()
         }
         Column(
-            clickModifier.padding(vertical = 4.dp).scale(pressScale),
+            clickModifier.padding(vertical = padV).scale(pressScale),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            val bmp = remember(app.icon) { app.icon.toBitmap(128, 128).asImageBitmap() }
+            val bmp = remember(app.component) { AppRepository.iconBitmap(app, 128) }
             Image(bitmap = bmp, contentDescription = app.label, modifier = Modifier.size(iconDp.dp))
             if (showLabel) {
                 Text(
@@ -2139,7 +2160,7 @@ fun AppCell(
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1.5f), blurRadius = 4f)),
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = labelTopPad)
                 )
             }
         }
@@ -2164,10 +2185,15 @@ fun FolderCell(
     maxIconDp: Int = 0,
     interactive: Boolean = true
 ) {
-    val s = scale.coerceIn(0, 4)
-    val baseIcon = listOf(36, 44, 52, 62, 72)[s]
+    val idx = (scale - SettingsStore.MIN_ICON_SCALE).coerceIn(0, 6)
+    val baseIcon = listOf(22, 28, 36, 44, 52, 62, 72)[idx]
     val iconDp = if (maxIconDp > 0) baseIcon.coerceAtMost(maxIconDp) else baseIcon
-    val labelSp = listOf(9, 10, 11, 12, 13)[s]
+    val compact = iconDp <= 32
+    val labelSp = listOf(8, 8.5f, 9, 10, 11, 12, 13)[idx].toFloat()
+    val folderBoxDp = if (compact) iconDp + 6 else iconDp + 12
+    val miniDp = (folderBoxDp * 0.38f).toInt().coerceIn(8, 20)
+    val padV = if (compact) 1.dp else 4.dp
+    val labelTopPad = if (compact) 1.dp else 4.dp
     val members = folder.keys.mapNotNull { appsByKey[it] }.take(4)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -2178,23 +2204,23 @@ fun FolderCell(
             indication = null,
             onClick = onOpen
         ) else Modifier.fillMaxWidth())
-            .padding(vertical = 4.dp).scale(pressScale),
+            .padding(vertical = padV).scale(pressScale),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            Modifier.size((iconDp + 12).dp).background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)),
+            Modifier.size(folderBoxDp.dp).background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(if (compact) 8.dp else 14.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (members.isEmpty()) {
-                Icon(Icons.Default.Folder, contentDescription = null, tint = Color.White)
+                Icon(Icons.Default.Folder, contentDescription = null, tint = Color.White, modifier = Modifier.size((iconDp * 0.7f).dp))
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        members.take(2).forEach { MiniAppIcon(it) }
+                Column(verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp)) {
+                        members.take(2).forEach { MiniAppIcon(it, miniDp) }
                     }
                     if (members.size > 2) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            members.drop(2).forEach { MiniAppIcon(it) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp)) {
+                            members.drop(2).forEach { MiniAppIcon(it, miniDp) }
                         }
                     }
                 }
@@ -2209,16 +2235,16 @@ fun FolderCell(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1.5f), blurRadius = 4f)),
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = labelTopPad)
             )
         }
     }
 }
 
 @Composable
-private fun MiniAppIcon(app: AppEntry) {
-    val bmp = remember(app.icon) { app.icon.toBitmap(64, 64).asImageBitmap() }
-    Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(20.dp))
+private fun MiniAppIcon(app: AppEntry, sizeDp: Int = 20) {
+    val bmp = remember(app.component) { AppRepository.iconBitmap(app, 64) }
+    Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(sizeDp.dp))
 }
 
 @Composable
@@ -2251,7 +2277,7 @@ fun AppDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val iconBmp = remember(app.component) {
-                        runCatching { app.icon.toBitmap(108, 108).asImageBitmap() }.getOrNull()
+                        runCatching { AppRepository.iconBitmap(app, 108) }.getOrNull()
                     }
                     if (iconBmp != null) {
                         Image(

@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -69,7 +70,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.Color
@@ -156,9 +159,17 @@ fun HomeGrid(
     scrollStateIn: ScrollState? = null,
     modifier: Modifier = Modifier
 ) {
-    val s = scale.coerceIn(0, 4)
-    val iconDp = listOf(36, 44, 52, 62, 72)[s]
-    val cellHdp = (iconDp + 42).toFloat()
+    val s = scale.coerceIn(SettingsStore.MIN_ICON_SCALE, SettingsStore.MAX_ICON_SCALE)
+    val idx = (s - SettingsStore.MIN_ICON_SCALE).coerceIn(0, 6)
+    val iconDp = listOf(22, 28, 36, 44, 52, 62, 72)[idx]
+    val extraH = when {
+        !labelsVisible && iconDp <= 28 -> 8
+        !labelsVisible -> 16
+        iconDp <= 22 -> 18
+        iconDp <= 28 -> 22
+        else -> 36
+    }
+    val cellHdp = (iconDp + extraH).toFloat()
     val density = LocalDensity.current.density
 
     // pointerInput はページ数変化で再起動させないため、最新値を State 経由で読む
@@ -664,16 +675,23 @@ fun HomeGrid(
             }
             prevPageCount = pageCount
         }
-        // 横ページはスナップ（ページ区切りを維持）。縦は連続スクロール
+        // 横ページはスナップ（遅延なし・スプリング吸着）。縦は連続スクロール
         LaunchedEffect(pageCount, pageWpx) {
             if (pageCount > 1 && pageWpx > 0f) {
                 snapshotFlow { hScroll.value to hScroll.isScrollInProgress }
                     .collectLatest { (_, scrolling) ->
                         if (!scrolling) {
-                            delay(120)
                             val p = (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
                             val target = (p * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue)
-                            if (hScroll.value != target) hScroll.animateScrollTo(target)
+                            if (hScroll.value != target) {
+                                hScroll.animateScrollTo(
+                                    target,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
                         }
                     }
             }
@@ -879,7 +897,7 @@ fun HomeGrid(
                                 if (!c.isConsumed) totalY += c.positionChange().y
                                 if (!c.pressed) break
                                 val single = ev.changes.count { it.pressed } == 1
-                                if (single && totalY < -12f && scrollState.maxValue == 0) {
+                                if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
                                     // 指の移動に追従してドロワーをせり上げる（Nova風）
                                     val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
                                     if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
@@ -892,7 +910,7 @@ fun HomeGrid(
                                     expandNotificationPanel(ctx)
                                 }
                             }
-                            if (totalY < -90f && scrollState.maxValue == 0) {
+                            if (totalY < -90f && scrollState.value >= scrollState.maxValue - 2) {
                                 openDrawerCb.value()
                             } else if (drawerPullLast > 0f) {
                                 drawerPullLast = 0f
@@ -941,7 +959,7 @@ fun HomeGrid(
                                     if (!c.isConsumed) totalY += c.positionChange().y
                                     if (!c.pressed) break
                                     val single = ev.changes.count { it.pressed } == 1
-                                    if (single && totalY < -12f && scrollState.maxValue == 0) {
+                                    if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
                                         // 指の移動に追従してドロワーをせり上げる（Nova風）
                                         val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
                                         if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
@@ -954,7 +972,7 @@ fun HomeGrid(
                                         expandNotificationPanel(ctx)
                                     }
                                 }
-                                if (totalY < -90f && scrollState.maxValue == 0) {
+                                if (totalY < -90f && scrollState.value >= scrollState.maxValue - 2) {
                                     openDrawerCb.value()
                                 } else if (drawerPullLast > 0f) {
                                     drawerPullLast = 0f
@@ -2027,10 +2045,32 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
     private var armed = false
     private var fired = false
     private var suppressed = false
+    // 0=未確定, 1=親へ委譲(横スワイプまたは非スクロール縦スワイプ), 2=子ウィジェット内スクロール優先
+    private var gestureMode = 0
+
+    private fun canAnyChildScrollVertically(v: View, dir: Int): Boolean {
+        if (v !== this && v.canScrollVertically(dir)) return true
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                if (canAnyChildScrollVertically(v.getChildAt(i), dir)) return true
+            }
+        }
+        return false
+    }
+
+    private fun cancelChild(ev: MotionEvent) {
+        val cancel = MotionEvent.obtain(ev)
+        cancel.action = MotionEvent.ACTION_CANCEL
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+    }
 
     private val fire = Runnable {
         if (armed && !fired) {
             fired = true
+            // 長押しドラッグ確定時のみ親のスクロールを抑止する
+            onTouchActive?.invoke(true)
+            parent?.requestDisallowInterceptTouchEvent(true)
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             // ウィジェット側に押下継続をキャンセルさせる
             if (!suppressed) {
@@ -2054,11 +2094,12 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
                 downY = ev.y
                 armed = true
                 fired = false
-                onTouchActive?.invoke(true)
+                gestureMode = 0
                 suppressed = editingActive?.invoke() == true
                 handler.removeCallbacks(fire)
                 if (suppressed) {
                     // 編集中: 子に渡さず、長押しでドラッグ開始／タップで選択切替のみ受け付ける
+                    onTouchActive?.invoke(true)
                     handler.postDelayed(fire, timeout)
                     return true
                 }
@@ -2066,11 +2107,42 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
             }
             MotionEvent.ACTION_MOVE -> {
                 if (suppressed) return true
-                if (!fired && armed && (abs(ev.x - downX) > slop || abs(ev.y - downY) > slop)) disarm()
+                if (fired) return true
+                if (gestureMode == 1) return false
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                if (gestureMode == 0 && (abs(dx) > slop || abs(dy) > slop)) {
+                    disarm()
+                    if (abs(dx) > abs(dy)) {
+                        // 横スワイプ: 即座に子ウィジェットをキャンセルし、親の横ページ送りへ委譲
+                        gestureMode = 1
+                        cancelChild(ev)
+                        onTouchActive?.invoke(false)
+                        parent?.requestDisallowInterceptTouchEvent(false)
+                        return false
+                    } else {
+                        // 縦スワイプ: 子ウィジェットが縦スクロール可能な場合のみ優先、そうでなければ親へ委譲
+                        val dir = if (dy < 0f) 1 else -1
+                        if (canAnyChildScrollVertically(this, dir)) {
+                            gestureMode = 2
+                            onTouchActive?.invoke(true)
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                        } else {
+                            gestureMode = 1
+                            cancelChild(ev)
+                            onTouchActive?.invoke(false)
+                            parent?.requestDisallowInterceptTouchEvent(false)
+                            return false
+                        }
+                    }
+                }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val wasPassedToParent = (gestureMode == 1)
                 disarm()
+                gestureMode = 0
                 onTouchActive?.invoke(false)
+                parent?.requestDisallowInterceptTouchEvent(false)
                 if (suppressed) {
                     suppressed = false
                     if (fired) {
@@ -2084,6 +2156,7 @@ private class WidgetTouchShield(context: Context) : FrameLayout(context) {
                     fired = false
                     return true
                 }
+                if (wasPassedToParent) return false
             }
         }
         if (fired) return true // 長押し確定後のイベントはウィジェットに渡さない

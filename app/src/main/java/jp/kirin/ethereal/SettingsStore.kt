@@ -4,12 +4,19 @@ import android.content.Context
 
 object SettingsStore {
     const val MIN_COLUMNS = 2
-    const val MAX_COLUMNS = 10
+    const val MAX_COLUMNS = 20
     const val DEFAULT_COLUMNS = 4
+    const val DEFAULT_COLUMNS_LANDSCAPE = 10
     const val DEFAULT_DRAWER_COLUMNS = 4
+    const val DEFAULT_DRAWER_COLUMNS_LANDSCAPE = 8
     const val MIN_ROWS = 3
-    const val MAX_ROWS = 12
+    const val MAX_ROWS = 20
     const val DEFAULT_ROWS = 5
+    const val DEFAULT_ROWS_LANDSCAPE = 6
+    const val MIN_ICON_SCALE = -2
+    const val MAX_ICON_SCALE = 4
+    const val DEFAULT_ICON_SCALE = 1
+    const val DEFAULT_ICON_SCALE_LANDSCAPE = -1
     const val DEFAULT_WIDGET_PADDING = 0
     const val DEFAULT_SUBGRID_STEP = 2
     const val MIN_HOME_PAGES = 1
@@ -49,41 +56,184 @@ object SettingsStore {
     private const val KEY_DRAWER_SORT_ALPHA = "drawer_sort_alpha"
     private const val KEY_DRAWER_RECENT = "drawer_recent"
 
+    private fun orientedKey(base: String, landscape: Boolean): String =
+        if (landscape) "${base}_landscape" else base
+
     fun gridColumns(ctx: Context, landscape: Boolean = false): Int {
+        val defaultCols = if (landscape) DEFAULT_COLUMNS_LANDSCAPE else DEFAULT_COLUMNS
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(if (landscape) KEY_GRID_COLUMNS + "_landscape" else KEY_GRID_COLUMNS, DEFAULT_COLUMNS)
+            .getInt(orientedKey(KEY_GRID_COLUMNS, landscape), defaultCols)
             .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
     }
 
     fun setGridColumns(ctx: Context, n: Int, landscape: Boolean = false) {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
-            .putInt(if (landscape) KEY_GRID_COLUMNS + "_landscape" else KEY_GRID_COLUMNS, n.coerceIn(MIN_COLUMNS, MAX_COLUMNS))
+            .putInt(orientedKey(KEY_GRID_COLUMNS, landscape), n.coerceIn(MIN_COLUMNS, MAX_COLUMNS))
             .apply()
     }
 
-    fun drawerColumns(ctx: Context): Int {
+    fun drawerColumns(ctx: Context, landscape: Boolean = false): Int {
+        val defaultCols = if (landscape) DEFAULT_DRAWER_COLUMNS_LANDSCAPE else DEFAULT_DRAWER_COLUMNS
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(KEY_DRAWER_COLUMNS, DEFAULT_DRAWER_COLUMNS)
+            .getInt(orientedKey(KEY_DRAWER_COLUMNS, landscape), defaultCols)
             .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
     }
 
-    fun setDrawerColumns(ctx: Context, n: Int) {
+    fun setDrawerColumns(ctx: Context, n: Int, landscape: Boolean = false) {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
-            .putInt(KEY_DRAWER_COLUMNS, n.coerceIn(MIN_COLUMNS, MAX_COLUMNS))
+            .putInt(orientedKey(KEY_DRAWER_COLUMNS, landscape), n.coerceIn(MIN_COLUMNS, MAX_COLUMNS))
             .apply()
     }
 
-    fun clockVisible(ctx: Context): Boolean {
-        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getBoolean(KEY_CLOCK_VISIBLE, true)
+    fun clockVisible(ctx: Context, landscape: Boolean = false): Boolean {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_CLOCK_VISIBLE, landscape)
+        return if (p.contains(key)) p.getBoolean(key, true) else p.getBoolean(KEY_CLOCK_VISIBLE, true)
     }
 
-    fun setClockVisible(ctx: Context, visible: Boolean) {
+    fun setClockVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(KEY_CLOCK_VISIBLE, visible)
+            .putBoolean(orientedKey(KEY_CLOCK_VISIBLE, landscape), visible)
+            .apply()
+    }
+
+    /** ホームのアプリ名表示（旧 labels_visible を引き継ぐ、縦横独立） */
+    fun homeLabelsVisible(ctx: Context, landscape: Boolean = false): Boolean {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_HOME_LABELS_VISIBLE, landscape)
+        return when {
+            p.contains(key) -> p.getBoolean(key, true)
+            p.contains(KEY_HOME_LABELS_VISIBLE) -> p.getBoolean(KEY_HOME_LABELS_VISIBLE, true)
+            else -> labelsVisible(ctx)
+        }
+    }
+
+    fun setHomeLabelsVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(orientedKey(KEY_HOME_LABELS_VISIBLE, landscape), visible)
+            .apply()
+    }
+
+    /** アイコンサイズ -2=極小(PC) / -1=超小 / 0=小 / 1=中 / 2=大 / 3=特大 / 4=最大（縦横独立） */
+    fun iconScale(ctx: Context, landscape: Boolean = false): Int {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_ICON_SCALE, landscape)
+        val defaultVal = if (landscape) DEFAULT_ICON_SCALE_LANDSCAPE else DEFAULT_ICON_SCALE
+        return p.getInt(key, defaultVal).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE)
+    }
+
+    fun setIconScale(ctx: Context, scale: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(orientedKey(KEY_ICON_SCALE, landscape), scale.coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE))
+            .apply()
+    }
+
+    /** ホームの最小行数（空き行としてキャンバスに確保、縦横独立） */
+    fun gridRows(ctx: Context, landscape: Boolean = false): Int {
+        val defaultRows = if (landscape) DEFAULT_ROWS_LANDSCAPE else DEFAULT_ROWS
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .getInt(orientedKey(KEY_GRID_ROWS, landscape), defaultRows)
+            .coerceIn(MIN_ROWS, MAX_ROWS)
+    }
+
+    fun setGridRows(ctx: Context, rows: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(orientedKey(KEY_GRID_ROWS, landscape), rows.coerceIn(MIN_ROWS, MAX_ROWS))
+            .apply()
+    }
+
+    /** ホームの検索バー表示（縦横独立） */
+    fun searchVisible(ctx: Context, landscape: Boolean = false): Boolean {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_SEARCH_VISIBLE, landscape)
+        return if (p.contains(key)) p.getBoolean(key, true) else p.getBoolean(KEY_SEARCH_VISIBLE, true)
+    }
+
+    fun setSearchVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(orientedKey(KEY_SEARCH_VISIBLE, landscape), visible)
+            .apply()
+    }
+
+    /** ウィジェット左右の余白(dp) 0..32（縦横独立） */
+    fun widgetPadding(ctx: Context, landscape: Boolean = false): Int {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_WIDGET_PADDING, landscape)
+        val raw = if (p.contains(key)) p.getInt(key, DEFAULT_WIDGET_PADDING) else p.getInt(KEY_WIDGET_PADDING, DEFAULT_WIDGET_PADDING)
+        return raw.coerceIn(0, 32)
+    }
+
+    fun setWidgetPadding(ctx: Context, dp: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(orientedKey(KEY_WIDGET_PADDING, landscape), dp.coerceIn(0, 32))
+            .apply()
+    }
+
+    /** ウィジェット配置/リサイズのスナップ単位（1=1/4セル, 2=1/2セル, 4=1セル、縃横独立） */
+    fun subgridStep(ctx: Context, landscape: Boolean = false): Int {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_SUBGRID_STEP, landscape)
+        val v = if (p.contains(key)) p.getInt(key, DEFAULT_SUBGRID_STEP) else p.getInt(KEY_SUBGRID_STEP, DEFAULT_SUBGRID_STEP)
+        return if (v == 1 || v == 2 || v == 4) v else DEFAULT_SUBGRID_STEP
+    }
+
+    fun setSubgridStep(ctx: Context, step: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(orientedKey(KEY_SUBGRID_STEP, landscape), if (step == 1 || step == 2 || step == 4) step else 2)
+            .apply()
+    }
+
+    /** ホームの横ページ数（縃横独立） */
+    fun homePages(ctx: Context, landscape: Boolean = false): Int {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_HOME_PAGES, landscape)
+        val raw = if (p.contains(key)) p.getInt(key, DEFAULT_HOME_PAGES) else p.getInt(KEY_HOME_PAGES, DEFAULT_HOME_PAGES)
+        return raw.coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES)
+    }
+
+    fun setHomePages(ctx: Context, n: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(orientedKey(KEY_HOME_PAGES, landscape), n.coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES))
+            .apply()
+    }
+
+    /** ドックの段数（横ドックの行数 / 縦ドックの列数、縃横独立） */
+    fun dockRows(ctx: Context, landscape: Boolean = false): Int {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_DOCK_ROWS, landscape)
+        val raw = if (p.contains(key)) p.getInt(key, DEFAULT_DOCK_ROWS) else p.getInt(KEY_DOCK_ROWS, DEFAULT_DOCK_ROWS)
+        return raw.coerceIn(MIN_DOCK_ROWS, MAX_DOCK_ROWS)
+    }
+
+    fun setDockRows(ctx: Context, n: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(orientedKey(KEY_DOCK_ROWS, landscape), n.coerceIn(MIN_DOCK_ROWS, MAX_DOCK_ROWS))
+            .apply()
+    }
+
+    /** ドックの太さ dp（0=段数から自動、長押しドラッグで任意値に、縫横独立） */
+    fun dockThickness(ctx: Context, landscape: Boolean = false): Int {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_DOCK_THICKNESS, landscape)
+        val raw = if (p.contains(key)) p.getInt(key, DEFAULT_DOCK_THICKNESS) else p.getInt(KEY_DOCK_THICKNESS, DEFAULT_DOCK_THICKNESS)
+        return raw.coerceIn(0, MAX_DOCK_THICKNESS)
+    }
+
+    fun setDockThickness(ctx: Context, dp: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(orientedKey(KEY_DOCK_THICKNESS, landscape), if (dp <= 0) 0 else dp.coerceIn(MIN_DOCK_THICKNESS, MAX_DOCK_THICKNESS))
             .apply()
     }
 
@@ -151,19 +301,6 @@ object SettingsStore {
             .apply()
     }
 
-    /** ホームのアプリ名表示（旧 labels_visible を引き継ぐ） */
-    fun homeLabelsVisible(ctx: Context): Boolean {
-        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        return if (p.contains(KEY_HOME_LABELS_VISIBLE)) p.getBoolean(KEY_HOME_LABELS_VISIBLE, true) else labelsVisible(ctx)
-    }
-
-    fun setHomeLabelsVisible(ctx: Context, visible: Boolean) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_HOME_LABELS_VISIBLE, visible)
-            .apply()
-    }
-
     /** ドロワーのアプリ名表示（旧 labels_visible を引き継ぐ） */
     fun drawerLabelsVisible(ctx: Context): Boolean {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
@@ -187,117 +324,6 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_DISMISSED_UPDATE, version)
-            .apply()
-    }
-
-    /** アイコンサイズ 0=小 / 1=中 / 2=大 / 3=特大 / 4=最大 */
-    fun iconScale(ctx: Context): Int {
-        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(KEY_ICON_SCALE, 1)
-            .coerceIn(0, 4)
-    }
-
-    fun setIconScale(ctx: Context, scale: Int) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_ICON_SCALE, scale.coerceIn(0, 4))
-            .apply()
-    }
-
-    /** ホームの最小行数（空き行としてキャンバスに確保） */
-    fun gridRows(ctx: Context, landscape: Boolean = false): Int {
-        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(if (landscape) KEY_GRID_ROWS + "_landscape" else KEY_GRID_ROWS, DEFAULT_ROWS)
-            .coerceIn(MIN_ROWS, MAX_ROWS)
-    }
-
-    fun setGridRows(ctx: Context, rows: Int, landscape: Boolean = false) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit()
-            .putInt(if (landscape) KEY_GRID_ROWS + "_landscape" else KEY_GRID_ROWS, rows.coerceIn(MIN_ROWS, MAX_ROWS))
-            .apply()
-    }
-
-    /** ホームの検索バー表示 */
-    fun searchVisible(ctx: Context): Boolean {
-        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getBoolean(KEY_SEARCH_VISIBLE, true)
-    }
-
-    fun setSearchVisible(ctx: Context, visible: Boolean) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_SEARCH_VISIBLE, visible)
-            .apply()
-    }
-
-    /** ウィジェット左右の余白(dp) 0..32 */
-    fun widgetPadding(ctx: Context): Int {
-        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(KEY_WIDGET_PADDING, DEFAULT_WIDGET_PADDING)
-            .coerceIn(0, 32)
-    }
-
-    fun setWidgetPadding(ctx: Context, dp: Int) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_WIDGET_PADDING, dp.coerceIn(0, 32))
-            .apply()
-    }
-
-    /** ウィジェット配置/リサイズのスナップ単位（1=1/4セル, 2=1/2セル, 4=1セル） */
-    fun subgridStep(ctx: Context): Int {
-        val v = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(KEY_SUBGRID_STEP, DEFAULT_SUBGRID_STEP)
-        return if (v == 1 || v == 2 || v == 4) v else DEFAULT_SUBGRID_STEP
-    }
-
-    fun setSubgridStep(ctx: Context, step: Int) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_SUBGRID_STEP, if (step == 1 || step == 2 || step == 4) step else 2)
-            .apply()
-    }
-
-    /** ホームの横ページ数 */
-    fun homePages(ctx: Context): Int {
-        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(KEY_HOME_PAGES, DEFAULT_HOME_PAGES)
-            .coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES)
-    }
-
-    fun setHomePages(ctx: Context, n: Int) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_HOME_PAGES, n.coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES))
-            .apply()
-    }
-
-    /** ドックの段数（横ドックの行数 / 縦ドックの列数） */
-    fun dockRows(ctx: Context): Int {
-        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(KEY_DOCK_ROWS, DEFAULT_DOCK_ROWS)
-            .coerceIn(MIN_DOCK_ROWS, MAX_DOCK_ROWS)
-    }
-
-    fun setDockRows(ctx: Context, n: Int) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_DOCK_ROWS, n.coerceIn(MIN_DOCK_ROWS, MAX_DOCK_ROWS))
-            .apply()
-    }
-
-    /** ドックの太さ dp（0=段数から自動、長押しドラッグで任意値に） */
-    fun dockThickness(ctx: Context): Int {
-        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(KEY_DOCK_THICKNESS, DEFAULT_DOCK_THICKNESS)
-            .coerceIn(0, MAX_DOCK_THICKNESS)
-    }
-
-    fun setDockThickness(ctx: Context, dp: Int) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_DOCK_THICKNESS, if (dp <= 0) 0 else dp.coerceIn(MIN_DOCK_THICKNESS, MAX_DOCK_THICKNESS))
             .apply()
     }
 

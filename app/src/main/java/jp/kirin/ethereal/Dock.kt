@@ -82,11 +82,13 @@ fun HomeDock(
     onDrawerPull: (Float) -> Unit = {},
     onReorder: (List<String>) -> Unit = {},
     onDragOut: (String, Offset) -> Unit = { _, _ -> },
+    // アイコンを長押しして動かさず離したときのメニュー表示
+    onLongPressApp: (AppEntry) -> Unit = {},
     onBoundsChange: (Rect?) -> Unit = {},
     highlight: Boolean = false
 ) {
-    val s = scale.coerceIn(0, 4)
-    val iconDp = listOf(36, 44, 52, 62, 72)[s]
+    val s = scale.coerceIn(SettingsStore.MIN_ICON_SCALE, SettingsStore.MAX_ICON_SCALE)
+    val iconDp = listOf(22, 28, 36, 44, 52, 62, 72)[s - SettingsStore.MIN_ICON_SCALE]
     val horizontal = dockIsHorizontal(position)
     val autoThickness = dockAutoThicknessDp(horizontal, rows, iconDp, labelsVisible)
     val effectiveThickness = if (thicknessCustom > 0) thicknessCustom else autoThickness
@@ -105,6 +107,7 @@ fun HomeDock(
     // ドックの並び替え: 長押し→指に追従してドラッグ、離した時に保存（Nova風）
     var localKeys by remember(keys) { mutableStateOf(keys) }
     var dragKey by remember { mutableStateOf<String?>(null) }
+    var pressedKey by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var dockRoot by remember { mutableStateOf(Offset.Zero) }
@@ -134,6 +137,8 @@ fun HomeDock(
                     val startT = curThickness
                     val downRoot = dockRoot + down.position
                     val hitKey = itemBounds.entries.firstOrNull { (_, b) -> b.contains(downRoot) }?.key
+                    pressedKey = hitKey
+                    try {
                     val lp = awaitLongPressOrCancellation(down.id)
                     if (lp != null && hitKey != null) {
                         // ドックアイコンの並び替え（指に自由に追従し、隣へ近づいたら入れ替え）
@@ -183,6 +188,9 @@ fun HomeDock(
                             onDragOut(hitKey, lastFinger)
                         } else if (curKeys != keys) {
                             onReorder(curKeys)
+                        } else if (lastFinger != Offset.Zero && (lastFinger - downRoot).getDistance() < 24f * density) {
+                            // 動かさず離した＝長押しメニュー（アプリ情報・非表示・ドックから外す）
+                            appsByKey[hitKey]?.let(onLongPressApp)
                         }
                     } else if (lp != null) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -233,6 +241,9 @@ fun HomeDock(
                             appsByKey[hitKey]?.let(onLaunch)
                         }
                     }
+                    } finally {
+                        pressedKey = null
+                    }
                 }
             }
             .padding(8.dp),
@@ -276,6 +287,9 @@ fun HomeDock(
                                                 translationY = dragOffset.y
                                                 scaleX = 1.1f
                                                 scaleY = 1.1f
+                                            } else if (pressedKey == k) {
+                                                scaleX = 0.88f
+                                                scaleY = 0.88f
                                             }
                                         }
                                     ) {
@@ -318,6 +332,9 @@ fun HomeDock(
                                             translationY = dragOffset.y
                                             scaleX = 1.1f
                                             scaleY = 1.1f
+                                        } else if (pressedKey == k) {
+                                            scaleX = 0.88f
+                                            scaleY = 0.88f
                                         }
                                     }
                                 ) {

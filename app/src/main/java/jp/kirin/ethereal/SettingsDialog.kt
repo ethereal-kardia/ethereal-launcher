@@ -114,7 +114,7 @@ fun SettingsDialog(
                     ) {
                         // ホーム
                         Section("ホーム") {
-                            Text("列数・行数・アイコン配置は縦向きと横向きで別々に保存される", color = SDim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+                            Text("列数・行数・ページ数・アイコン大きさ・ドック・配置は縦向きと横向きで完全に別々に保存される", color = SDim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                             SettingCard {
                                 StepperRow("列数", "$columns", columns > SettingsStore.MIN_COLUMNS, columns < SettingsStore.MAX_COLUMNS, { onColumnsChange(columns - 1) }, { onColumnsChange(columns + 1) })
                                 StepperRow("行数", "$gridRows", gridRows > SettingsStore.MIN_ROWS, gridRows < SettingsStore.MAX_ROWS, { onGridRowsChange(gridRows - 1) }, { onGridRowsChange(gridRows + 1) })
@@ -129,9 +129,17 @@ fun SettingsDialog(
                         // アイコンとドロワー
                         Section("アイコンとドロワー") {
                             SettingCard {
-                                val iconLabels = listOf("小","中","大","特大","最大")
-                                val iconDps = listOf(36,44,52,62,72)
-                                StepperRow("アイコンの大きさ", "${iconLabels[iconScale.coerceIn(0,4)]} (${iconDps[iconScale.coerceIn(0,4)]}dp)", iconScale > 0, iconScale < 4, { onIconScaleChange(iconScale - 1) }, { onIconScaleChange(iconScale + 1) })
+                                val iconLabels = listOf("極小(PC)", "超小", "小", "中", "大", "特大", "最大")
+                                val iconDps = listOf(22, 28, 36, 44, 52, 62, 72)
+                                val idx = (iconScale - SettingsStore.MIN_ICON_SCALE).coerceIn(0, iconLabels.lastIndex)
+                                StepperRow(
+                                    "アイコンの大きさ",
+                                    "${iconLabels[idx]} (${iconDps[idx]}dp)",
+                                    iconScale > SettingsStore.MIN_ICON_SCALE,
+                                    iconScale < SettingsStore.MAX_ICON_SCALE,
+                                    { onIconScaleChange(iconScale - 1) },
+                                    { onIconScaleChange(iconScale + 1) }
+                                )
                                 StepperRow("ドロワーの列数", "$drawerColumns", drawerColumns > SettingsStore.MIN_COLUMNS, drawerColumns < SettingsStore.MAX_COLUMNS, { onDrawerColumnsChange(drawerColumns - 1) }, { onDrawerColumnsChange(drawerColumns + 1) })
                                 ToggleRow("ドロワーでアプリ名を表示", checked = drawerLabelsVisible, onCheckedChange = onDrawerLabelsVisibleChange)
                                 ToggleRow("スワイプでドロワーを開く", sub = "上スワイプ・2本指スワイプ（ボタンとダブルタップは常に有効）", checked = drawerSwipeEnabled, onCheckedChange = onDrawerSwipeEnabledChange)

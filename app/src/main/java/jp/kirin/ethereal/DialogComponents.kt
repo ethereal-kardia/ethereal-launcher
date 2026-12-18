@@ -408,7 +408,7 @@ private fun HiddenAppRow(
     onUninstall: () -> Unit
 ) {
     val bmp = remember(app.component) {
-        runCatching { app.icon.toBitmap(72, 72).asImageBitmap() }.getOrNull()
+        runCatching { AppRepository.iconBitmap(app, 72) }.getOrNull()
     }
     Row(
         Modifier.fillMaxWidth()

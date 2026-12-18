@@ -56,7 +56,7 @@ object HomeOverviewBus {
 
 @Composable
 private fun MiniOverviewIcon(app: AppEntry, modifier: Modifier = Modifier, size: Dp) {
-    val bmp = remember(app.icon) { app.icon.toBitmap(48, 48).asImageBitmap() }
+    val bmp = remember(app.component) { AppRepository.iconBitmap(app, 48) }
     Image(bitmap = bmp, contentDescription = null, modifier = modifier.size(size))
 }
 

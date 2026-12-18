@@ -1,12 +1,19 @@
 package jp.kirin.ethereal
 
+import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.provider.Settings
+import android.util.LruCache
+import android.view.View
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 import java.text.Collator
 import java.util.Locale
 
@@ -19,6 +26,18 @@ data class AppEntry(
 object AppRepository {
     /** 前回の結果。onResume ごとにアイコンを再デコード＆全リスト再コンポーズしないよう使い回す */
     private var cached: List<AppEntry> = emptyList()
+
+    /** 全UI（ホーム/ドロワー/ドック/ダイアログ）で共有するアイコン Bitmap キャッシュ */
+    private val bitmapCache = LruCache<String, ImageBitmap>(384)
+
+    /** 共有キャッシュ経由で ImageBitmap を取得（重複 toBitmap() を根絶） */
+    fun iconBitmap(entry: AppEntry, sizePx: Int = 128): ImageBitmap {
+        val key = "${entry.component.flattenToString()}_$sizePx"
+        bitmapCache.get(key)?.let { return it }
+        val bmp = entry.icon.toBitmap(sizePx, sizePx).asImageBitmap()
+        bitmapCache.put(key, bmp)
+        return bmp
+    }
 
     /** MAIN/LAUNCHER な全アプリを取得。自アプリ(jp.kirin.ethereal)は除外。label を Collator(Locale.JAPAN) で昇順ソート */
     fun load(context: Context): List<AppEntry> {
@@ -69,16 +88,43 @@ object AppRepository {
             .sortedWith(compareBy(Collator.getInstance(Locale.JAPAN)) { it.label })
     }
 
-    /** アプリを起動。Intent(ACTION_MAIN) + CATEGORY_LAUNCHER + setComponent(entry.component)
-     *  + FLAG_ACTIVITY_NEW_TASK or FLAG_ACTIVITY_RESET_TASK_IF_NEEDED。startActivity を try/catch で握りつぶす */
-    fun launch(context: Context, entry: AppEntry) {
+    /** アプリを起動。sourceView/sourceBounds があればアイコン位置からのスケール展開トランジションを適用する */
+    fun launch(context: Context, entry: AppEntry, sourceView: View? = null, sourceBounds: Rect? = null) {
         RecentStore.record(context, entry.component.flattenToString())
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(entry.component)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        if (sourceBounds != null) {
+            intent.sourceBounds = sourceBounds
+        }
+        val options = when {
+            sourceView != null && sourceBounds != null -> {
+                val loc = IntArray(2)
+                sourceView.getLocationOnScreen(loc)
+                val sx = (sourceBounds.left - loc[0]).coerceAtLeast(0)
+                val sy = (sourceBounds.top - loc[1]).coerceAtLeast(0)
+                val sw = sourceBounds.width().coerceAtLeast(1)
+                val sh = sourceBounds.height().coerceAtLeast(1)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    ActivityOptions.makeClipRevealAnimation(sourceView, sx, sy, sw, sh).toBundle()
+                } else {
+                    ActivityOptions.makeScaleUpAnimation(sourceView, sx, sy, sw, sh).toBundle()
+                }
+            }
+            sourceView != null -> {
+                val cx = sourceView.width / 2
+                val cy = sourceView.height / 2
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    ActivityOptions.makeClipRevealAnimation(sourceView, cx, cy, 48, 48).toBundle()
+                } else {
+                    ActivityOptions.makeScaleUpAnimation(sourceView, cx, cy, 48, 48).toBundle()
+                }
+            }
+            else -> null
+        }
         try {
-            context.startActivity(intent)
+            context.startActivity(intent, options)
         } catch (e: Exception) {
             // Ignore exceptions when starting activities
         }
