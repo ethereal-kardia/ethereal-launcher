@@ -249,22 +249,30 @@ fun HomeDock(
                         resizing = false
                         commitCb()
                     } else {
-                        // ドック起点でも上スワイプでドロワーを開く（Nova風・指に追従）
-                        var totalY = 0f
-                        var totalMove = 0f
+                        // awaitLongPressOrCancellation が UP で抜けた場合は既に指が離れているので、
+                        // awaitPointerEvent に入らず即タップ起動（または高速上フリック）を判定する
+                        val lastCh = currentEvent.changes.firstOrNull { it.id == down.id }
+                        val stillPressed = lastCh?.pressed == true
+                        val initDx = (lastCh?.position?.x ?: down.position.x) - down.position.x
+                        val initDy = (lastCh?.position?.y ?: down.position.y) - down.position.y
+                        var totalY = initDy
+                        var totalMove = kotlin.math.abs(initDx) + kotlin.math.abs(initDy)
                         var pullLast = 0f
                         val screenH = screenPx
-                        while (true) {
-                            val ev = awaitPointerEvent(PointerEventPass.Initial)
-                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            totalY += c.positionChange().y
-                            totalMove += kotlin.math.abs(c.positionChange().x) + kotlin.math.abs(c.positionChange().y)
-                            if (!c.pressed) break
-                            if (totalY < -8f * density) {
-                                val pr = (-totalY / (screenH * 0.30f)).coerceIn(0f, 1f)
-                                if (kotlin.math.abs(pr - pullLast) > 0.02f) {
-                                    pullLast = pr
-                                    drawerPullCb.value(pr)
+                        if (stillPressed) {
+                            // ドック起点でも上スワイプでドロワーを開く（Nova風・指に追従）
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                totalY += c.positionChange().y
+                                totalMove += kotlin.math.abs(c.positionChange().x) + kotlin.math.abs(c.positionChange().y)
+                                if (!c.pressed) break
+                                if (totalY < -8f * density) {
+                                    val pr = (-totalY / (screenH * 0.30f)).coerceIn(0f, 1f)
+                                    if (kotlin.math.abs(pr - pullLast) > 0.02f) {
+                                        pullLast = pr
+                                        drawerPullCb.value(pr)
+                                    }
                                 }
                             }
                         }
