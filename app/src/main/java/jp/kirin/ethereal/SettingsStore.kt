@@ -62,7 +62,7 @@ object SettingsStore {
     fun gridColumns(ctx: Context, landscape: Boolean = false): Int {
         val defaultCols = if (landscape) DEFAULT_COLUMNS_LANDSCAPE else DEFAULT_COLUMNS
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(orientedKey(KEY_GRID_COLUMNS, landscape), defaultCols)
+            .safeInt(orientedKey(KEY_GRID_COLUMNS, landscape), defaultCols)
             .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
     }
 
@@ -76,7 +76,7 @@ object SettingsStore {
     fun drawerColumns(ctx: Context, landscape: Boolean = false): Int {
         val defaultCols = if (landscape) DEFAULT_DRAWER_COLUMNS_LANDSCAPE else DEFAULT_DRAWER_COLUMNS
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(orientedKey(KEY_DRAWER_COLUMNS, landscape), defaultCols)
+            .safeInt(orientedKey(KEY_DRAWER_COLUMNS, landscape), defaultCols)
             .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
     }
 
@@ -90,7 +90,7 @@ object SettingsStore {
     fun clockVisible(ctx: Context, landscape: Boolean = false): Boolean {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
         val key = orientedKey(KEY_CLOCK_VISIBLE, landscape)
-        return if (p.contains(key)) p.getBoolean(key, true) else p.getBoolean(KEY_CLOCK_VISIBLE, true)
+        return if (p.contains(key)) p.safeBool(key, true) else p.safeBool(KEY_CLOCK_VISIBLE, true)
     }
 
     fun setClockVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
@@ -105,8 +105,8 @@ object SettingsStore {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
         val key = orientedKey(KEY_HOME_LABELS_VISIBLE, landscape)
         return when {
-            p.contains(key) -> p.getBoolean(key, true)
-            p.contains(KEY_HOME_LABELS_VISIBLE) -> p.getBoolean(KEY_HOME_LABELS_VISIBLE, true)
+            p.contains(key) -> p.safeBool(key, true)
+            p.contains(KEY_HOME_LABELS_VISIBLE) -> p.safeBool(KEY_HOME_LABELS_VISIBLE, true)
             else -> labelsVisible(ctx)
         }
     }
@@ -123,7 +123,7 @@ object SettingsStore {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
         val key = orientedKey(KEY_ICON_SCALE, landscape)
         val defaultVal = if (landscape) DEFAULT_ICON_SCALE_LANDSCAPE else DEFAULT_ICON_SCALE
-        return p.getInt(key, defaultVal).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE)
+        return p.safeInt(key, defaultVal).coerceIn(MIN_ICON_SCALE, MAX_ICON_SCALE)
     }
 
     fun setIconScale(ctx: Context, scale: Int, landscape: Boolean = false) {
@@ -137,7 +137,7 @@ object SettingsStore {
     fun gridRows(ctx: Context, landscape: Boolean = false): Int {
         val defaultRows = if (landscape) DEFAULT_ROWS_LANDSCAPE else DEFAULT_ROWS
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getInt(orientedKey(KEY_GRID_ROWS, landscape), defaultRows)
+            .safeInt(orientedKey(KEY_GRID_ROWS, landscape), defaultRows)
             .coerceIn(MIN_ROWS, MAX_ROWS)
     }
 
@@ -152,7 +152,7 @@ object SettingsStore {
     fun searchVisible(ctx: Context, landscape: Boolean = false): Boolean {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
         val key = orientedKey(KEY_SEARCH_VISIBLE, landscape)
-        return if (p.contains(key)) p.getBoolean(key, true) else p.getBoolean(KEY_SEARCH_VISIBLE, true)
+        return if (p.contains(key)) p.safeBool(key, true) else p.safeBool(KEY_SEARCH_VISIBLE, true)
     }
 
     fun setSearchVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
@@ -166,7 +166,7 @@ object SettingsStore {
     fun widgetPadding(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
         val key = orientedKey(KEY_WIDGET_PADDING, landscape)
-        val raw = if (p.contains(key)) p.getInt(key, DEFAULT_WIDGET_PADDING) else p.getInt(KEY_WIDGET_PADDING, DEFAULT_WIDGET_PADDING)
+        val raw = if (p.contains(key)) p.safeInt(key, DEFAULT_WIDGET_PADDING) else p.safeInt(KEY_WIDGET_PADDING, DEFAULT_WIDGET_PADDING)
         return raw.coerceIn(0, 32)
     }
 
@@ -181,7 +181,7 @@ object SettingsStore {
     fun subgridStep(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
         val key = orientedKey(KEY_SUBGRID_STEP, landscape)
-        val v = if (p.contains(key)) p.getInt(key, DEFAULT_SUBGRID_STEP) else p.getInt(KEY_SUBGRID_STEP, DEFAULT_SUBGRID_STEP)
+        val v = if (p.contains(key)) p.safeInt(key, DEFAULT_SUBGRID_STEP) else p.safeInt(KEY_SUBGRID_STEP, DEFAULT_SUBGRID_STEP)
         return if (v == 1 || v == 2 || v == 4) v else DEFAULT_SUBGRID_STEP
     }
 
@@ -196,7 +196,7 @@ object SettingsStore {
     fun homePages(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
         val key = orientedKey(KEY_HOME_PAGES, landscape)
-        val raw = if (p.contains(key)) p.getInt(key, DEFAULT_HOME_PAGES) else p.getInt(KEY_HOME_PAGES, DEFAULT_HOME_PAGES)
+        val raw = if (p.contains(key)) p.safeInt(key, DEFAULT_HOME_PAGES) else p.safeInt(KEY_HOME_PAGES, DEFAULT_HOME_PAGES)
         return raw.coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES)
     }
 
@@ -211,7 +211,7 @@ object SettingsStore {
     fun dockRows(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
         val key = orientedKey(KEY_DOCK_ROWS, landscape)
-        val raw = if (p.contains(key)) p.getInt(key, DEFAULT_DOCK_ROWS) else p.getInt(KEY_DOCK_ROWS, DEFAULT_DOCK_ROWS)
+        val raw = if (p.contains(key)) p.safeInt(key, DEFAULT_DOCK_ROWS) else p.safeInt(KEY_DOCK_ROWS, DEFAULT_DOCK_ROWS)
         return raw.coerceIn(MIN_DOCK_ROWS, MAX_DOCK_ROWS)
     }
 
@@ -229,7 +229,7 @@ object SettingsStore {
     fun dockThickness(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
         val key = orientedKey(KEY_DOCK_THICKNESS, landscape)
-        val raw = if (p.contains(key)) p.getInt(key, DEFAULT_DOCK_THICKNESS) else DEFAULT_DOCK_THICKNESS
+        val raw = if (p.contains(key)) p.safeInt(key, DEFAULT_DOCK_THICKNESS) else DEFAULT_DOCK_THICKNESS
         return sanitizeDockThickness(raw)
     }
 
@@ -243,7 +243,7 @@ object SettingsStore {
     /** ホーム余白のダブルタップで画面をオフにする */
     fun doubleTapLock(ctx: Context): Boolean {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getBoolean(KEY_DOUBLE_TAP_LOCK, false)
+            .safeBool(KEY_DOUBLE_TAP_LOCK, false)
     }
 
     fun setDoubleTapLock(ctx: Context, on: Boolean) {
@@ -256,7 +256,7 @@ object SettingsStore {
     /** スワイプ（上スワイプ・2本指スワイプ・ドック/アイコン起点）でドロワーを開くか。既定はON */
     fun drawerSwipeEnabled(ctx: Context): Boolean {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getBoolean(KEY_DRAWER_SWIPE, true)
+            .safeBool(KEY_DRAWER_SWIPE, true)
     }
 
     fun setDrawerSwipeEnabled(ctx: Context, enabled: Boolean) {
@@ -269,7 +269,7 @@ object SettingsStore {
     /** ドロワー上部に「最近使ったアプリ」を表示する（既定 ON） */
     fun drawerRecentVisible(ctx: Context): Boolean {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getBoolean(KEY_DRAWER_RECENT, true)
+            .safeBool(KEY_DRAWER_RECENT, true)
     }
 
     fun setDrawerRecentVisible(ctx: Context, on: Boolean) {
@@ -282,7 +282,7 @@ object SettingsStore {
     /** ドロワーを名前順（五十音）に並べる（OFF=保存済みの並び順） */
     fun drawerSortAlpha(ctx: Context): Boolean {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getBoolean(KEY_DRAWER_SORT_ALPHA, false)
+            .safeBool(KEY_DRAWER_SORT_ALPHA, false)
     }
 
     fun setDrawerSortAlpha(ctx: Context, on: Boolean) {
@@ -294,7 +294,7 @@ object SettingsStore {
 
     fun labelsVisible(ctx: Context): Boolean {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getBoolean(KEY_LABELS_VISIBLE, true)
+            .safeBool(KEY_LABELS_VISIBLE, true)
     }
 
     fun setLabelsVisible(ctx: Context, visible: Boolean) {
@@ -307,7 +307,7 @@ object SettingsStore {
     /** ドロワーのアプリ名表示（旧 labels_visible を引き継ぐ） */
     fun drawerLabelsVisible(ctx: Context): Boolean {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        return if (p.contains(KEY_DRAWER_LABELS_VISIBLE)) p.getBoolean(KEY_DRAWER_LABELS_VISIBLE, true) else labelsVisible(ctx)
+        return if (p.contains(KEY_DRAWER_LABELS_VISIBLE)) p.safeBool(KEY_DRAWER_LABELS_VISIBLE, true) else labelsVisible(ctx)
     }
 
     fun setDrawerLabelsVisible(ctx: Context, visible: Boolean) {
@@ -320,7 +320,7 @@ object SettingsStore {
     /** 「×」で閉じた更新通知のバージョン。同じバージョンの通知を再表示しないため */
     fun dismissedUpdateVersion(ctx: Context): String {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getString(KEY_DISMISSED_UPDATE, "") ?: ""
+            .safeStr(KEY_DISMISSED_UPDATE, "") ?: ""
     }
 
     fun setDismissedUpdateVersion(ctx: Context, version: String) {
@@ -337,7 +337,7 @@ object SettingsStore {
     fun dockPosPortrait(ctx: Context): Int {
         return sanitizeDockPos(
             ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-                .getInt(KEY_DOCK_POS_PORTRAIT, DOCK_BOTTOM)
+                .safeInt(KEY_DOCK_POS_PORTRAIT, DOCK_BOTTOM)
         )
     }
 
@@ -352,7 +352,7 @@ object SettingsStore {
     fun dockPosLandscape(ctx: Context): Int {
         return sanitizeDockPos(
             ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-                .getInt(KEY_DOCK_POS_LANDSCAPE, DOCK_LEFT),
+                .safeInt(KEY_DOCK_POS_LANDSCAPE, DOCK_LEFT),
             DOCK_LEFT
         )
     }
@@ -367,7 +367,7 @@ object SettingsStore {
     /** ドックごとホームのスクロールに追従するか（false=ドック固定でホームだけスクロール） */
     fun dockScrollWithContent(ctx: Context): Boolean {
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .getBoolean(KEY_DOCK_SCROLL_WITH, false)
+            .safeBool(KEY_DOCK_SCROLL_WITH, false)
     }
 
     fun setDockScrollWithContent(ctx: Context, v: Boolean) {
@@ -376,4 +376,14 @@ object SettingsStore {
             .putBoolean(KEY_DOCK_SCROLL_WITH, v)
             .apply()
     }
+
+    // 型違いの壊れたバックアップ値で ClassCastException 起動クラッシュループになるのを防ぐ安全アクセサ
+    private fun android.content.SharedPreferences.safeInt(key: String, def: Int): Int =
+        runCatching { getInt(key, def) }.getOrDefault(def)
+
+    private fun android.content.SharedPreferences.safeBool(key: String, def: Boolean): Boolean =
+        runCatching { getBoolean(key, def) }.getOrDefault(def)
+
+    private fun android.content.SharedPreferences.safeStr(key: String, def: String): String =
+        runCatching { getString(key, def) ?: def }.getOrDefault(def)
 }

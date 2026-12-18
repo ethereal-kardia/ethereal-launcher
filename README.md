@@ -1,6 +1,6 @@
 # Ethereal Launcher
 
-自作のAndroid用ホームアプリ（ランチャー）。Kotlin + Jetpack Compose 製、広告なし・テレメトリなし。現在 v0.99.0。
+自作のAndroid用ホームアプリ（ランチャー）。Kotlin + Jetpack Compose 製、広告なし・テレメトリなし。現在 v0.99.1。
 
 ## 特徴（現状）
 
