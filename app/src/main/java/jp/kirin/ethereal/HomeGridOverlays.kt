@@ -70,14 +70,16 @@ internal fun BoxScope.HomeGridGuideLines(metrics: HomeGridMetrics) {
 internal fun BoxScope.HomeGridPageIndicator(
     pageCount: Int,
     currentPage: Int,
+    showPageLabel: Boolean = false,
     onSelectPage: (Int) -> Unit
 ) {
     if (pageCount <= 1) return
     Row(
         Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
-            .background(Color.Black.copy(alpha = 0.28f), CircleShape)
+            .background(Color.Black.copy(alpha = if (showPageLabel) 0.50f else 0.28f), CircleShape)
             .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         repeat(pageCount) { i ->
             val dotSize by animateDpAsState(
@@ -97,6 +99,15 @@ internal fun BoxScope.HomeGridPageIndicator(
                     .padding(4.dp)
                     .size(dotSize)
                     .background(dotColor, CircleShape)
+            )
+        }
+        if (showPageLabel) {
+            Text(
+                "${currentPage + 1} / $pageCount",
+                color = Color(0xFF7FE3EE),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 2.dp, end = 2.dp)
             )
         }
     }

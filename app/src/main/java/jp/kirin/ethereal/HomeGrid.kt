@@ -428,6 +428,7 @@ fun HomeGrid(
             HomeGridPageIndicator(
                 pageCount = pageCount,
                 currentPage = currentPage,
+                showPageLabel = dragPositions.isNotEmpty() || draggingWidget != null || pendingDrag,
                 onSelectPage = { i ->
                     dotScope.launch {
                         hScroll.animateScrollTo((i * pageWpx).toInt().coerceIn(0, hScroll.maxValue))
