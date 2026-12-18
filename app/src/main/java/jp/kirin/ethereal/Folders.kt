@@ -41,13 +41,38 @@ object FolderStore {
             .edit().putString(scope, arr.toString()).apply()
     }
 
-    fun create(ctx: Context, scope: String, name: String, keys: List<String>): AppFolder {
-        val cur = list(ctx, scope)
+    internal fun applyCreate(cur: List<AppFolder>, name: String, keys: List<String>, nowMs: Long): Pair<List<AppFolder>, AppFolder> {
         val cleanKeys = keys.distinct()
-        // 同じアプリが別フォルダにも入らないよう、全フォルダから除去してから追加
+        val nextId = maxOf(nowMs, (cur.maxOfOrNull { it.id } ?: 0L) + 1L)
+        // 同じアプリが別フォルダにも入らないよう除去し、空になった他フォルダも自動掃除
         val stripped = cur.map { it.copy(keys = it.keys.filter { k -> k !in cleanKeys }) }
-        val folder = AppFolder(System.currentTimeMillis(), name.ifBlank { "フォルダ" }, cleanKeys)
-        save(ctx, scope, stripped + folder)
+            .filter { it.keys.isNotEmpty() }
+        val folder = AppFolder(nextId, name.ifBlank { "フォルダ" }, cleanKeys)
+        return (stripped + folder) to folder
+    }
+
+    internal fun applySetMembers(cur: List<AppFolder>, id: Long, keys: List<String>): List<AppFolder> {
+        val clean = keys.distinct()
+        return cur.map {
+            when {
+                it.id == id -> it.copy(keys = clean)
+                else -> it.copy(keys = it.keys.filter { k -> k !in clean })
+            }
+        }.filter { it.keys.isNotEmpty() }
+    }
+
+    internal fun applyAssign(cur: List<AppFolder>, key: String, folderId: Long?): List<AppFolder> =
+        cur.map { f ->
+            val without = f.keys.filter { it != key }
+            if (folderId != null && f.id == folderId) f.copy(keys = without + key) else f.copy(keys = without)
+        }.filter { it.keys.isNotEmpty() }
+
+    internal fun applyRemoveKeyFromAll(cur: List<AppFolder>, key: String): List<AppFolder> =
+        cur.map { it.copy(keys = it.keys.filter { k -> k != key }) }.filter { it.keys.isNotEmpty() }
+
+    fun create(ctx: Context, scope: String, name: String, keys: List<String>): AppFolder {
+        val (updated, folder) = applyCreate(list(ctx, scope), name, keys, System.currentTimeMillis())
+        save(ctx, scope, updated)
         return folder
     }
 
@@ -59,27 +84,18 @@ object FolderStore {
         save(ctx, scope, list(ctx, scope).filter { it.id != id })
     }
 
-    /** フォルダのメンバーを丸ごと置き換え（別フォルダとの重複は除去） */
+    /** フォルダのメンバーを丸ごと置き換え（別フォルダとの重複は除去し、空になったフォルダは自動削除） */
     fun setMembers(ctx: Context, scope: String, id: Long, keys: List<String>) {
-        val clean = keys.distinct()
-        save(ctx, scope, list(ctx, scope).map {
-            when {
-                it.id == id -> it.copy(keys = clean)
-                else -> it.copy(keys = it.keys.filter { k -> k !in clean })
-            }
-        })
+        save(ctx, scope, applySetMembers(list(ctx, scope), id, keys))
     }
 
     /** アプリを指定フォルダへ入れ替え（他フォルダからは外す）。folderId が null なら全フォルダから外す。空になったフォルダは自動削除 */
     fun assign(ctx: Context, scope: String, key: String, folderId: Long?) {
-        save(ctx, scope, list(ctx, scope).map { f ->
-            val without = f.keys.filter { it != key }
-            if (folderId != null && f.id == folderId) f.copy(keys = without + key) else f.copy(keys = without)
-        }.filter { it.keys.isNotEmpty() })
+        save(ctx, scope, applyAssign(list(ctx, scope), key, folderId))
     }
 
     fun removeKeyFromAll(ctx: Context, scope: String, key: String) {
-        save(ctx, scope, list(ctx, scope).map { it.copy(keys = it.keys.filter { k -> k != key }) }.filter { it.keys.isNotEmpty() })
+        save(ctx, scope, applyRemoveKeyFromAll(list(ctx, scope), key))
     }
 
     /** キーが入っているフォルダ（無ければ null） */

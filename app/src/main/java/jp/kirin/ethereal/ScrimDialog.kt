@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +36,7 @@ fun ScrimDialog(
     dismissOnPinchOut: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
     BackHandler(onBack = onDismiss)
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -61,7 +64,7 @@ fun ScrimDialog(
                                 val d = (pts[0].position - pts[1].position).getDistance().coerceAtLeast(1f)
                                 if (startDist == 0f) startDist = d
                                 if (d / startDist > 1.25f) {
-                                    onDismiss()
+                                    latestOnDismiss()
                                     break
                                 }
                             } else {
