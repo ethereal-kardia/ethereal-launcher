@@ -234,8 +234,12 @@ fun HomeGrid(
         fun displaceOnDrop(selfId: Int, selfCand: WidgetGrid): Boolean {
             val pid = findConflictPartner(selfCand, selfId, latestRects) ?: return false
             val partnerRect = latestRects[pid] ?: return false
-            val spot = findDisplaceSpot(selfId, selfCand, pid, partnerRect, latestColumns[0], latestRects, sub)
-                ?: return false
+            val iconCells = latestItemPositions.values.mapTo(HashSet()) { (c, r) -> r * 1000L + c }
+            val spot = findDisplaceSpot(
+                selfId, selfCand, pid, partnerRect, latestColumns[0], latestRects, sub,
+                perPageUnits = metrics.perPageUnits,
+                iconCells = iconCells
+            ) ?: return false
             dragRects[pid] = spot
             widgetManager.setGridRect(pid, spot, landscape)
             dragRects[selfId] = selfCand

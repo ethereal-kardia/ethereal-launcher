@@ -1,0 +1,130 @@
+package jp.kirin.ethereal
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HomeGridMathTest {
+
+    private fun sampleMetrics(step: Int = 2, pageCount: Int = 2): HomeGridMetrics = HomeGridMetrics(
+        viewportWdp = 400f,
+        cellWdp = 96f,
+        cellHdp = 96f,
+        columns = 4,
+        pageCount = pageCount,
+        totalCols = 4 * pageCount,
+        sub = 4,
+        step = step,
+        density = 1.5f
+    )
+
+    @Test
+    fun colXdp_respectsPerPage8dpMargin() {
+        val m = sampleMetrics(pageCount = 2)
+        // page 0 の先頭列は左余白 8dp
+        assertEquals(8f, m.colXdp(0), 0.01f)
+        // page 1 の先頭列は viewportWdp + 8dp = 408dp
+        assertEquals(408f, m.colXdp(16), 0.01f)
+        // page 1 の 2列目 (sub=+4) は 408 + 96 = 504dp
+        assertEquals(504f, m.colXdp(20), 0.01f)
+    }
+
+    @Test
+    fun xPxToColF_roundTripsAcrossPages() {
+        val m = sampleMetrics(pageCount = 2)
+        for (col in listOf(0, 2, 4, 12, 16, 18, 24, 28)) {
+            val px = m.colXpx(col)
+            assertEquals("col=$col", col.toFloat(), m.xPxToColF(px), 0.01f)
+        }
+    }
+
+    @Test
+    fun snapColForDrag_respectsStep() {
+        val mHalf = sampleMetrics(step = 2, pageCount = 1)
+        // 1/2 セル (= 48dp * 1.5 = 72px) 動かすと sub=+2 にスナップ
+        assertEquals(2, mHalf.snapColForDrag(0, 48f * 1.5f))
+        // 1/4 セル弱だと 0 に丸まる
+        assertEquals(0, mHalf.snapColForDrag(0, 20f * 1.5f))
+
+        val mQuarter = sampleMetrics(step = 1, pageCount = 1)
+        // 1/4 セル (= 24dp * 1.5 = 36px) で sub=+1 にスナップ
+        assertEquals(1, mQuarter.snapColForDrag(0, 24f * 1.5f))
+    }
+
+    @Test
+    fun widgetsOverlap_and_rectHitsIcons() {
+        assertTrue(widgetsOverlap(WidgetGrid(0, 0, 4, 4), WidgetGrid(2, 2, 4, 4)))
+        assertFalse(widgetsOverlap(WidgetGrid(0, 0, 4, 4), WidgetGrid(4, 0, 4, 4)))
+        assertFalse(widgetsOverlap(WidgetGrid(0, 0, 4, 4), WidgetGrid(0, 4, 4, 4)))
+
+        // セル (col=1, row=2) にアイコンがある -> key = 2 * 1000L + 1
+        val icons = setOf(2001L)
+        assertTrue(rectHitsIcons(WidgetGrid(4, 8, 4, 4), icons, sub = 4))
+        assertFalse(rectHitsIcons(WidgetGrid(0, 8, 4, 4), icons, sub = 4))
+        assertFalse(rectHitsIcons(WidgetGrid(4, 4, 4, 4), icons, sub = 4))
+    }
+
+    @Test
+    fun findDisplaceSpot_avoidsIconsAndPageBoundary() {
+        // 4列 x 2ページ (perPageUnits=16, totalColsUnits=32, sub=4)
+        // selfCand が page0 右側 (col=8..16, row=0..4) を占有。
+        // partnerRect (spanX=8, spanY=4) は元位置 (col=8, row=0) から最寄り空きマスへ退避。
+        // col=12 (12..20) はページ境界を跨ぐため禁止。
+        // さらに page0 左側 (col=0..8, row=0..4) にアイコンを置くと、そこも避けて別行か page1 に退避する。
+        val selfCand = WidgetGrid(8, 0, 8, 4)
+        val partner = WidgetGrid(8, 0, 8, 4)
+        val iconCells = setOf(0L, 1L) // row=0, col=0..1 (sub 0..8)
+        val spot = findDisplaceSpot(
+            selfId = 1,
+            selfCand = selfCand,
+            partnerId = 2,
+            partnerRect = partner,
+            totalColsUnits = 32,
+            rects = mapOf(2 to partner),
+            sub = 4,
+            perPageUnits = 16,
+            iconCells = iconCells
+        )
+        assertNotNull(spot)
+        val s = spot!!
+        // selfCand と重ならない
+        assertFalse(widgetsOverlap(s, selfCand))
+        // アイコンと重ならない
+        assertFalse(rectHitsIcons(s, iconCells, sub = 4))
+        // ページ境界 (16) を跨がない
+        assertEquals(s.col / 16, (s.col + s.spanX - 1) / 16)
+    }
+
+    @Test
+    fun findFreeWidgetSpot_prefersCurrentPageAndNeverCrossesPageBoundary() {
+        // 1) preferPage=1 が空いていれば page1 (col=16) に配置
+        val first = findFreeWidgetSpot(
+            sx = 8, sy = 4, preferPage = 1,
+            columns = 4, pageCount = 2, totalCols = 8, rowsMin = 1, sub = 4,
+            fitsFree = { true }
+        )
+        assertEquals(16, first.col)
+        assertEquals(0, first.row)
+
+        // 2) page1 が満杯なら page0 に退避
+        val second = findFreeWidgetSpot(
+            sx = 8, sy = 4, preferPage = 1,
+            columns = 4, pageCount = 2, totalCols = 8, rowsMin = 1, sub = 4,
+            fitsFree = { it.col < 16 }
+        )
+        assertEquals(0, second.col)
+        assertEquals(0, second.row)
+
+        // 3) 全ページ rowsMin 帯が満杯でフォールバックした場合でもページ境界 (16) を跨がない
+        val fallback = findFreeWidgetSpot(
+            sx = 8, sy = 4, preferPage = 0,
+            columns = 4, pageCount = 2, totalCols = 8, rowsMin = 1, sub = 4,
+            fitsFree = { cand -> cand.row >= 4 && cand.col >= 12 }
+        )
+        assertEquals(fallback.col / 16, (fallback.col + fallback.spanX - 1) / 16)
+        assertEquals(16, fallback.col)
+        assertEquals(4, fallback.row)
+    }
+}

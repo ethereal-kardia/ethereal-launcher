@@ -128,14 +128,19 @@ internal fun findDisplaceSpot(
     partnerRect: WidgetGrid,
     totalColsUnits: Int,
     rects: Map<Int, WidgetGrid>,
-    sub: Int
+    sub: Int,
+    perPageUnits: Int = totalColsUnits,
+    iconCells: Set<Long> = emptySet()
 ): WidgetGrid? {
     var best: WidgetGrid? = null
     var bestD = Int.MAX_VALUE
+    val checkPage = perPageUnits in 1 until totalColsUnits
     for (rr in 0..(24 * sub) step sub) {
         for (cc in 0..(totalColsUnits - partnerRect.spanX) step sub) {
+            if (checkPage && cc / perPageUnits != (cc + partnerRect.spanX - 1) / perPageUnits) continue
             val nr = WidgetGrid(cc, rr, partnerRect.spanX, partnerRect.spanY)
             if (widgetsOverlap(nr, selfCand)) continue
+            if (iconCells.isNotEmpty() && rectHitsIcons(nr, iconCells, sub)) continue
             val bad = rects.any { (oid, oo) -> oid != selfId && oid != partnerId && widgetsOverlap(nr, oo) }
             if (bad) continue
             val d = abs(rr - partnerRect.row) + abs(cc - partnerRect.col)
@@ -184,6 +189,7 @@ internal fun findFreeWidgetSpot(
     var row = 0
     while (row < 500 * sub) {
         for (col in 0..(totalCols * sub - w) step sub) {
+            if (pageCount > 1 && col / perPage != (col + w - 1) / perPage) continue
             val cand = WidgetGrid(col, row, w, sy)
             if (fitsFree(cand)) return cand
         }
