@@ -717,7 +717,7 @@ fun HomeGrid(
                 )
             }
             Box(
-                Modifier.fillMaxSize().clipToBounds().horizontalScroll(hScroll, enabled = pageCount > 1 && !widgetTouchActive)
+                Modifier.fillMaxSize().clipToBounds().horizontalScroll(hScroll, enabled = pageCount > 1 && !widgetTouchActive && pendingNewWidget == null && pendingLocal == null)
             ) {
                 Box(
                     Modifier.width(viewportWdp * pageCount).fillMaxHeight()
