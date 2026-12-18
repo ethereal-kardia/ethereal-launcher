@@ -7,7 +7,9 @@ import android.widget.FrameLayout
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -34,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -316,111 +319,139 @@ internal fun HomeGridWidgetLayer(
                                 var scroll0 = 0
                                 var hscroll0 = 0
                                 var lastCand: WidgetGrid? = null
-                                detectDragGestures(
-                                    onDragStart = { off ->
-                                        draggingWidget = id
-                                        start = dragRects[id] ?: latestRects[id]
-                                        startOff = off
-                                        startRoot = widgetRootOrigin[id] ?: Offset.Zero
-                                        startRootPt = widgetCoords[id]?.takeIf { it.isAttached }?.localToRoot(off)
-                                            ?: (startRoot + off)
-                                        scroll0 = scrollState.value
-                                        hscroll0 = hScroll.value
-                                        accX = 0f
-                                        accY = 0f
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    },
-                                    onDrag = { change, drag ->
-                                        val st = start ?: return@detectDragGestures
-                                        change.consume()
-                                        // ウィジェット自身が指に追従して動くとローカル座標の差分は狂うので、ルート座標で絶対計算する
-                                        val rc = widgetCoords[id]?.takeIf { it.isAttached }?.localToRoot(change.position)
-                                        if (rc != null) {
-                                            accX = rc.x - startRootPt.x
-                                            accY = rc.y - startRootPt.y
-                                        } else {
-                                            accX += drag.x
-                                            accY += drag.y
-                                        }
-                                        // 画面端に近づいたら縦・横ページを自動スクロール（3系統共通ヘルパー）
-                                        val vpY = ((latestRects[id]?.row ?: st.row) * unitHpx) + startOff.y + accY - scrollState.value
-                                        dragOverTrash = overTrash(startRoot.x + startOff.x + accX, startRoot.y + startOff.y + accY)
-                                        autoScrollOnEdge(
-                                            vx = rc?.let { it.x - vpOrigin.x - hScroll.value },
-                                            vy = vpY,
-                                            pageWpx = pageWpx,
-                                            viewportHpx = viewportHpx,
-                                            density = density,
-                                            pageCount = pageCount,
-                                            scrollState = scrollState,
-                                            hScroll = hScroll
-                                        )
-                                        // キャンバス座標系での移動量（自動スクロール分も含める）
-                                        val dxCanvas = accX + (hScroll.value - hscroll0)
-                                        val dyCanvas = accY + (scrollState.value - scroll0)
-                                        dragFreeW[id] = Offset(dxCanvas, dyCanvas)
-                                        val cand = metrics.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
-                                        val cRes = evaluateWidgetConflict(cand, id, latestRects, iconCells, sub)
-                                        if (cand != lastCand) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        lastCand = cand
-                                        if (cRes.hasConflict) {
-                                            dragConflictWidget = id
-                                            dragConflictPartner = cRes.partnerId
-                                        } else {
-                                            dragConflictWidget = null
-                                            dragConflictPartner = null
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        draggingWidget = null
-                                        dragFreeW.remove(id)
-                                        if (dragOverTrash) {
-                                            // ゴミ箱へドロップ→削除（6秒Undo付き）
-                                            dragOverTrash = false
-                                            editingWidget = null
-                                            lockedMenuWidget = null
-                                            dragConflictWidget = null
-                                            dragConflictPartner = null
-                                            dragRects.remove(id)
-                                            shieldStartRects.remove(id)
-                                            wState.scheduleWidgetDelete(id, latestRects[id], widgetManager)
-                                            onWidgetsChanged()
-                                            return@detectDragGestures
-                                        }
-                                        val st = start
-                                        val conflict = dragConflictWidget == id
-                                        // 自由追従の結果をここでサブグリッドへスナップ
-                                        if (!conflict && st != null && lastCand != null && lastCand != st) {
-                                            dragRects[id] = lastCand!!
-                                        }
-                                        val cur = dragRects[id]
-                                        val partnerOld = dragConflictPartner?.let { pid -> latestRects[pid]?.let { pid to it } }
-                                        dragConflictWidget = null
-                                        dragConflictPartner = null
-                                        if (conflict) {
-                                            // 重なり → 相手を空きマスへ押しのけて確定を試みる。アイコン衝突なら押しのけず元位置へ戻す
-                                            val lc = lastCand
-                                            if (lc != null && !rectHitsIcon(lc) && displaceOnDrop(id, lc)) {
-                                                if (st != null) pendingGridUndo = GridUndo(listOfNotNull(id to st, partnerOld), "移動")
-                                            } else {
-                                                if (st != null) dragRects[id] = st
-                                            }
-                                        } else if (st != null && cur != null && cur != st) {
-                                            widgetManager.setGridRect(id, cur, landscape)
-                                            pendingGridUndo = GridUndo(listOf(id to st), "移動")
-                                        }
-                                        lastCand = null
-                                    },
-                                    onDragCancel = {
-                                        draggingWidget = null
-                                        dragFreeW.remove(id)
-                                        dragOverTrash = false
-                                        dragConflictWidget = null
-                                        dragConflictPartner = null
-                                        val st = start
-                                        if (st != null) dragRects[id] = st
+                                var prevPos = Offset.Zero
+                                fun onStart(off: Offset) {
+                                    draggingWidget = id
+                                    start = dragRects[id] ?: latestRects[id]
+                                    startOff = off
+                                    startRoot = widgetRootOrigin[id] ?: Offset.Zero
+                                    startRootPt = widgetCoords[id]?.takeIf { it.isAttached }?.localToRoot(off)
+                                        ?: (startRoot + off)
+                                    scroll0 = scrollState.value
+                                    hscroll0 = hScroll.value
+                                    accX = 0f
+                                    accY = 0f
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                fun onMove(change: PointerInputChange) {
+                                    val st = start ?: return
+                                    val drag = change.position - prevPos
+                                    prevPos = change.position
+                                    // ウィジェット自身が指に追従して動くとローカル座標の差分は狂うので、ルート座標で絶対計算する
+                                    val rc = widgetCoords[id]?.takeIf { it.isAttached }?.localToRoot(change.position)
+                                    if (rc != null) {
+                                        accX = rc.x - startRootPt.x
+                                        accY = rc.y - startRootPt.y
+                                    } else {
+                                        accX += drag.x
+                                        accY += drag.y
                                     }
-                                )
+                                    // 画面端に近づいたら縦・横ページを自動スクロール（3系統共通ヘルパー）
+                                    val vpY = ((latestRects[id]?.row ?: st.row) * unitHpx) + startOff.y + accY - scrollState.value
+                                    dragOverTrash = overTrash(startRoot.x + startOff.x + accX, startRoot.y + startOff.y + accY)
+                                    autoScrollOnEdge(
+                                        vx = rc?.let { it.x - vpOrigin.x - hScroll.value },
+                                        vy = vpY,
+                                        pageWpx = pageWpx,
+                                        viewportHpx = viewportHpx,
+                                        density = density,
+                                        pageCount = pageCount,
+                                        scrollState = scrollState,
+                                        hScroll = hScroll
+                                    )
+                                    // キャンバス座標系での移動量（自動スクロール分も含める）
+                                    val dxCanvas = accX + (hScroll.value - hscroll0)
+                                    val dyCanvas = accY + (scrollState.value - scroll0)
+                                    dragFreeW[id] = Offset(dxCanvas, dyCanvas)
+                                    val cand = metrics.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
+                                    val cRes = evaluateWidgetConflict(cand, id, latestRects, iconCells, sub)
+                                    if (cand != lastCand) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    lastCand = cand
+                                    if (cRes.hasConflict) {
+                                        dragConflictWidget = id
+                                        dragConflictPartner = cRes.partnerId
+                                    } else {
+                                        dragConflictWidget = null
+                                        dragConflictPartner = null
+                                    }
+                                }
+                                fun onEnd() {
+                                    draggingWidget = null
+                                    dragFreeW.remove(id)
+                                    if (dragOverTrash) {
+                                        // ゴミ箱へドロップ→削除（6秒Undo付き）
+                                        dragOverTrash = false
+                                        editingWidget = null
+                                        lockedMenuWidget = null
+                                        dragConflictWidget = null
+                                        dragConflictPartner = null
+                                        dragRects.remove(id)
+                                        shieldStartRects.remove(id)
+                                        wState.scheduleWidgetDelete(id, latestRects[id], widgetManager)
+                                        onWidgetsChanged()
+                                        return
+                                    }
+                                    val st = start
+                                    val conflict = dragConflictWidget == id
+                                    // 自由追従の結果をここでサブグリッドへスナップ
+                                    if (!conflict && st != null && lastCand != null && lastCand != st) {
+                                        dragRects[id] = lastCand!!
+                                    }
+                                    val cur = dragRects[id]
+                                    val partnerOld = dragConflictPartner?.let { pid -> latestRects[pid]?.let { pid to it } }
+                                    dragConflictWidget = null
+                                    dragConflictPartner = null
+                                    if (conflict) {
+                                        // 重なり → 相手を空きマスへ押しのけて確定を試みる。アイコン衝突なら押しのけず元位置へ戻す
+                                        val lc = lastCand
+                                        if (lc != null && !rectHitsIcon(lc) && displaceOnDrop(id, lc)) {
+                                            if (st != null) pendingGridUndo = GridUndo(listOfNotNull(id to st, partnerOld), "移動")
+                                        } else {
+                                            if (st != null) dragRects[id] = st
+                                        }
+                                    } else if (st != null && cur != null && cur != st) {
+                                        widgetManager.setGridRect(id, cur, landscape)
+                                        pendingGridUndo = GridUndo(listOf(id to st), "移動")
+                                    }
+                                    lastCand = null
+                                }
+                                fun onCancel() {
+                                    draggingWidget = null
+                                    dragFreeW.remove(id)
+                                    dragOverTrash = false
+                                    dragConflictWidget = null
+                                    dragConflictPartner = null
+                                    val st = start
+                                    if (st != null) dragRects[id] = st
+                                }
+                                // タップ（スロップ未満で離す）＝編集モード終了、動けばそのまま移動ドラッグ
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    prevPos = down.position
+                                    var dragChange: PointerInputChange? = null
+                                    do {
+                                        dragChange = awaitTouchSlopOrCancellation(down.id) { ch, _ -> ch.consume() }
+                                    } while (dragChange != null && !dragChange.isConsumed)
+                                    if (dragChange == null) {
+                                        if (currentEvent.changes.none { it.id == down.id && it.pressed }) editingWidget = null
+                                    } else {
+                                        onStart(down.position)
+                                        onMove(dragChange)
+                                        var clean = false
+                                        try {
+                                            while (true) {
+                                                val ev = awaitPointerEvent()
+                                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                if (!c.pressed) { onMove(c); break }
+                                                c.consume()
+                                                onMove(c)
+                                            }
+                                            clean = true
+                                        } finally {
+                                            if (clean) onEnd() else onCancel()
+                                        }
+                                    }
+                                }
                             }
                     )
                     // リサイズハンドル: 4辺+4隅の8方向

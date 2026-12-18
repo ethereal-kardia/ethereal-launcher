@@ -88,6 +88,55 @@ internal fun widgetsOverlap(a: WidgetGrid, b: WidgetGrid): Boolean =
 internal fun findConflictPartner(cand: WidgetGrid, selfId: Int, rects: Map<Int, WidgetGrid>): Int? =
     rects.entries.firstOrNull { (oid, o) -> oid != selfId && widgetsOverlap(cand, o) }?.key
 
+/**
+ * リサイズ候補 [wanted] が他のウィジェットと重なる場合、ハンドル方向 [dirH]/[dirV] の辺を
+ * 隣接ウィジェットの端まで 1 サブユニット単位で詰める（半セル刻みのままだと 1/4 セル分の
+ * 隙間が残るため）。重なりが解消できない場合は wanted をそのまま返す（呼び出し側が衝突判定）。
+ */
+internal fun clampResizeToNeighbors(
+    start: WidgetGrid,
+    wanted: WidgetGrid,
+    dirH: Int,
+    dirV: Int,
+    others: List<WidgetGrid>,
+    maxColUnits: Int,
+    maxRowsUnits: Int
+): WidgetGrid {
+    var c = wanted.col
+    var r = wanted.row
+    var sx = wanted.spanX
+    var sy = wanted.spanY
+    // 水平: 縦方向に重なる相手だけが左右の壁になる
+    val overlapV = others.filter { it.row < r + sy && it.row + it.spanY > r }
+    if (dirH > 0) {
+        val right0 = start.col + start.spanX
+        var maxRight = maxColUnits
+        for (o in overlapV) if (o.col >= right0) maxRight = minOf(maxRight, o.col)
+        sx = (minOf(c + sx, maxRight) - c).coerceAtLeast(1)
+    } else if (dirH < 0) {
+        val rightEdge = start.col + start.spanX
+        var minLeft = 0
+        for (o in overlapV) if (o.col + o.spanX <= start.col) minLeft = maxOf(minLeft, o.col + o.spanX)
+        c = maxOf(c, minLeft).coerceAtMost(rightEdge - 1)
+        sx = rightEdge - c
+    }
+    // 垂直: 横方向に重なる相手だけが上下の壁になる
+    val overlapH = others.filter { it.col < c + sx && it.col + it.spanX > c }
+    if (dirV > 0) {
+        val bottom0 = start.row + start.spanY
+        var maxBottom = maxRowsUnits
+        for (o in overlapH) if (o.row >= bottom0) maxBottom = minOf(maxBottom, o.row)
+        sy = (minOf(r + sy, maxBottom) - r).coerceAtLeast(1)
+    } else if (dirV < 0) {
+        val bottomEdge = start.row + start.spanY
+        var minTop = 0
+        for (o in overlapH) if (o.row + o.spanY <= start.row) minTop = maxOf(minTop, o.row + o.spanY)
+        r = maxOf(r, minTop).coerceAtMost(bottomEdge - 1)
+        sy = bottomEdge - r
+    }
+    return WidgetGrid(c, r, sx, sy)
+}
+
 /** ウィジェット矩形がアイコン/フォルダのセルと重なるか */
 internal fun rectHitsIcons(g: WidgetGrid, iconCells: Set<Long>, sub: Int): Boolean {
     val c0 = g.col / sub

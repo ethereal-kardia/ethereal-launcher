@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -129,6 +130,7 @@ internal fun BoxScope.HomeGridActionOverlays(
     pendingGridUndo: GridUndo?,
     pendingUndo: Int?,
     onUnlockWidget: (Int) -> Unit,
+    onDoneEditing: () -> Unit,
     onToggleEditLock: (Int, Boolean) -> Unit,
     onDeleteEditWidget: (Int) -> Unit,
     onUndoGrid: (GridUndo) -> Unit,
@@ -173,6 +175,15 @@ internal fun BoxScope.HomeGridActionOverlays(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val locked = widgetManager.isLocked(editingWidget)
+            // 画面がウィジェットで埋まっていても編集モードを抜けられるよう、明示の完了ボタンを置く
+            IconButton(
+                onClick = { onDoneEditing() },
+                modifier = Modifier.padding(horizontal = 8.dp)
+                    .size(56.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+            ) {
+                Icon(Icons.Default.Check, contentDescription = "編集を完了", tint = Color(0xFF7FE3EE), modifier = Modifier.size(26.dp))
+            }
             IconButton(
                 onClick = { onToggleEditLock(editingWidget, locked) },
                 modifier = Modifier.padding(horizontal = 8.dp)

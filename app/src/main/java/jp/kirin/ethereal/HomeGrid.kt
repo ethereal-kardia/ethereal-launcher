@@ -448,6 +448,7 @@ fun HomeGrid(
                     lockedMenuWidget = null
                     lockTick++
                 },
+                onDoneEditing = { editingWidget = null },
                 onToggleEditLock = { editId, locked ->
                     widgetManager.setLocked(editId, !locked)
                     lockTick++

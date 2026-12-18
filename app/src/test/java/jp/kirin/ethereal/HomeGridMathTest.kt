@@ -175,6 +175,48 @@ class HomeGridMathTest {
     }
 
     @Test
+    fun clampResizeToNeighbors_snapsFlushToNeighborEdge() {
+        // 左辺を伸ばす: 隣のウィジェット (col=1..5) の右端 5 まで詰める（2,4 で止まって 1 隙間を残さない）
+        val start = WidgetGrid(8, 0, 4, 4)
+        val neighbor = WidgetGrid(1, 0, 4, 8)
+        val wanted = WidgetGrid(2, 0, 10, 4) // col=2 まで広げたかった
+        val clamped = clampResizeToNeighbors(start, wanted, dirH = -1, dirV = 0, others = listOf(neighbor), maxColUnits = 40, maxRowsUnits = 80)
+        assertEquals(WidgetGrid(5, 0, 7, 4), clamped)
+        assertFalse(widgetsOverlap(clamped, neighbor))
+
+        // 右辺を伸ばす: 隣 (col=9..13) の左端 9 まで詰める
+        val startR = WidgetGrid(4, 0, 4, 4)
+        val neighborR = WidgetGrid(9, 0, 4, 4)
+        val CR = clampResizeToNeighbors(startR, WidgetGrid(4, 0, 8, 4), dirH = 1, dirV = 0, others = listOf(neighborR), maxColUnits = 40, maxRowsUnits = 80)
+        assertEquals(WidgetGrid(4, 0, 5, 4), CR)
+        assertFalse(widgetsOverlap(CR, neighborR))
+
+        // 下辺を伸ばす: 下の隣 (row=11..) の上端 11 まで
+        val startD = WidgetGrid(0, 0, 4, 8)
+        val neighborD = WidgetGrid(0, 11, 4, 8)
+        val CD = clampResizeToNeighbors(startD, WidgetGrid(0, 0, 4, 14), dirH = 0, dirV = 1, others = listOf(neighborD), maxColUnits = 40, maxRowsUnits = 80)
+        assertEquals(WidgetGrid(0, 0, 4, 11), CD)
+        assertFalse(widgetsOverlap(CD, neighborD))
+
+        // 角 (右下): 横に詰めた結果その列ではもう重ならないので、縦は要求どおり伸ばせる（重なりは解消）
+        val startC = WidgetGrid(4, 0, 4, 4)
+        val neighborC = WidgetGrid(9, 7, 4, 4)
+        val CC = clampResizeToNeighbors(startC, WidgetGrid(4, 0, 8, 10), dirH = 1, dirV = 1, others = listOf(neighborC), maxColUnits = 40, maxRowsUnits = 80)
+        assertEquals(WidgetGrid(4, 0, 5, 10), CC)
+        assertFalse(widgetsOverlap(CC, neighborC))
+
+        // 真下の壁も併せて詰まるケース（横に跨る隣）: 両軸とも端で止まる
+        val neighborB = WidgetGrid(0, 7, 8, 4) // col 0..8, row 7..11
+        val CB = clampResizeToNeighbors(WidgetGrid(0, 0, 4, 4), WidgetGrid(0, 0, 8, 10), dirH = 1, dirV = 1, others = listOf(neighborB), maxColUnits = 40, maxRowsUnits = 80)
+        assertEquals(WidgetGrid(0, 0, 8, 7), CB)
+        assertFalse(widgetsOverlap(CB, neighborB))
+
+        // 干渉する隣が無ければ wanted そのまま
+        val free = clampResizeToNeighbors(start, WidgetGrid(4, 0, 8, 4), dirH = -1, dirV = 0, others = emptyList(), maxColUnits = 40, maxRowsUnits = 80)
+        assertEquals(WidgetGrid(4, 0, 8, 4), free)
+    }
+
+    @Test
     fun metrics_guardsZeroCellSizeWithoutNaN() {
         val m = HomeGridMetrics(
             viewportWdp = 0f, cellWdp = 0f, cellHdp = 0f,

@@ -124,18 +124,18 @@ internal fun BoxScope.WidgetResizeHandle(
                             r = nr
                             sy = st.row + st.spanY - nr
                         }
-                        val cand = WidgetGrid(c, r, sx, sy)
-                        val conflict = latestRects.any { (oid, o) ->
-                            oid != id &&
-                                cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
-                                cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                        } || latestIconBlocked(cand)
+                        val wanted = WidgetGrid(c, r, sx, sy)
+                        // 重なったら隣接ウィジェットの端まで詰める（半セル刻みでも隙間を残さない）
+                        val cand = if (findConflictPartner(wanted, id, latestRects) != null) {
+                            clampResizeToNeighbors(
+                                st, wanted, dirH, dirV,
+                                latestRects.filterKeys { it != id }.values.toList(),
+                                cols, SettingsStore.MAX_ROWS * GRID_SUB
+                            )
+                        } else wanted
+                        val partner = findConflictPartner(cand, id, latestRects)
+                        val conflict = partner != null || latestIconBlocked(cand)
                         if (conflict) {
-                            val partner = latestRects.entries.firstOrNull { (oid, o) ->
-                                oid != id &&
-                                    cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
-                                    cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                            }?.key
                             latestOnConflict(true, partner)
                         } else {
                             latestOnConflict(false, null)
