@@ -582,6 +582,13 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             widgetManager = widgetManager,
             pendingNewWidget = pendingNewWidget,
             onNewWidgetPlaced = { pendingNewWidget = null },
+            onCancelNewWidget = {
+                pendingNewWidget?.let {
+                    widgetManager.remove(it)
+                    widgetTick++ // widgetViews を再取得して画面からも消す
+                }
+                pendingNewWidget = null
+            },
             onAddWidget = { pickerOpen = true },
             onRemoveWidget = { id ->
                 widgetManager.remove(id)
@@ -1193,6 +1200,7 @@ fun HomeContent(
     widgetManager: WidgetHostManager,
     pendingNewWidget: Int? = null,
     onNewWidgetPlaced: () -> Unit = {},
+    onCancelNewWidget: () -> Unit = {},
     onAddWidget: () -> Unit,
     onRemoveWidget: (Int) -> Unit,
     onWidgetsChanged: () -> Unit,
@@ -1459,6 +1467,7 @@ fun HomeContent(
                     widgetManager = widgetManager,
                     pendingNewWidget = pendingNewWidget,
                     onNewWidgetPlaced = onNewWidgetPlaced,
+                    onCancelNewWidget = onCancelNewWidget,
                     onAppClick = { AppRepository.launch(ctx, it) },
                     onAppLongPress = onLongPress,
                     onFolderClick = { sc, f -> onOpenFolder(sc, f) },

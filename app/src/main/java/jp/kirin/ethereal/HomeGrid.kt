@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -129,6 +130,8 @@ fun HomeGrid(
     widgetManager: WidgetHostManager,
     pendingNewWidget: Int? = null,
     onNewWidgetPlaced: () -> Unit = {},
+    // Back キーで浮遊ウィジェットの配置をやめるときの破棄通知（LauncherUi が remove する）
+    onCancelNewWidget: () -> Unit = {},
     onAppClick: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry) -> Unit,
     onFolderClick: (String, AppFolder) -> Unit,
@@ -267,6 +270,21 @@ fun HomeGrid(
         var pendingCand by remember { mutableStateOf<WidgetGrid?>(null) }
         // ゴミ箱→Undo で浮遊状態に戻すときの pending ウィジェットID（LauncherUi の pendingNewWidget は既に null のため）
         var pendingLocal by rememberSaveable { mutableStateOf<Int?>(null) }
+        // Back キー: 編集中/ロック解除バー/浮遊ウィジェットの順に抜ける（ダイアログ類は LauncherUi 側の BackHandler が先に処理）
+        BackHandler(enabled = editingWidget != null || lockedMenuWidget != null || pendingNewWidget != null || pendingLocal != null) {
+            when {
+                editingWidget != null || lockedMenuWidget != null -> {
+                    editingWidget = null
+                    lockedMenuWidget = null
+                }
+                pendingNewWidget != null -> onCancelNewWidget()
+                else -> {
+                    // Undo で復帰した浮遊をやめる＝そのまま非表示のままにする
+                    pendingLocal = null
+                    pendingRect = null
+                }
+            }
+        }
         // アイコン/フォルダが居るセル（セル単位: row*1000+col）。未配置ウィジェットの落下先判定に使う
         val iconCells = remember { HashSet<Long>() }
         // 削除Undoの6秒タイマー（pendingRect/pendingLocal を参照するので両方の宣言の後に置く）
