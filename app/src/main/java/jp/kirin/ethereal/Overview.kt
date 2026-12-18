@@ -69,14 +69,19 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
     val snap = HomeOverviewBus.snapshot ?: return
     val thumbW = 88f
     val thumbH = 140f
-    val totalSubCols = snap.columns * snap.sub
-    val totalSubRows = snap.rows * snap.sub
+    val cols = snap.columns.coerceAtLeast(1)
+    val rows = snap.rows.coerceAtLeast(1)
+    val sub = snap.sub.coerceAtLeast(1)
+    val totalSubCols = cols * sub
+    val totalSubRows = rows * sub
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         for (p in 0 until snap.pageCount) {
             val sel = p == snap.currentPage
+            val pageWidgets = snap.widgets.filter { it.col / totalSubCols == p }
+            val pageItems = snap.items.filter { it.col / cols == p }
             Box(
                 Modifier.size(thumbW.dp, thumbH.dp)
                     .clip(RoundedCornerShape(14.dp))
@@ -84,28 +89,33 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
                     .border(1.5.dp, if (sel) Color(0xFF3FB8C9) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                     .clickable { onSelectPage(p) }
             ) {
+                if (pageWidgets.isEmpty() && pageItems.isEmpty()) {
+                    Text(
+                        "空",
+                        color = Color.White.copy(alpha = 0.25f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
                 // ウィジェットは半透明の矩形で表現
-                snap.widgets.forEach { wg ->
+                pageWidgets.forEach { wg ->
                     val pg = wg.col / totalSubCols
-                    if (pg == p) {
-                        val x = ((wg.col - pg * totalSubCols) * thumbW / totalSubCols).dp
-                        val y = (wg.row * thumbH / totalSubRows).dp
-                        val ww = (wg.spanX * thumbW / totalSubCols).coerceAtLeast(4f).dp
-                        val wh = (wg.spanY * thumbH / totalSubRows).coerceAtLeast(4f).dp
-                        Box(
-                            Modifier.offset(x, y).size(ww, wh)
-                                .background(Color.White.copy(alpha = 0.13f), RoundedCornerShape(4.dp))
-                        )
-                    }
+                    val x = ((wg.col - pg * totalSubCols) * thumbW / totalSubCols).dp
+                    val y = (wg.row * thumbH / totalSubRows).dp
+                    val ww = (wg.spanX * thumbW / totalSubCols).coerceAtLeast(4f).dp
+                    val wh = (wg.spanY * thumbH / totalSubRows).coerceAtLeast(4f).dp
+                    Box(
+                        Modifier.offset(x, y).size(ww, wh)
+                            .background(Color.White.copy(alpha = 0.13f), RoundedCornerShape(4.dp))
+                    )
                 }
                 // アイコンをセル位置どおりに縮小配置
-                snap.items.forEach { it ->
-                    if (it.col / snap.columns == p) {
-                        val c = it.col % snap.columns
-                        val r = it.row.coerceIn(0, snap.rows - 1)
-                        val iw = thumbW / snap.columns * 0.6f
-                        val x = (c * thumbW / snap.columns + (thumbW / snap.columns - iw) / 2f).dp
-                        val y = (r * thumbH / snap.rows + (thumbH / snap.rows - iw) / 2f).dp
+                pageItems.forEach { it ->
+                    val c = it.col % cols
+                    val r = it.row.coerceIn(0, rows - 1)
+                    val iw = thumbW / cols * 0.6f
+                    val x = (c * thumbW / cols + (thumbW / cols - iw) / 2f).dp
+                    val y = (r * thumbH / rows + (thumbH / rows - iw) / 2f).dp
                         if (it.key.startsWith("folder:")) {
                             Box(
                                 Modifier.offset(x, y).size(iw.dp)
@@ -122,7 +132,6 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
                                 )
                             }
                         }
-                    }
                 }
                 Text(
                     "${p + 1}",
