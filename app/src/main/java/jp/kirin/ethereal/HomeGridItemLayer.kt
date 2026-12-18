@@ -234,6 +234,7 @@ internal fun HomeGridItemLayer(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         onPressedKeyChange(itemKey)
+                        var overDockNow = false
                         try {
                         val longPress = awaitLongPressOrCancellation(down.id)
                         if (longPress == null) {
@@ -259,7 +260,6 @@ internal fun HomeGridItemLayer(
                             // 1回のドラッグでページ追加は1枚まで（端で長押ししても増え続けない）
                             var addedPage = false
                             var edgeArmed = true
-                            var overDockNow = false
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -381,7 +381,13 @@ internal fun HomeGridItemLayer(
                                 }
                             }
                         }
-                        } finally { onPressedKeyChange(null) }
+                        } finally {
+                            onPressedKeyChange(null)
+                            dragPositions.remove(itemKey)
+                            dragFree.remove(itemKey)
+                            onDragOverTrashChange(false)
+                            if (overDockNow) onDockHover(false)
+                        }
                     }
                 },
             contentAlignment = Alignment.TopCenter

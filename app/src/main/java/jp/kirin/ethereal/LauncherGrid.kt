@@ -165,19 +165,23 @@ fun LauncherGrid(
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 dragKey = key
                                 overKey = null
-                                while (true) {
-                                    val ev = awaitPointerEvent()
-                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!c.pressed) break
-                                    c.consume()
-                                    val origin = boundsMap[key]?.topLeft ?: continue
-                                    val g = origin + c.position
-                                    val hit = boundsMap.entries.firstOrNull { (k, r) -> k != key && r.contains(g) }?.key
-                                    if (hit != null) overKey = hit
+                                var target: String? = null
+                                try {
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!c.pressed) break
+                                        c.consume()
+                                        val origin = boundsMap[key]?.topLeft ?: continue
+                                        val g = origin + c.position
+                                        val hit = boundsMap.entries.firstOrNull { (k, r) -> k != key && r.contains(g) }?.key
+                                        if (hit != null) overKey = hit
+                                    }
+                                    target = overKey
+                                } finally {
+                                    if (dragKey == key) dragKey = null
+                                    overKey = null
                                 }
-                                val target = overKey
-                                dragKey = null
-                                overKey = null
                                 if (target != null && target != key) {
                                     val list = currentEntries.map { gridItemKey(it) }.toMutableList()
                                     val from = list.indexOf(key)
@@ -194,6 +198,9 @@ fun LauncherGrid(
             } else {
                 val dragAppItem = (item as? GridItem.AppItem)?.app
                 if (dragOutEnabled && dragAppItem != null && !selectable) {
+                    androidx.compose.runtime.DisposableEffect(key) {
+                        onDispose { boundsMap.remove(key) }
+                    }
                     Box(
                         Modifier.fillMaxWidth()
                             .animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))
@@ -225,16 +232,23 @@ fun LauncherGrid(
                                             dragOutApp = dragAppItem
                                             dragOutPos = startOrigin + down.position
                                             var moved = false
-                                            while (true) {
-                                                val ev = awaitPointerEvent()
-                                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                c.consume()
-                                                dragOutPos = startOrigin + c.position
-                                                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
-                                                if (!c.pressed) break
+                                            var completed = false
+                                            try {
+                                                while (true) {
+                                                    val ev = awaitPointerEvent()
+                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    c.consume()
+                                                    dragOutPos = startOrigin + c.position
+                                                    if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                                                    if (!c.pressed) break
+                                                }
+                                                completed = true
+                                            } finally {
+                                                if (dragOutApp == dragAppItem) dragOutApp = null
                                             }
-                                            dragOutApp = null
-                                            if (moved) onAppDragOut?.invoke(dragAppItem, dragOutPos) else onAppLongPress(dragAppItem)
+                                            if (completed) {
+                                                if (moved) onAppDragOut?.invoke(dragAppItem, dragOutPos) else onAppLongPress(dragAppItem)
+                                            }
                                         }
                                         else -> {}
                                     }

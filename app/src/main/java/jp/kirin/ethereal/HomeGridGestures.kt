@@ -111,6 +111,8 @@ internal fun Modifier.homeGridCanvasGestures(
                 val edgePx = 72f * density
                 var dragOwned = false
                 var widgetAddedPage = false
+                var finishedCleanly = false
+                try {
                 while (true) {
                     val ev = awaitPointerEvent(PointerEventPass.Initial)
                     val c = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -203,36 +205,47 @@ internal fun Modifier.homeGridCanvasGestures(
                     shieldStartRects.remove(wid)
                     editingWidget = wid
                 }
+                finishedCleanly = true
+                } finally {
+                    if (!finishedCleanly && dragOwned) {
+                        dragOverTrash = false
+                        if (draggingWidget == wid) draggingWidget = null
+                        if (dragConflictWidget == wid) { dragConflictWidget = null; dragConflictPartner = null }
+                        dragFreeW.remove(wid); dragLastCand.remove(wid); shieldStartRects.remove(wid)
+                    }
+                }
             } else if (hitIcon) {
                 // アイコン/フォルダのドラッグは各セルに任せるが、
                 // 指の素早い上下スワイプは余白と同じく通知シェード/ドロワーへ（Nova風）
                 var totalY = 0f
                 var fired = false
-                while (true) {
-                    val ev = awaitPointerEvent()
-                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    // UPイベントにも移動量が乗るので、離す判定より先に加算する
-                    if (!c.isConsumed) totalY += c.positionChange().y
-                    if (!c.pressed) break
-                    val single = ev.changes.count { it.pressed } == 1
-                    if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
-                        // 指の移動に追従してドロワーをせり上げる（Nova風）
-                        val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
-                        if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
-                            drawerPullLast = pr
-                            drawerPullCb.value(pr)
+                var opened = false
+                try {
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        // UPイベントにも移動量が乗るので、離す判定より先に加算する
+                        if (!c.isConsumed) totalY += c.positionChange().y
+                        if (!c.pressed) break
+                        val single = ev.changes.count { it.pressed } == 1
+                        if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
+                            val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
+                            if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
+                                drawerPullLast = pr
+                                drawerPullCb.value(pr)
+                            }
+                        }
+                        if (!fired && single && totalY > 90f && scrollState.value == 0) {
+                            fired = true
+                            expandNotificationPanel(ctx)
                         }
                     }
-                    if (!fired && single && totalY > 90f && scrollState.value == 0) {
-                        fired = true
-                        expandNotificationPanel(ctx)
+                    if (totalY < -90f && scrollState.value >= scrollState.maxValue - 2) {
+                        opened = true
+                        openDrawerCb.value()
                     }
-                }
-                if (totalY < -90f && scrollState.value >= scrollState.maxValue - 2) {
-                    openDrawerCb.value()
-                } else if (drawerPullLast > 0f) {
-                    drawerPullLast = 0f
-                    drawerPullCb.value(0f)
+                } finally {
+                    if (!opened && drawerPullLast > 0f) { drawerPullLast = 0f; drawerPullCb.value(0f) }
                 }
             } else {
                 // 余白の長押し→ホームメニュー（アイコン/ウィジェット長押しと競合しないよう個別判定）
@@ -271,30 +284,32 @@ internal fun Modifier.homeGridCanvasGestures(
                     // 長押しでない時は上スワイプ等をMainパスで観測
                     var totalY = 0f
                     var fired = false
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!c.isConsumed) totalY += c.positionChange().y
-                        if (!c.pressed) break
-                        val single = ev.changes.count { it.pressed } == 1
-                        if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
-                            // 指の移動に追従してドロワーをせり上げる（Nova風）
-                            val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
-                            if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
-                                drawerPullLast = pr
-                                drawerPullCb.value(pr)
+                    var opened = false
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!c.isConsumed) totalY += c.positionChange().y
+                            if (!c.pressed) break
+                            val single = ev.changes.count { it.pressed } == 1
+                            if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
+                                val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
+                                if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
+                                    drawerPullLast = pr
+                                    drawerPullCb.value(pr)
+                                }
+                            }
+                            if (!fired && single && totalY > 90f && scrollState.value == 0) {
+                                fired = true
+                                expandNotificationPanel(ctx)
                             }
                         }
-                        if (!fired && single && totalY > 90f && scrollState.value == 0) {
-                            fired = true
-                            expandNotificationPanel(ctx)
+                        if (totalY < -90f && scrollState.value >= scrollState.maxValue - 2) {
+                            opened = true
+                            openDrawerCb.value()
                         }
-                    }
-                    if (totalY < -90f && scrollState.value >= scrollState.maxValue - 2) {
-                        openDrawerCb.value()
-                    } else if (drawerPullLast > 0f) {
-                        drawerPullLast = 0f
-                        drawerPullCb.value(0f)
+                    } finally {
+                        if (!opened && drawerPullLast > 0f) { drawerPullLast = 0f; drawerPullCb.value(0f) }
                     }
                 }
             }

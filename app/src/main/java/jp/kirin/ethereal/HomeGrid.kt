@@ -152,10 +152,7 @@ fun HomeGrid(
         val wState = rememberHomeGridWidgetState(latestRects, latestColumns, iconCells)
         val dragRects = wState.dragRects
         val dragLastCand = remember { mutableMapOf<Int, WidgetGrid>() }
-        LaunchedEffect(landscape) {
-            dragRects.clear()
-            dragLastCand.clear()
-        }
+
         var editingWidget by wState.editingWidgetState
         var pendingGridUndo by wState.pendingGridUndoState
         var pendingUndo by wState.pendingUndoState
@@ -189,6 +186,10 @@ fun HomeGrid(
         val dragPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
         // ドラッグ中のピクセル単位の指追従オフセット（離した時にグリッドへスナップ）
         val dragFree = remember { mutableStateMapOf<String, Offset>() }
+        LaunchedEffect(landscape) {
+            dragRects.clear(); dragLastCand.clear(); dragPositions.clear(); dragFree.clear(); wState.dragFreeW.clear()
+            wState.draggingWidgetState.value = null; wState.resizingWidgetState.value = null; dragOverTrash = false
+        }
         // アイコンのレイアウト座標（スケール込みの正しいルート座標変換に使う）
         val cellCoords = remember { mutableStateMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>() }
         val latestItemPositions = remember { mutableMapOf<String, Pair<Int, Int>>() }
