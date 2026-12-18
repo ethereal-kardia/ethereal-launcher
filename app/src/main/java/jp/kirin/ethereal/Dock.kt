@@ -60,6 +60,24 @@ fun dockAutoThicknessDp(horizontal: Boolean, rows: Int, iconDp: Int, labelsVisib
     return r * dockRowCellDp(horizontal, iconDp, labelsVisible) + 16
 }
 
+/** ルート座標のドラッグ移動量からドックの新しい太さ(dp)を計算する（下/右ドックでも振動しない） */
+internal fun computeDockResizeThickness(
+    position: Int,
+    startThicknessDp: Int,
+    deltaRootX: Float,
+    deltaRootY: Float,
+    density: Float
+): Int {
+    val dPx = when (position) {
+        SettingsStore.DOCK_BOTTOM -> -deltaRootY
+        SettingsStore.DOCK_TOP -> deltaRootY
+        SettingsStore.DOCK_LEFT -> deltaRootX
+        else -> -deltaRootX
+    }
+    return (startThicknessDp + dPx / density.coerceAtLeast(0.5f)).toInt()
+        .coerceIn(SettingsStore.MIN_DOCK_THICKNESS, SettingsStore.MAX_DOCK_THICKNESS)
+}
+
 /**
  * ホームのドック。指定した辺にアプリを並べる。
  * 長押し→そのままドラッグで太さ（縦幅）を変更できる（離すと保存）。
@@ -105,13 +123,21 @@ fun HomeDock(
 
     val validKeys = remember(keys, appsByKey) { keys.filter { it in appsByKey } }
     val apps = remember(validKeys, appsByKey) { validKeys.mapNotNull { appsByKey[it] } }
+    // pointerInput(position) 内から常に最新値を参照するため rememberUpdatedState に束ねる
+    val appsByKeyLatest by rememberUpdatedState(appsByKey)
+    val validKeysLatest by rememberUpdatedState(validKeys)
+    val launchCb by rememberUpdatedState(onLaunch)
+    val reorderCb by rememberUpdatedState(onReorder)
+    val dragOutCb by rememberUpdatedState(onDragOut)
+    val longPressAppCb by rememberUpdatedState(onLongPressApp)
     // ドックの並び替え: 長押し→指に追従してドラッグ、離した時に保存（Nova風）
-    var localKeys by remember(validKeys) { mutableStateOf(validKeys) }
+    var localKeys by remember { mutableStateOf(validKeys) }
     var dragKey by remember { mutableStateOf<String?>(null) }
     var pressedKey by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     androidx.compose.runtime.LaunchedEffect(validKeys) {
+        if (dragKey == null) localKeys = validKeys
         itemBounds.keys.retainAll(validKeys.toSet())
     }
     var dockRoot by remember { mutableStateOf(Offset.Zero) }
@@ -188,13 +214,13 @@ fun HomeDock(
                         dragKey = null
                         dragOffset = Offset.Zero
                         if (draggedOut) {
-                            localKeys = keys
-                            onDragOut(hitKey, lastFinger)
-                        } else if (curKeys != keys) {
-                            onReorder(curKeys)
-                        } else if (lastFinger != Offset.Zero && (lastFinger - downRoot).getDistance() < 24f * density) {
+                            localKeys = validKeysLatest
+                            dragOutCb(hitKey, lastFinger)
+                        } else if (curKeys != validKeysLatest) {
+                            reorderCb(curKeys)
+                        } else if (lastFinger == Offset.Zero || (lastFinger - downRoot).getDistance() < 24f * density) {
                             // 動かさず離した＝長押しメニュー（アプリ情報・非表示・ドックから外す）
-                            appsByKey[hitKey]?.let(onLongPressApp)
+                            appsByKeyLatest[hitKey]?.let(longPressAppCb)
                         }
                     } else if (lp != null) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -203,14 +229,14 @@ fun HomeDock(
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                             c.consume()
-                            val dPx = when (position) {
-                                SettingsStore.DOCK_BOTTOM -> -(c.position.y - down.position.y)
-                                SettingsStore.DOCK_TOP -> (c.position.y - down.position.y)
-                                SettingsStore.DOCK_LEFT -> (c.position.x - down.position.x)
-                                else -> -(c.position.x - down.position.x)
-                            }
-                            val next = (startT + dPx / density).toInt()
-                                .coerceIn(SettingsStore.MIN_DOCK_THICKNESS, SettingsStore.MAX_DOCK_THICKNESS)
+                            val finger = dockRoot + c.position
+                            val next = computeDockResizeThickness(
+                                position = position,
+                                startThicknessDp = startT,
+                                deltaRootX = finger.x - downRoot.x,
+                                deltaRootY = finger.y - downRoot.y,
+                                density = density
+                            )
                             previewCb(next)
                             if (!c.pressed) break
                         }
@@ -228,7 +254,7 @@ fun HomeDock(
                             totalY += c.positionChange().y
                             totalMove += kotlin.math.abs(c.positionChange().x) + kotlin.math.abs(c.positionChange().y)
                             if (!c.pressed) break
-                            if (totalY < -12f) {
+                            if (totalY < -8f * density) {
                                 val pr = (-totalY / (screenH * 0.30f)).coerceIn(0f, 1f)
                                 if (kotlin.math.abs(pr - pullLast) > 0.02f) {
                                     pullLast = pr
@@ -236,13 +262,13 @@ fun HomeDock(
                                 }
                             }
                         }
-                        if (totalY < -90f) {
+                        if (totalY < -60f * density) {
                             openDrawerCb.value()
                         } else if (pullLast > 0f) {
                             drawerPullCb.value(0f)
-                        } else if (hitKey != null && totalMove < 24f) {
+                        } else if (hitKey != null && totalMove < 16f * density) {
                             // 子の combinedClickable を使わないので、タップ起動はここで拾う
-                            appsByKey[hitKey]?.let(onLaunch)
+                            appsByKeyLatest[hitKey]?.let(launchCb)
                         }
                     }
                     } finally {

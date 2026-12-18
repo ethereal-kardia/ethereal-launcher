@@ -33,13 +33,16 @@ object HomeLayoutStore {
             .edit().remove(prefKey(key, false)).remove(prefKey(key, true)).apply()
     }
 
+    /** プリファレンスキーが指定向き（縫い/横）に属するか判定（縦 "p_" が横 "p_L_" を誤一致しないようにする） */
+    internal fun isOrientationKey(prefKey: String, landscape: Boolean): Boolean =
+        if (landscape) prefKey.startsWith("p_L_") else prefKey.startsWith("p_") && !prefKey.startsWith("p_L_")
+
     /** 指定向き（縦または横）のアイコン配置だけ消して自動整列に戻す */
     fun clearOrientation(ctx: Context, landscape: Boolean) {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val prefix = if (landscape) "p_L_" else "p_"
         val ed = prefs.edit()
         for (k in prefs.all.keys) {
-            if (k.startsWith(prefix)) ed.remove(k)
+            if (isOrientationKey(k, landscape)) ed.remove(k)
         }
         ed.apply()
     }
