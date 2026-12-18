@@ -16,12 +16,20 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -52,8 +60,15 @@ internal fun BoxScope.WidgetResizeHandle(
     onEnd: () -> Unit,
     onCommit: (WidgetGrid?, WidgetGrid) -> Unit
 ) {
+    val latestIconBlocked by rememberUpdatedState(iconBlocked)
+    val latestOnConflict by rememberUpdatedState(onConflict)
+    val latestOnStart by rememberUpdatedState(onStart)
+    val latestOnEnd by rememberUpdatedState(onEnd)
+    val latestOnCommit by rememberUpdatedState(onCommit)
+    var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Box(
         Modifier.align(alignment).size(w, h)
+            .onGloballyPositioned { handleCoords = it }
             .background(Color(0xFF7FE3EE).copy(alpha = 0.9f), RoundedCornerShape(50))
             .semantics {
                 val hLabel = when { dirH < 0 -> "左"; dirH > 0 -> "右"; else -> "中" }
@@ -63,21 +78,31 @@ internal fun BoxScope.WidgetResizeHandle(
             .pointerInput(id, dirH, dirV, unitWpx, unitHpx, step) {
                 var lastStepKey = ""
                 var start: WidgetGrid? = null
+                var startRoot: Offset? = null
                 var accX = 0f
                 var accY = 0f
                 detectDragGestures(
-                    onDragStart = {
+                    onDragStart = { startOffset ->
                         start = dragRects[id] ?: latestRects[id]
+                        startRoot = handleCoords?.takeIf { it.isAttached }?.localToRoot(startOffset)
                         accX = 0f
                         accY = 0f
-                        onStart()
+                        latestOnStart()
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     },
                     onDrag = { change, drag ->
                         val st = start ?: return@detectDragGestures
+                        if (unitWpx <= 0f || unitHpx <= 0f) return@detectDragGestures
                         change.consume()
-                        accX += drag.x
-                        accY += drag.y
+                        val sr = startRoot
+                        val curRoot = handleCoords?.takeIf { it.isAttached }?.localToRoot(change.position)
+                        if (sr != null && curRoot != null) {
+                            accX = curRoot.x - sr.x
+                            accY = curRoot.y - sr.y
+                        } else {
+                            accX += drag.x
+                            accY += drag.y
+                        }
                         val cols = latestColumns[0]
                         val dX = (accX / unitWpx / step).roundToInt() * step
                         val dY = (accY / unitHpx / step).roundToInt() * step
@@ -93,7 +118,7 @@ internal fun BoxScope.WidgetResizeHandle(
                             sx = st.col + st.spanX - nc
                         }
                         if (dirV > 0) {
-                            sy = (st.spanY + dY).coerceIn(1, 16 * GRID_SUB)
+                            sy = (st.spanY + dY).coerceIn(1, SettingsStore.MAX_ROWS * GRID_SUB)
                         } else if (dirV < 0) {
                             val nr = (st.row + dY).coerceIn(0, st.row + st.spanY - 1)
                             r = nr
@@ -104,16 +129,16 @@ internal fun BoxScope.WidgetResizeHandle(
                             oid != id &&
                                 cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
                                 cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
-                        } || iconBlocked(cand)
+                        } || latestIconBlocked(cand)
                         if (conflict) {
                             val partner = latestRects.entries.firstOrNull { (oid, o) ->
                                 oid != id &&
                                     cand.col < o.col + o.spanX && cand.col + cand.spanX > o.col &&
                                     cand.row < o.row + o.spanY && cand.row + cand.spanY > o.row
                             }?.key
-                            onConflict(true, partner)
+                            latestOnConflict(true, partner)
                         } else {
-                            onConflict(false, null)
+                            latestOnConflict(false, null)
                             dragRects[id] = cand
                             // 1マス拡縮するたびに軽い触覚フィードバック
                             val stepKey = "${cand.col},${cand.row},${cand.spanX},${cand.spanY}"
@@ -124,14 +149,14 @@ internal fun BoxScope.WidgetResizeHandle(
                         }
                     },
                     onDragEnd = {
-                        onConflict(false, null)
-                        onEnd()
+                        latestOnConflict(false, null)
+                        latestOnEnd()
                         val cur = dragRects[id]
-                        if (cur != null && cur != start) onCommit(start, cur)
+                        if (cur != null && cur != start) latestOnCommit(start, cur)
                     },
                     onDragCancel = {
-                        onConflict(false, null)
-                        onEnd()
+                        latestOnConflict(false, null)
+                        latestOnEnd()
                         start?.let { dragRects[id] = it }
                     }
                 )
@@ -160,6 +185,7 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
     private var armed = false
     private var fired = false
     private var suppressed = false
+    private var suppressedMoved = false
     // 0=未確定, 1=親へ委譲(横スワイプまたは非スクロール縦スワイプ), 2=子ウィジェット内スクロール優先
     private var gestureMode = 0
 
@@ -209,6 +235,7 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
                 downY = ev.y
                 armed = true
                 fired = false
+                suppressedMoved = false
                 gestureMode = 0
                 suppressed = editingActive?.invoke() == true
                 handler.removeCallbacks(fire)
@@ -220,8 +247,18 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
                 }
                 handler.postDelayed(fire, timeout)
             }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // 2本指以上のピンチ/ジェスチャー中は長押しを発火させない
+                disarm()
+            }
             MotionEvent.ACTION_MOVE -> {
-                if (suppressed) return true
+                if (suppressed) {
+                    if (!fired && (abs(ev.x - downX) > slop || abs(ev.y - downY) > slop)) {
+                        disarm()
+                        suppressedMoved = true
+                    }
+                    return true
+                }
                 if (fired) return true
                 if (gestureMode == 1) return false
                 val dx = ev.x - downX
@@ -262,7 +299,7 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
                     suppressed = false
                     if (fired) {
                         fired = false
-                    } else if (ev.actionMasked == MotionEvent.ACTION_UP) {
+                    } else if (ev.actionMasked == MotionEvent.ACTION_UP && !suppressedMoved) {
                         onTapInEditing?.invoke()
                     }
                     return true

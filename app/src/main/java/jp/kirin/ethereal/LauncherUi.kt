@@ -100,6 +100,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     val scope = rememberCoroutineScope()
     // 設定のバックアップ/復元（SAF・I/Oはバックグラウンドで実行）
     var backupMsg by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(settingsOpen) { if (!settingsOpen) backupMsg = null }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             scope.launch {
@@ -414,7 +415,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
             },
             onLongPress = { selected = SelectedApp(it, "drawer") },
             ctx = activity,
-            hiddenCount = hidden.count { it in appsByKey },
+            hiddenCount = apps.count { hidden.contains(it.component.flattenToString()) },
             onManageHidden = { hiddenDialogOpen = true },
             onOpenSettings = { settingsOpen = true },
             columns = settings.drawerColumns,
@@ -483,7 +484,7 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         onReloadApps = onReloadApps,
         onStartBind = startBind,
         onBackup = { exportLauncher.launch("ethereal-backup.json") },
-        onRestore = { importLauncher.launch(arrayOf("application/json")) },
+        onRestore = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
         onStartUpdate = startUpdate
     )
 }
