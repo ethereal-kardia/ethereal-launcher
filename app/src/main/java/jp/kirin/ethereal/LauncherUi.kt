@@ -372,6 +372,11 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
                 columns = SettingsStore.gridColumns(activity, landscape)
                 drawerColumns = SettingsStore.drawerColumns(activity)
                 clockVisible = SettingsStore.clockVisible(activity)
+                // トグル系も画面状態を読み直す（これが無いと復元後も古いスイッチ状態のまま）
+                doubleTapLock = SettingsStore.doubleTapLock(activity)
+                drawerSwipeEnabled = SettingsStore.drawerSwipeEnabled(activity)
+                drawerSortAlpha = SettingsStore.drawerSortAlpha(activity)
+                drawerRecent = SettingsStore.drawerRecentVisible(activity)
                 homeLabelsVisible = SettingsStore.homeLabelsVisible(activity)
                 drawerLabelsVisible = SettingsStore.drawerLabelsVisible(activity)
                 iconScale = SettingsStore.iconScale(activity)
