@@ -1,6 +1,5 @@
 package jp.kirin.ethereal
 
-import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
@@ -8,28 +7,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,51 +22,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-
-/** 通知シェードを下ろす（スワイプダウンで通知。EXPAND_STATUS_BAR権限が必要） */
-fun expandNotificationPanel(ctx: Context) {
-    runCatching {
-        val svc = ctx.getSystemService("statusbar")
-        svc?.javaClass?.getMethod("expandNotificationsPanel")?.invoke(svc)
-    }
-}
-
-/** 提供元によってはラベル解決で例外を投げるため安全に取得する */
-fun safeWidgetLabel(info: android.appwidget.AppWidgetProviderInfo, pm: android.content.pm.PackageManager): String =
-    runCatching { info.loadLabel(pm).toString() }.getOrNull()
-        ?: info.provider.className.substringAfterLast('.')
-
-data class SelectedApp(val app: AppEntry, val scope: String)
-// ドックから引き出したアイコンの着地リクエスト（itemKey は "app:<flatten>"、pos は指を離したルート座標）
-data class HomeDropRequest(val itemKey: String, val pos: Offset, val serial: Int)
-
-sealed interface GridItem {
-    data class AppItem(val app: AppEntry) : GridItem
-    data class FolderItem(val scope: String, val folder: AppFolder) : GridItem
-}
-
-/** 保存・並び替え用の安定キー（DrawerOrderStore と共通） */
-fun gridItemKey(item: GridItem): String = when (item) {
-    is GridItem.AppItem -> "app:" + item.app.component.flattenToString()
-    is GridItem.FolderItem -> "folder:" + item.folder.id
-}
 
 @Composable
 fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity: Context, widgetManager: WidgetHostManager, onReloadApps: () -> Unit = {}) {
@@ -156,32 +97,41 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     // ドックから引き出したアイコンの着地リクエスト（ホーム側で指の位置に着地させる）
     var homeDrop by remember { mutableStateOf<HomeDropRequest?>(null) }
     var homeDropSerial by remember { mutableIntStateOf(0) }
-    // 設定のバックアップ/復元（SAF）
+    val scope = rememberCoroutineScope()
+    // 設定のバックアップ/復元（SAF・I/Oはバックグラウンドで実行）
     var backupMsg by remember { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
-            val ok = runCatching {
-                activity.contentResolver.openOutputStream(uri)?.use { it.write(BackupManager.export(activity).toByteArray()) } != null
-            }.getOrDefault(false)
-            backupMsg = if (ok) "バックアップを保存した" else "バックアップ失敗"
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        activity.contentResolver.openOutputStream(uri)?.use { it.write(BackupManager.export(activity).toByteArray()) } != null
+                    }.getOrDefault(false)
+                }
+                backupMsg = if (ok) "バックアップを保存した" else "バックアップ失敗"
+            }
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val data = runCatching {
-                activity.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()
-            val ok = data != null && BackupManager.importJson(activity, data)
-            if (ok) {
-                // 画面状態を読み直す
-                settings.reload()
-                refreshTick++
-                favTick++
-                folderTick++
-                dockTick++
-                backupMsg = "復元した"
-            } else {
-                backupMsg = "復元失敗"
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    val data = runCatching {
+                        activity.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                    data != null && BackupManager.importJson(activity, data)
+                }
+                if (ok) {
+                    // 画面状態を読み直す
+                    settings.reload()
+                    refreshTick++
+                    favTick++
+                    folderTick++
+                    dockTick++
+                    backupMsg = "復元した"
+                } else {
+                    backupMsg = "復元失敗"
+                }
             }
         }
     }
@@ -222,7 +172,6 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
     val updateMsgState = remember { mutableStateOf<String?>(null) }; var updateMsg by updateMsgState
     val updateCheckBusyState = remember { mutableStateOf(false) }; var updateCheckBusy by updateCheckBusyState
     val updateCheckMsgState = remember { mutableStateOf<String?>(null) }; var updateCheckMsg by updateCheckMsgState
-    val scope = rememberCoroutineScope()
     val dState = remember {
         LauncherDialogHostState(
             selectedState, hiddenDialogOpenState, homeMenuOpenState, confirmResetLayoutState,

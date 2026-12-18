@@ -268,3 +268,12 @@ internal class PageSnapFlingBehavior(
         return 0f
     }
 }
+
+/** サブ単位をセル単位の表示文字列へ（1.0→"1", 1.5→"1.5", 1.25→"1.25"） */
+internal fun fmtUnits(v: Float): String {
+    val r = kotlin.math.round(v * 100f) / 100f
+    return if (r == kotlin.math.floor(r)) r.toInt().toString() else r.toString()
+}
+
+/** 移動/リサイズのUndo情報（対象ウィジェットと元の配置） */
+internal data class GridUndo(val items: List<Pair<Int, WidgetGrid>>, val label: String)

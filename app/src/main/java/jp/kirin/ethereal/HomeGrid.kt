@@ -54,14 +54,7 @@ import kotlinx.coroutines.launch
  * ウィジェットは左上ハンドルで移動、右下ハンドルでスパン単位のリサイズ。位置はWidgetHostManagerに永続化。
  * アプリ/フォルダはウィジェットが占有していないマスへ行優先で自動整列する。
  */
-/** サブ単位をセル単位の表示文字列へ（1.0→"1", 1.5→"1.5", 1.25→"1.25"） */
-internal fun fmtUnits(v: Float): String {
-    val r = kotlin.math.round(v * 100f) / 100f
-    return if (r == kotlin.math.floor(r)) r.toInt().toString() else r.toString()
-}
 
-/** 移動/リサイズのUndo情報（対象ウィジェットと元の配置） */
-internal data class GridUndo(val items: List<Pair<Int, WidgetGrid>>, val label: String)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -185,38 +178,13 @@ fun HomeGrid(
         val emptyTapMemory = remember { LongArray(1) }
         var pressedKey by remember { mutableStateOf<String?>(null) }
 
-        LaunchedEffect(pendingGridUndo) {
-            val u = pendingGridUndo
-            if (u != null) {
-                kotlinx.coroutines.delay(6000)
-                if (pendingGridUndo === u) pendingGridUndo = null
-            }
-        }
-        BackHandler(enabled = editingWidget != null || lockedMenuWidget != null || pendingNewWidget != null || pendingLocal != null) {
-            when {
-                editingWidget != null || lockedMenuWidget != null -> {
-                    editingWidget = null
-                    lockedMenuWidget = null
-                }
-                pendingNewWidget != null -> onCancelNewWidget()
-                else -> {
-                    pendingLocal = null
-                    pendingRect = null
-                }
-            }
-        }
-        LaunchedEffect(pendingUndo) {
-            val uid = pendingUndo
-            if (uid != null) {
-                kotlinx.coroutines.delay(6000)
-                if (pendingUndo == uid) {
-                    pendingUndo = null
-                    if (pendingLocal == uid) { pendingLocal = null; pendingRect = null }
-                    widgetManager.remove(uid)
-                    onWidgetsChanged()
-                }
-            }
-        }
+        HomeGridUndoAndBackEffects(
+            wState = wState,
+            widgetManager = widgetManager,
+            pendingNewWidget = pendingNewWidget,
+            onCancelNewWidget = onCancelNewWidget,
+            onWidgetsChanged = onWidgetsChanged
+        )
         // アイコン/フォルダのドラッグ中位置と最新配置
         val dragPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
         // ドラッグ中のピクセル単位の指追従オフセット（離した時にグリッドへスナップ）

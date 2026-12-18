@@ -117,9 +117,12 @@ fun HiddenAppsDialog(
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirmUninstall by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    // tick 更新で無効化中アプリを取り直す
-    val disabledApps = remember(tick) {
-        runCatching { AppRepository.loadDisabled(ctx) }.getOrDefault(emptyList())
+    // tick 更新で無効化中アプリをIOスレッドで取り直す（メインスレッドフリーズ防止）
+    var disabledApps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
+    LaunchedEffect(tick) {
+        disabledApps = withContext(Dispatchers.IO) {
+            runCatching { AppRepository.loadDisabled(ctx) }.getOrDefault(emptyList())
+        }
     }
     val tokens = SearchUtil.tokens(query)
     val matches = { label: String -> SearchUtil.matches(label, tokens) }

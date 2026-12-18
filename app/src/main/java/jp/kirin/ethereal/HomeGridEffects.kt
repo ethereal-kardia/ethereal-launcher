@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,56 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
+
+
+@Composable
+internal fun HomeGridUndoAndBackEffects(
+    wState: HomeGridWidgetState,
+    widgetManager: WidgetHostManager,
+    pendingNewWidget: Int?,
+    onCancelNewWidget: () -> Unit,
+    onWidgetsChanged: () -> Unit
+) {
+    var editingWidget by wState.editingWidgetState
+    var pendingGridUndo by wState.pendingGridUndoState
+    var pendingUndo by wState.pendingUndoState
+    var lockedMenuWidget by wState.lockedMenuWidgetState
+    var pendingRect by wState.pendingRectState
+    var pendingLocal by wState.pendingLocalState
+
+    LaunchedEffect(pendingGridUndo) {
+        val u = pendingGridUndo
+        if (u != null) {
+            kotlinx.coroutines.delay(6000)
+            if (pendingGridUndo === u) pendingGridUndo = null
+        }
+    }
+    BackHandler(enabled = editingWidget != null || lockedMenuWidget != null || pendingNewWidget != null || pendingLocal != null) {
+        when {
+            editingWidget != null || lockedMenuWidget != null -> {
+                editingWidget = null
+                lockedMenuWidget = null
+            }
+            pendingNewWidget != null -> onCancelNewWidget()
+            else -> {
+                pendingLocal = null
+                pendingRect = null
+            }
+        }
+    }
+    LaunchedEffect(pendingUndo) {
+        val uid = pendingUndo
+        if (uid != null) {
+            kotlinx.coroutines.delay(6000)
+            if (pendingUndo == uid) {
+                pendingUndo = null
+                if (pendingLocal == uid) { pendingLocal = null; pendingRect = null }
+                widgetManager.remove(uid)
+                onWidgetsChanged()
+            }
+        }
+    }
+}
 
 
 /**
