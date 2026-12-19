@@ -66,17 +66,18 @@ internal fun BoxScope.HomeGridGuideLines(metrics: HomeGridMetrics) {
     }
 }
 
-/** 複数ページ時の上部ページインジケータ（タップで該当ページへジャンプ） */
+/** 複数ページ時のページインジケータ（タップで該当ページへジャンプ） */
 @Composable
-internal fun BoxScope.HomeGridPageIndicator(
+internal fun HomeGridPageIndicator(
     pageCount: Int,
     currentPage: Int,
     showPageLabel: Boolean = false,
-    onSelectPage: (Int) -> Unit
+    onSelectPage: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     if (pageCount <= 1) return
     Row(
-        Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
+        modifier
             .background(Color.Black.copy(alpha = if (showPageLabel) 0.50f else 0.28f), CircleShape)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),

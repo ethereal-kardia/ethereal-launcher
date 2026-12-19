@@ -9,11 +9,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.derivedStateOf
@@ -129,14 +132,7 @@ fun HomeGrid(
             step = step,
             density = density
         )
-        val cellWpx = metrics.cellWpx
         val cellHpx = metrics.cellHpx
-        val unitWdp = metrics.unitWdp
-        val unitHdp = metrics.unitHdp
-        val unitWpx = metrics.unitWpx
-        val unitHpx = metrics.unitHpx
-        val perPageUnits = metrics.perPageUnits
-        val perPageCells = columns
         val pageWpx = metrics.pageWpx
         val latestRects = remember { mutableMapOf<Int, WidgetGrid>() }
         val latestColumns = remember { intArrayOf(totalCols * sub) }
@@ -242,8 +238,10 @@ fun HomeGrid(
         val placements = layoutRes.placements
         val maxRow = layoutRes.maxRow
         val totalRows = (maxRow + 1).coerceAtLeast(1)
+        val indicatorHdp = if (pageCount > 1) 28f else 0f
+        val gridAreaHdp = (maxHeight.value - indicatorHdp).coerceAtLeast(1f)
         // 画面より短くてもキャンバスを最小ビューポート高まで広げる（余白タップで編集解除できるように）
-        val canvasHeight = (maxOf(cellHdp * totalRows + 8f, maxHeight.value)).dp
+        val canvasHeight = (maxOf(cellHdp * totalRows + 8f, gridAreaHdp)).dp
 
         latestRects.clear()
         latestRects.putAll(effective)
@@ -255,7 +253,7 @@ fun HomeGrid(
         placements.forEach { (_, _, pos) -> iconCells.add(pos[1] * 1000L + pos[0]) }
         fun rectHitsIcon(g: WidgetGrid): Boolean = rectHitsIcons(g, iconCells, sub)
 
-        val viewportHpx = maxHeight.value * density
+        val viewportHpx = gridAreaHdp * density
         // 削除ボタン中心（ルート座標系）: 外側Boxの下端から下パディング24dp+半分28dp
         fun overTrash(x: Float, y: Float): Boolean {
             if (rootSize.width == 0) return false
@@ -290,7 +288,8 @@ fun HomeGrid(
             dotScope = dotScope,
             wState = wState
         )
-        Box(Modifier.fillMaxSize().onGloballyPositioned {
+        Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned {
             rootOrigin = it.localToRoot(Offset.Zero)
             rootSize = it.size
         }) {
@@ -424,16 +423,6 @@ fun HomeGrid(
 
             }
             }
-            HomeGridPageIndicator(
-                pageCount = pageCount,
-                currentPage = currentPage,
-                showPageLabel = dragPositions.isNotEmpty() || draggingWidget != null || pendingDrag,
-                onSelectPage = { i ->
-                    dotScope.launch {
-                        hScroll.animateScrollTo((i * pageWpx).toInt().coerceIn(0, hScroll.maxValue))
-                    }
-                }
-            )
             HomeGridActionOverlays(
                 ctx = ctx,
                 widgetManager = widgetManager,
@@ -488,6 +477,24 @@ fun HomeGrid(
                     }
                 }
             )
+        }
+        if (pageCount > 1) {
+            Box(
+                Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                HomeGridPageIndicator(
+                    pageCount = pageCount,
+                    currentPage = currentPage,
+                    showPageLabel = dragPositions.isNotEmpty() || draggingWidget != null || pendingDrag,
+                    onSelectPage = { i ->
+                        dotScope.launch {
+                            hScroll.animateScrollTo((i * pageWpx).toInt().coerceIn(0, hScroll.maxValue))
+                        }
+                    }
+                )
+            }
+        }
         }
     }
 }

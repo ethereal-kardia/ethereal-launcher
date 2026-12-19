@@ -30,6 +30,11 @@ fun HomeMenu(
     maxHomePages: Int = 5,
     onAddHomePage: () -> Unit = {},
     onRemoveHomePage: () -> Unit = {},
+    updateVersion: String? = null,
+    updateBusy: Boolean = false,
+    updateMsg: String? = null,
+    onUpdate: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
     overview: (@Composable () -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -49,6 +54,26 @@ fun HomeMenu(
             Column(Modifier.padding(vertical = 8.dp).verticalScroll(rememberScrollState())) {
                 Text("ホームメニュー", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 8.dp))
                 overview?.invoke()
+                if (updateVersion != null) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(enabled = !updateBusy, onClick = onUpdate)
+                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = Color(0xFF7FE3EE), modifier = Modifier.size(22.dp))
+                        Text(
+                            updateMsg ?: if (updateBusy) "ダウンロード中…" else "v$updateVersion に更新する",
+                            color = Color(0xFF7FE3EE),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 16.dp).weight(1f)
+                        )
+                        IconButton(onClick = onDismissUpdate, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "更新通知を閉じる", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
                 
                 // 各項目: MenuRow(icon: ImageVector, label: String, onClick: () -> Unit)
                 Row(

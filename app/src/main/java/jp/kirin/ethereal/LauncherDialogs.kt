@@ -192,6 +192,15 @@ internal fun LauncherDialogs(
                 }
                 homeMenuOpen = false
             },
+            updateVersion = updateInfo?.version,
+            updateBusy = updateBusy,
+            updateMsg = updateMsg,
+            onUpdate = onStartUpdate,
+            onDismissUpdate = {
+                updateInfo?.version?.let { SettingsStore.setDismissedUpdateVersion(activity, it) }
+                updateInfo = null
+                updateMsg = null
+            },
             overview = {
                 HomeOverviewStrip(appsByKey = appsByKey, onSelectPage = { p ->
                     homeMenuOpen = false

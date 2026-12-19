@@ -351,16 +351,6 @@ fun EtherealApp(
                 widgetTick++
             },
             onWidgetsChanged = { widgetTick++ },
-            updateVersion = updateInfo?.version,
-            updateBusy = updateBusy,
-            updateMsg = updateMsg,
-            onUpdate = startUpdate,
-            onDismissUpdate = {
-                updateInfo?.version?.let { SettingsStore.setDismissedUpdateVersion(activity, it) }
-                updateInfo = null
-                updateMsg = null
-            },
-            onOpenSettings = { settingsOpen = true },
             onAddHomePage = {
                 if (settings.homePages < SettingsStore.MAX_HOME_PAGES) {
                     settings.updateHomePages(settings.homePages + 1)

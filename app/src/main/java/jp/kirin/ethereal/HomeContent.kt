@@ -20,10 +20,8 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,9 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -117,13 +113,7 @@ fun HomeContent(
     layoutResetTick: Int = 0,
     onAddWidget: () -> Unit,
     onRemoveWidget: (Int) -> Unit,
-    onWidgetsChanged: () -> Unit,
-    updateVersion: String?,
-    updateBusy: Boolean,
-    updateMsg: String?,
-    onUpdate: () -> Unit,
-    onDismissUpdate: () -> Unit,
-    onOpenSettings: () -> Unit
+    onWidgetsChanged: () -> Unit
 ) {
     val entries = remember(folders, apps) {
         folders.map { GridItem.FolderItem("home", it) } + apps.map { GridItem.AppItem(it) }
@@ -241,70 +231,39 @@ fun HomeContent(
                 }
             }
     ) {
-        // 自動アップデート通知（新しいリリースがあるときだけ表示）
-        if (updateVersion != null) {
-            Row(
+        if (clockVisible) {
+            Column(
                 Modifier.fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                    .background(Color.White.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
-                    .padding(start = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    updateMsg ?: if (updateBusy) "ダウンロード中…" else "新しいバージョン v$updateVersion があります",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                if (!updateBusy) {
-                    TextButton(onClick = onUpdate) { Text(if (updateMsg == null) "更新する" else "もう一度試す", color = Color.White) }
-                }
-                IconButton(onClick = onDismissUpdate, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "更新通知を閉じる", tint = Color.White)
-                }
-            }
-        }
-        Column(
-            Modifier.fillMaxWidth()
-                .heightIn(min = 60.dp)
-                .pointerInput(Unit) {
-                    // ヘッダー上の上スワイプでドロワー、下スワイプで通知シェード
-                    var total = 0f
-                    var fired = false
-                    detectVerticalDragGestures(
-                        onDragStart = { total = 0f; fired = false },
-                        onDragEnd = {
-                            if (!fired) {
-                                if (total < -60f) swipeOpenCb()
-                                else if (total > 60f) expandNotificationPanel(ctx)
+                    .pointerInput(Unit) {
+                        // ヘッダー上の上スワイプでドロワー、下スワイプで通知シェード
+                        var total = 0f
+                        var fired = false
+                        detectVerticalDragGestures(
+                            onDragStart = { total = 0f; fired = false },
+                            onDragEnd = {
+                                if (!fired) {
+                                    if (total < -60f) swipeOpenCb()
+                                    else if (total > 60f) expandNotificationPanel(ctx)
+                                }
+                                total = 0f
+                            },
+                            onDragCancel = { total = 0f }
+                        ) { change, dragAmount ->
+                            change.consume()
+                            total += dragAmount
+                            if (!fired && total < -60f) {
+                                fired = true
+                                swipeOpenCb()
+                            } else if (!fired && total > 60f) {
+                                fired = true
+                                expandNotificationPanel(ctx)
                             }
-                            total = 0f
-                        },
-                        onDragCancel = { total = 0f }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        total += dragAmount
-                        if (!fired && total < -60f) {
-                            fired = true
-                            swipeOpenCb()
-                        } else if (!fired && total > 60f) {
-                            fired = true
-                            expandNotificationPanel(ctx)
                         }
                     }
-                }
-                .padding(horizontal = 24.dp, vertical = 12.dp)
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                if (clockVisible) {
-                    // 時計/日付を長押しで非表示（設定「時計を表示」で戻せる）
-                    HomeClock(ctx = ctx, onHideClock = onHideClock, modifier = Modifier.weight(1f))
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Default.Settings, contentDescription = "設定", tint = Color.White.copy(alpha = 0.85f))
-                }
+                    .padding(horizontal = 24.dp, vertical = 8.dp)
+            ) {
+                // 時計/日付を長押しで非表示（設定「時計を表示」で戻せる）
+                HomeClock(ctx = ctx, onHideClock = onHideClock, modifier = Modifier.fillMaxWidth())
             }
         }
         // ウィジェットが無いときだけ追加ボタンを出す（あるときはホーム長押しメニューから追加）
