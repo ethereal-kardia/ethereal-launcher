@@ -346,7 +346,11 @@ fun EtherealApp(
             widgetViews = widgetViews,
             widgetManager = widgetManager,
             pendingNewWidget = pendingNewWidget,
-            onNewWidgetPlaced = { pendingNewWidget = null },
+            onNewWidgetPlaced = {
+                val placedId = pendingNewWidget
+                pendingNewWidget = null
+                if (placedId != null) widgetManager.refreshWidget(placedId)
+            },
             onCancelNewWidget = {
                 pendingNewWidget?.let {
                     widgetManager.remove(it)

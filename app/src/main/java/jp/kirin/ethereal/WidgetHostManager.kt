@@ -137,9 +137,7 @@ class WidgetHostManager(private val context: Context) {
         // ここで捕まえてIDを破棄する（ランチャー本体を落とさない）
         val v = try {
             manager.updateAppWidgetOptions(id, options(w, h))
-            val view = host.createView(context, id, info)
-            view.setAppWidget(id, info)
-            view
+            host.createView(context, id, info)
         } catch (t: Throwable) {
             android.util.Log.w("EtherealWidget", "createView failed for $id (${info.provider})", t)
             discard(id)
@@ -185,7 +183,6 @@ class WidgetHostManager(private val context: Context) {
                 val (w, h) = sizeOf(id)
                 manager.updateAppWidgetOptions(id, options(w, h))
                 val v = host.createView(context, id, info)
-                v.setAppWidget(id, info)
                 ids.add(id)
                 hostViews.add(v)
                 keptIds.add(id)
@@ -273,11 +270,39 @@ class WidgetHostManager(private val context: Context) {
         return Pair((info.minWidth / d).toInt(), (info.minHeight / d).toInt())
     }
 
-    /** レイアウト上の実サイズをウィジェットへ通知 */
+    /** レイアウト上の実サイズをウィジェットへ通知（API 31+ は OPTION_APPWIDGET_SIZES も併せて通知し二重発火を防ぐ） */
     fun updateWidgetOptions(id: Int, widthDp: Int, heightDp: Int) {
-        val opts = options(widthDp.coerceAtLeast(40), heightDp.coerceAtLeast(20))
-        runCatching { manager.updateAppWidgetOptions(id, opts) }
-        runCatching { hostViews.firstOrNull { it.appWidgetId == id }?.updateAppWidgetOptions(opts) }
+        val w = widthDp.coerceAtLeast(40)
+        val h = heightDp.coerceAtLeast(20)
+        val opts = options(w, h)
+        val hv = hostViews.firstOrNull { it.appWidgetId == id }
+        if (hv != null) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                runCatching {
+                    hv.updateAppWidgetSize(opts, listOf(android.util.SizeF(w.toFloat(), h.toFloat())))
+                }.onFailure {
+                    runCatching { manager.updateAppWidgetOptions(id, opts) }
+                }
+            } else {
+                runCatching { hv.updateAppWidgetOptions(opts) }
+            }
+        } else {
+            runCatching { manager.updateAppWidgetOptions(id, opts) }
+        }
+    }
+
+    /** 未配置フローティングからホームへ配置確定した直後に提供元へ更新ブロードキャストを送り、RemoteViewsAdapter の再バインドを促す */
+    fun refreshWidget(id: Int) {
+        val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return
+        runCatching {
+            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+                component = info.provider
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, intArrayOf(id))
+            }
+            context.sendBroadcast(intent)
+        }.onFailure {
+            android.util.Log.w("EtherealWidget", "refreshWidget failed for $id (${info.provider})", it)
+        }
     }
 
     fun screenWidthDp(): Int = context.resources.configuration.screenWidthDp.let { if (it <= 0) 360 else it }

@@ -29,7 +29,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         widgetManager = WidgetHostManager(this)
-        widgetManager.start()
         widgetManager.restore()
         enableEdgeToEdge()
         setContent {
@@ -56,6 +55,16 @@ class MainActivity : ComponentActivity() {
         if (requestCode == REQ_WIDGET_CONFIGURE) {
             widgetConfigureResultState = (++widgetConfigureResultSerial) to resultCode
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        widgetManager.start()
+    }
+
+    override fun onStop() {
+        widgetManager.stop()
+        super.onStop()
     }
 
     override fun onDestroy() {
