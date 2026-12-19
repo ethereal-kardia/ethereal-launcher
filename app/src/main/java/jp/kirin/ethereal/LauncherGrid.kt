@@ -113,6 +113,7 @@ fun LauncherGrid(
                             interactive = !(dragOutEnabled && onFolderDragOut != null && !reorderable && !selectable)
                         )
                     }
+                    is GridItem.ShortcutItem -> {}
                 }
             }
             val onReorderLatest by rememberUpdatedState(onReorder)

@@ -50,8 +50,6 @@ import kotlinx.coroutines.launch
  * ウィジェットは左上ハンドルで移動、右下ハンドルでスパン単位のリサイズ。位置はWidgetHostManagerに永続化。
  * アプリ/フォルダはウィジェットが占有していないマスへ行優先で自動整列する。
  */
-
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeGrid(
@@ -89,6 +87,7 @@ fun HomeGrid(
     maxPages: Int = 5,
     onRemoveHomeApp: (String) -> Unit = {},
     onRemoveHomeFolder: (String, Long) -> Unit = { _, _ -> },
+    onRemoveHomeShortcut: (String) -> Unit = {},
     pages: Int = 1,
     landscape: Boolean = false,
     scrollStateIn: ScrollState? = null,
@@ -396,6 +395,7 @@ fun HomeGrid(
                     onAddToDock = onAddToDock,
                     onRemoveHomeApp = onRemoveHomeApp,
                     onRemoveHomeFolder = onRemoveHomeFolder,
+                    onRemoveHomeShortcut = onRemoveHomeShortcut,
                     onDropOnItem = onDropOnItem
                 )                // ウィジェット
                 HomeGridWidgetLayer(

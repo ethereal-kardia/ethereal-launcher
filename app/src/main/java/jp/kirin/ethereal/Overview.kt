@@ -118,7 +118,7 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
                     val iw = overviewIconSize(thumbW, thumbH, cols, rows)
                     val x = (c * thumbW / cols + (thumbW / cols - iw) / 2f).dp
                     val y = (r * thumbH / rows + (thumbH / rows - iw) / 2f).dp
-                        if (it.key.startsWith("folder:") || it.key.startsWith("dfolder:")) {
+                        if (it.key.startsWith("folder:") || it.key.startsWith("dfolder:") || it.key.startsWith("shortcut:")) {
                             Box(
                                 Modifier.offset(x, y).size(iw.dp)
                                     .background(Color(0xFF3FB8C9).copy(alpha = 0.45f), RoundedCornerShape(4.dp))

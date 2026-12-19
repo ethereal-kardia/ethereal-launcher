@@ -81,6 +81,7 @@ internal fun HomeGridItemLayer(
     onAddToDock: (String) -> Unit,
     onRemoveHomeApp: (String) -> Unit,
     onRemoveHomeFolder: (String, Long) -> Unit,
+    onRemoveHomeShortcut: (String) -> Unit = {},
     onDropOnItem: (String, String) -> Unit
 ) {
     val s = scale
@@ -108,6 +109,7 @@ internal fun HomeGridItemLayer(
     val onAddToDockState = rememberUpdatedState(onAddToDock)
     val onRemoveHomeAppState = rememberUpdatedState(onRemoveHomeApp)
     val onRemoveHomeFolderState = rememberUpdatedState(onRemoveHomeFolder)
+    val onRemoveHomeShortcutState = rememberUpdatedState(onRemoveHomeShortcut)
     val onDropOnItemState = rememberUpdatedState(onDropOnItem)
 
     LaunchedEffect(placements) {
@@ -125,12 +127,14 @@ internal fun HomeGridItemLayer(
             when (val curItem = itemState.value) {
                 is GridItem.AppItem -> onAppClickState.value(curItem.app)
                 is GridItem.FolderItem -> onFolderClickState.value(curItem.scope, curItem.folder)
+                is GridItem.ShortcutItem -> PinnedShortcutStore.launch(ctx, curItem.shortcut)
             }
         }
         val onLong: () -> Unit = {
             when (val curItem = itemState.value) {
                 is GridItem.AppItem -> onAppLongPressState.value(curItem.app)
                 is GridItem.FolderItem -> onFolderClickState.value(curItem.scope, curItem.folder)
+                is GridItem.ShortcutItem -> android.widget.Toast.makeText(ctx, "ゴミ箱へドラッグするとホームから外せるよ", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
         val lifted = dragPositions.containsKey(itemKey)
@@ -291,6 +295,7 @@ internal fun HomeGridItemLayer(
                                 when (curItemEnd) {
                                     is GridItem.AppItem -> onRemoveHomeAppState.value(curItemEnd.app.component.flattenToString())
                                     is GridItem.FolderItem -> onRemoveHomeFolderState.value(curItemEnd.scope, curItemEnd.folder.id)
+                                    is GridItem.ShortcutItem -> onRemoveHomeShortcutState.value(curItemEnd.shortcut.key)
                                 }
                             } else if (curItemEnd is GridItem.AppItem && latestItemPositions.entries.any { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:") || k.startsWith("dfolder:")) }) {
                                 // 別のアイコンの上にドロップ→フォルダ作成 / フォルダなら中へ追加（Nova風）
@@ -360,6 +365,13 @@ internal fun HomeGridItemLayer(
                     scale = s,
                     maxIconDp = (cellWdp - 12).toInt(),
                     interactive = false
+                )
+                is GridItem.ShortcutItem -> PinnedShortcutCell(
+                    shortcut = item.shortcut,
+                    ctx = ctx,
+                    showLabel = labelsVisible,
+                    scale = s,
+                    maxIconDp = (cellWdp - 8).toInt()
                 )
             }
         }

@@ -80,6 +80,7 @@ fun HomeContent(
     onAddHomePage: () -> Unit = {},
     onRemoveHomeApp: (String) -> Unit = {},
     onRemoveHomeFolder: (String, Long) -> Unit = { _, _ -> },
+    shortcutTick: Int = 0,
     columns: Int,
     rows: Int,
     pages: Int = 1,
@@ -116,10 +117,13 @@ fun HomeContent(
     onRemoveWidget: (Int) -> Unit,
     onWidgetsChanged: () -> Unit
 ) {
-    val entries = remember(folders, linkedDrawerFolders, apps) {
+    var localShortcutTick by remember { mutableStateOf(0) }
+    val pinnedShortcuts = remember(shortcutTick, localShortcutTick) { PinnedShortcutStore.list(ctx) }
+    val entries = remember(folders, linkedDrawerFolders, apps, pinnedShortcuts) {
         folders.map { GridItem.FolderItem("home", it) } +
             linkedDrawerFolders.map { GridItem.FolderItem("drawer", it) } +
-            apps.map { GridItem.AppItem(it) }
+            apps.map { GridItem.AppItem(it) } +
+            pinnedShortcuts.map { GridItem.ShortcutItem(it) }
     }
     // スワイプでドロワーを開くのがOFFなら、スワイプ系のコールバックだけ握りつぶす（ボタン/検索バー/ダブルタップは常に有効）
     val swipeOpenDrawer: () -> Unit = if (drawerSwipeEnabled) onOpenDrawer else ({})
@@ -363,6 +367,7 @@ fun HomeContent(
                     maxPages = SettingsStore.MAX_HOME_PAGES,
                     onRemoveHomeApp = onRemoveHomeApp,
                     onRemoveHomeFolder = onRemoveHomeFolder,
+                    onRemoveHomeShortcut = { key -> PinnedShortcutStore.remove(ctx, key); HomeLayoutStore.clearBoth(ctx, "shortcut:$key"); localShortcutTick++ },
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 )
             }

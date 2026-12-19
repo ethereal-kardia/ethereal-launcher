@@ -246,6 +246,7 @@ fun DrawerContent(
                     when (it) {
                         is GridItem.AppItem -> it.app.label
                         is GridItem.FolderItem -> it.folder.name
+                        is GridItem.ShortcutItem -> it.shortcut.label
                     }
                 }
             )
@@ -357,6 +358,7 @@ fun DrawerContent(
                         when (it) {
                             is GridItem.AppItem -> it.app.label
                             is GridItem.FolderItem -> it.folder.name
+                            is GridItem.ShortcutItem -> it.shortcut.label
                         }
                     }
                 )

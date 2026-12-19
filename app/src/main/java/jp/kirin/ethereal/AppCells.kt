@@ -214,8 +214,8 @@ private fun MiniAppIcon(app: AppEntry, sizeDp: Int = 20) {
     }
 }
 
-private val ICON_DP_STEPS = intArrayOf(22, 28, 36, 44, 52, 62, 72)
-private val LABEL_SP_STEPS = floatArrayOf(8f, 8.5f, 9f, 10f, 11f, 12f, 13f)
+internal val ICON_DP_STEPS = intArrayOf(22, 28, 36, 44, 52, 62, 72)
+internal val LABEL_SP_STEPS = floatArrayOf(8f, 8.5f, 9f, 10f, 11f, 12f, 13f)
 
 @Composable
 fun AppDialog(

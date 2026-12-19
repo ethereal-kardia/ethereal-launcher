@@ -36,6 +36,7 @@ fun EtherealApp(
     activity: Context,
     widgetManager: WidgetHostManager,
     widgetConfigureResult: Pair<Int, Int>? = null,
+    shortcutTick: Int = 0,
     onReloadApps: () -> Unit = {}
 ) {
     val drawerOpenState = rememberSaveable { mutableStateOf(false) }; var drawerOpen by drawerOpenState
@@ -66,7 +67,6 @@ fun EtherealApp(
     val dockTickState = remember { mutableIntStateOf(0) }; var dockTick by dockTickState
     val dockKeys = remember(dockTick) { DockStore.list(activity) }
     val dockPickerOpenState = remember { mutableStateOf(false) }; var dockPickerOpen by dockPickerOpenState
-
     val startBind = rememberWidgetBindStarter(
         activity = activity,
         widgetManager = widgetManager,
@@ -242,7 +242,6 @@ fun EtherealApp(
             folderNamePending = null; confirmResetLayout = false
         }
     }
-
     Box(Modifier.fillMaxSize()) {
         // ホームは常に下に置いたままにして、スクロール位置/ページを保持する。
         HomeContent(
@@ -357,6 +356,7 @@ fun EtherealApp(
                 pendingNewWidget = null
             },
             layoutResetTick = favTick,
+            shortcutTick = shortcutTick,
             onAddWidget = { pickerOpen = true },
             onRemoveWidget = { id ->
                 widgetManager.remove(id)

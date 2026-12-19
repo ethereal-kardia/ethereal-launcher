@@ -1,0 +1,73 @@
+package jp.kirin.ethereal
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PinnedShortcutStoreTest {
+
+    @Test
+    fun parseItems_emptyAndBlank_returnsEmpty() {
+        assertEquals(emptyList<PinnedShortcut>(), PinnedShortcutStore.parseItems(""))
+        assertEquals(emptyList<PinnedShortcut>(), PinnedShortcutStore.parseItems("  \n \n"))
+    }
+
+    @Test
+    fun parseItems_ignoresInvalidLinesAndFallsBackLabelToId() {
+        val raw = "com.microsoft.emmx\tid1\tEdge\nbadline\n\tid2\ncom.microsoft.emmx\t\n  \ncom.microsoft.emmx\tid3"
+        val parsed = PinnedShortcutStore.parseItems(raw)
+        assertEquals(
+            listOf(
+                PinnedShortcut("com.microsoft.emmx", "id1", "Edge"),
+                PinnedShortcut("com.microsoft.emmx", "id3", "id3")
+            ),
+            parsed
+        )
+    }
+
+    @Test
+    fun parseItems_deduplicatesByKey() {
+        val raw = "pkg/a\tid\tA\npkg/a\tid\tB\npkg/a\tid\tC"
+        assertEquals(listOf(PinnedShortcut("pkg/a", "id", "A")), PinnedShortcutStore.parseItems(raw))
+    }
+
+    @Test
+    fun serializeItems_roundTripPreservesItems() {
+        val items = listOf(
+            PinnedShortcut("com.microsoft.emmx", "pin-1", "Edge"),
+            PinnedShortcut("com.android.chrome", "pin-2", "Chrome")
+        )
+        val serialized = PinnedShortcutStore.serializeItems(items)
+        assertEquals(items, PinnedShortcutStore.parseItems(serialized))
+    }
+
+    @Test
+    fun serializeItems_sanitizesTabsAndNewlinesInFields() {
+        val serialized = PinnedShortcutStore.serializeItems(
+            listOf(PinnedShortcut("pkg\nx", "id\tz", "line1\nline2"))
+        )
+        assertEquals("pkg x\tid z\tline1 line2", serialized)
+        assertEquals(
+            listOf(PinnedShortcut("pkg x", "id z", "line1 line2")),
+            PinnedShortcutStore.parseItems(serialized)
+        )
+    }
+
+    @Test
+    fun serializeItems_emptyLabelFallsBackToId() {
+        assertEquals(
+            "pkg\tid\tid",
+            PinnedShortcutStore.serializeItems(listOf(PinnedShortcut("pkg", "id", "")))
+        )
+    }
+
+    @Test
+    fun serializeItems_deduplicatesByKey() {
+        val serialized = PinnedShortcutStore.serializeItems(
+            listOf(
+                PinnedShortcut("pkg", "id", "A"),
+                PinnedShortcut("pkg", "id", "B")
+            )
+        )
+        assertEquals("pkg\tid\tA", serialized)
+    }
+}

@@ -26,10 +26,12 @@ data class HomeDropRequest(val itemKey: String, val pos: Offset, val serial: Int
 sealed interface GridItem {
     data class AppItem(val app: AppEntry) : GridItem
     data class FolderItem(val scope: String, val folder: AppFolder) : GridItem
+    data class ShortcutItem(val shortcut: PinnedShortcut) : GridItem
 }
 
 /** 保存・並び替え用の安定キー（DrawerOrderStore と共通） */
 fun gridItemKey(item: GridItem): String = when (item) {
     is GridItem.AppItem -> "app:" + item.app.component.flattenToString()
     is GridItem.FolderItem -> "folder:" + item.folder.id
+    is GridItem.ShortcutItem -> "shortcut:" + item.shortcut.key
 }
