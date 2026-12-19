@@ -35,8 +35,11 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.animation.core.Spring
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.launch
 
 /**
  * ホームグリッドのウィジェット描画・編集モード（移動＋8方向リサイズ）・未配置ウィジェット浮遊配置レイヤー。
@@ -102,6 +105,7 @@ internal fun HomeGridWidgetLayer(
     val latestRects = wState.latestRects
     val latestColumns = wState.latestColumns
     val iconCells = wState.iconCells
+    val hScrollScope = rememberCoroutineScope()
 
     androidx.compose.runtime.LaunchedEffect(widgetViews) {
         val active = widgetViews.mapTo(HashSet()) { it.appWidgetId }
@@ -181,6 +185,33 @@ internal fun HomeGridWidgetLayer(
                             }
                         },
                         update = { shield ->
+                            shield.canHorizontalDrag = {
+                                pageCountState.value > 1 &&
+                                    editingWidget == null &&
+                                    draggingWidget == null &&
+                                    resizingWidget == null &&
+                                    pendingNewWidget == null &&
+                                    pendingLocal == null
+                            }
+                            shield.onHorizontalDrag = { deltaPx ->
+                                hScroll.dispatchRawDelta(deltaPx)
+                            }
+                            shield.onHorizontalDragEnd = { scrollVel ->
+                                val pc = pageCountState.value
+                                if (pc > 1 && pageWpx > 0f) {
+                                    val targetPage = computeSnapTargetPage(hScroll.value.toFloat(), pageWpx, pc, scrollVel, density)
+                                    val targetPx = (targetPage * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
+                                    hScrollScope.launch {
+                                        hScroll.animateScrollTo(
+                                            targetPx,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
+                                        )
+                                    }
+                                }
+                            }
                             if (shield.childCount == 0 || shield.getChildAt(0) !== hv) {
                                 shield.removeAllViews()
                                 (hv.parent as? ViewGroup)?.removeView(hv)

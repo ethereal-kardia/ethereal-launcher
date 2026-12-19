@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -180,18 +181,37 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
     var editingActive: (() -> Boolean)? = null
     // 編集中にタップされた → 選択をこのウィジェットに切り替える
     var onTapInEditing: (() -> Unit)? = null
+    // 横ページスライドが有効か・ドラッグ増分(次ページ方向が正)・終了時速度(次ページ方向が正)
+    var canHorizontalDrag: (() -> Boolean)? = null
+    var onHorizontalDrag: ((Float) -> Unit)? = null
+    var onHorizontalDragEnd: ((Float) -> Unit)? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val timeout = ViewConfiguration.getLongPressTimeout().toLong()
     private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private var downX = 0f
     private var downY = 0f
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var lastRawX = 0f
+    private var velocityTracker: VelocityTracker? = null
     private var armed = false
     private var fired = false
     private var suppressed = false
     private var suppressedMoved = false
-    // 0=未確定, 1=親へ委譲(横スワイプまたは非スクロール縦スワイプ), 2=子ウィジェット内スクロール優先
+    // 0=未確定, 1=親へ委譲(非スクロール縦スワイプ), 2=子ウィジェット内スクロール優先, 3=横ページスライド直接駆動
     private var gestureMode = 0
+
+    private fun trackRawMovement(ev: MotionEvent) {
+        val rawEv = MotionEvent.obtain(ev.downTime, ev.eventTime, ev.action, ev.rawX, ev.rawY, ev.metaState)
+        velocityTracker?.addMovement(rawEv)
+        rawEv.recycle()
+    }
+
+    private fun recycleVelocityTracker() {
+        velocityTracker?.recycle()
+        velocityTracker = null
+    }
 
     private fun canAnyChildScrollVertically(v: View, dir: Int): Boolean {
         if (v !== this && v.canScrollVertically(dir)) return true
@@ -261,6 +281,12 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x
                 downY = ev.y
+                downRawX = ev.rawX
+                downRawY = ev.rawY
+                lastRawX = ev.rawX
+                recycleVelocityTracker()
+                velocityTracker = VelocityTracker.obtain()
+                trackRawMovement(ev)
                 armed = true
                 fired = false
                 suppressedMoved = false
@@ -275,7 +301,7 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
                 }
                 // 縦スクロール可能な子（ListView/ScrollView等）を持つウィジェットは、
                 // ACTION_MOVE が touchSlop に達する前に Compose の verticalScroll に横取りされないよう
-                // DOWN 時点で即座に親スクロールを抑止する（横スワイプ時は MOVE で解放する）
+                // DOWN 時点で即座に親スクロールを抑止する
                 if (hasVerticalScrollableChild(this)) {
                     onTouchActive?.invoke(true)
                     parent?.requestDisallowInterceptTouchEvent(true)
@@ -287,21 +313,38 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
                 disarm()
             }
             MotionEvent.ACTION_MOVE -> {
+                trackRawMovement(ev)
                 if (suppressed) {
-                    if (!fired && (abs(ev.x - downX) > slop || abs(ev.y - downY) > slop)) {
+                    if (!fired && (abs(ev.rawX - downRawX) > slop || abs(ev.rawY - downRawY) > slop)) {
                         disarm()
                         suppressedMoved = true
                     }
                     return true
                 }
                 if (fired) return true
+                if (gestureMode == 3) {
+                    val deltaRawX = ev.rawX - lastRawX
+                    lastRawX = ev.rawX
+                    if (deltaRawX != 0f) onHorizontalDrag?.invoke(-deltaRawX)
+                    return true
+                }
                 if (gestureMode == 1) return false
-                val dx = ev.x - downX
-                val dy = ev.y - downY
+                val dx = ev.rawX - downRawX
+                val dy = ev.rawY - downRawY
                 if (gestureMode == 0 && (abs(dx) > slop || abs(dy) > slop)) {
                     disarm()
                     if (abs(dx) > abs(dy)) {
-                        // 横スワイプ: 即座に子ウィジェットをキャンセルし、親の横ページ送りへ委譲
+                        if (canHorizontalDrag?.invoke() == true && onHorizontalDrag != null) {
+                            // 横スワイプ: 子ウィジェットをキャンセルし、Compose 側の二重スクロールを防いで直接 hScroll を駆動
+                            gestureMode = 3
+                            cancelChild(ev)
+                            onTouchActive?.invoke(true)
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                            val firstDelta = ev.rawX - lastRawX
+                            lastRawX = ev.rawX
+                            if (firstDelta != 0f) onHorizontalDrag?.invoke(-firstDelta)
+                            return true
+                        }
                         gestureMode = 1
                         cancelChild(ev)
                         onTouchActive?.invoke(false)
@@ -326,10 +369,22 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val wasPassedToParent = (gestureMode == 1)
+                val wasHorizontal = (gestureMode == 3)
+                var scrollVel = 0f
+                if (wasHorizontal) {
+                    trackRawMovement(ev)
+                    velocityTracker?.computeCurrentVelocity(1000)
+                    scrollVel = -(velocityTracker?.xVelocity ?: 0f)
+                }
+                recycleVelocityTracker()
                 disarm()
                 gestureMode = 0
                 onTouchActive?.invoke(false)
                 parent?.requestDisallowInterceptTouchEvent(false)
+                if (wasHorizontal) {
+                    onHorizontalDragEnd?.invoke(scrollVel)
+                    return true
+                }
                 if (suppressed) {
                     suppressed = false
                     if (fired) {
@@ -352,6 +407,7 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
 
     override fun onDetachedFromWindow() {
         disarm()
+        recycleVelocityTracker()
         onTouchActive?.invoke(false)
         super.onDetachedFromWindow()
     }

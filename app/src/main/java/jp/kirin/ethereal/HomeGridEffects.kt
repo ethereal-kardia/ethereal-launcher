@@ -185,10 +185,11 @@ internal fun HomeGridEffects(
         prevPageCount = pageCount
     }
     // 横ページはスナップ（遅延なし・スプリング吸着）。縦は連続スクロール
+    // hScroll.value を監視すると dispatchRawDelta / animateScrollTo 中に自己キャンセルループするため isScrollInProgress のみ監視
     LaunchedEffect(pageCount, pageWpx) {
         if (pageCount > 1 && pageWpx > 0f) {
-            snapshotFlow { hScroll.value to hScroll.isScrollInProgress }
-                .collectLatest { (_, scrolling) ->
+            snapshotFlow { hScroll.isScrollInProgress }
+                .collectLatest { scrolling ->
                     if (!scrolling) {
                         val p = (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
                         val target = (p * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue)

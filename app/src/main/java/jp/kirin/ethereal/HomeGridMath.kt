@@ -301,6 +301,23 @@ internal fun autoScrollOnEdge(
     }
 }
 
+/** 横スクロール位置と速度（次ページ方向が正）からスナップ先ページ番号を計算する */
+internal fun computeSnapTargetPage(
+    curPx: Float,
+    pageWpx: Float,
+    pageCount: Int,
+    scrollVelocityPxPerSec: Float,
+    density: Float
+): Int {
+    if (pageCount <= 1 || pageWpx <= 0f) return 0
+    val velThreshold = 420f * density
+    return when {
+        scrollVelocityPxPerSec > velThreshold -> (floor(curPx / pageWpx).toInt() + 1).coerceIn(0, pageCount - 1)
+        scrollVelocityPxPerSec < -velThreshold -> (ceil(curPx / pageWpx).toInt() - 1).coerceIn(0, pageCount - 1)
+        else -> (curPx / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
+    }
+}
+
 /**
  * HorizontalPager 同等のネイティブ fling 慣性・1ページ送り・スプリング吸着を提供する FlingBehavior。
  * 連続キャンバス構造（ページ跨ぎアイコン/ウィジェットドラッグ）を壊さずにページャー手触りを実現する。
@@ -314,12 +331,7 @@ internal class PageSnapFlingBehavior(
     override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
         if (pageCount <= 1 || pageWpx <= 0f) return 0f
         val cur = hScroll.value.toFloat()
-        val velThreshold = 420f * density
-        val targetPage = when {
-            initialVelocity > velThreshold -> (floor(cur / pageWpx).toInt() + 1).coerceIn(0, pageCount - 1)
-            initialVelocity < -velThreshold -> (ceil(cur / pageWpx).toInt() - 1).coerceIn(0, pageCount - 1)
-            else -> (cur / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
-        }
+        val targetPage = computeSnapTargetPage(cur, pageWpx, pageCount, initialVelocity, density)
         val targetPx = (targetPage * pageWpx).coerceIn(0f, hScroll.maxValue.toFloat())
         var prev = cur
         animate(

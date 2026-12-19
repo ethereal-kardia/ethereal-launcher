@@ -255,4 +255,21 @@ class HomeGridMathTest {
         // 最終ページ右端超えは最終ページ内に収める
         assertEquals(24, clampWidgetColToPage(col = 30, spanX = 8, perPageUnits = 16, pageCount = 2))
     }
+
+    @Test
+    fun computeSnapTargetPage_flickAndSlowDrag() {
+        val pageWpx = 1000f
+        val density = 1f
+        val velThreshold = 420f * density
+        // 左フリック（速度が閾値超）→ 現ページから次ページへ
+        assertEquals(2, computeSnapTargetPage(1200f, pageWpx, pageCount = 3, scrollVelocityPxPerSec = velThreshold + 80f, density = density))
+        // 右フリック（速度が負の閾値超）→ 前ページへ戻る
+        assertEquals(1, computeSnapTargetPage(1200f, pageWpx, pageCount = 3, scrollVelocityPxPerSec = -(velThreshold + 80f), density = density))
+        // 低速ドラッグ: ページ半分超えなら次ページ、未満なら現ページに留まる
+        assertEquals(2, computeSnapTargetPage(1600f, pageWpx, pageCount = 3, scrollVelocityPxPerSec = 0f, density = density))
+        assertEquals(1, computeSnapTargetPage(1400f, pageWpx, pageCount = 3, scrollVelocityPxPerSec = 0f, density = density))
+        // クランプ: 範囲外（負・最終ページ超え）は 0 と pageCount-1 に丸まる
+        assertEquals(2, computeSnapTargetPage(5000f, pageWpx, pageCount = 3, scrollVelocityPxPerSec = velThreshold + 80f, density = density))
+        assertEquals(0, computeSnapTargetPage(-500f, pageWpx, pageCount = 3, scrollVelocityPxPerSec = -(velThreshold + 80f), density = density))
+    }
 }
