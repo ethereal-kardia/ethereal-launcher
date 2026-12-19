@@ -35,8 +35,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
@@ -147,8 +145,6 @@ fun HomeGrid(
         val wState = rememberHomeGridWidgetState(latestRects, latestColumns, iconCells)
         val dragRects = wState.dragRects
         val dragLastCand = remember { mutableMapOf<Int, WidgetGrid>() }
-        val lastLandscape = remember { booleanArrayOf(landscape) }
-        if (lastLandscape[0] != landscape) { lastLandscape[0] = landscape; dragRects.clear(); dragLastCand.clear() }
 
         var editingWidget by wState.editingWidgetState
         var pendingGridUndo by wState.pendingGridUndoState
@@ -270,6 +266,11 @@ fun HomeGrid(
             val dy = y - cy
             return dx * dx + dy * dy <= r * r
         }
+        val viewportHpxState = rememberUpdatedState(viewportHpx)
+        val overTrashState = rememberUpdatedState(::overTrash)
+        val displaceOnDropState = rememberUpdatedState(::displaceOnDrop)
+        val onEmptyLongPressState = rememberUpdatedState(onEmptyLongPress)
+        val onWidgetsChangedState = rememberUpdatedState(onWidgetsChanged)
         val dotScope = rememberCoroutineScope()
         HomeGridEffects(
             widgetViews = widgetViews,
@@ -322,7 +323,7 @@ fun HomeGrid(
                             metrics = metrics,
                             landscape = landscape,
                             subgridStep = subgridStep,
-                            viewportHpx = viewportHpx,
+                            getViewportHpx = { viewportHpxState.value },
                             getVpOrigin = { vpOrigin },
                             scrollState = scrollState,
                             hScroll = hScroll,
@@ -336,10 +337,10 @@ fun HomeGrid(
                             wState = wState,
                             dragLastCand = dragLastCand,
                             latestItemPositions = latestItemPositions,
-                            overTrash = ::overTrash,
-                            displaceOnDrop = ::displaceOnDrop,
-                            onEmptyLongPress = onEmptyLongPress,
-                            onWidgetsChanged = onWidgetsChanged
+                            overTrash = { x, y -> overTrashState.value(x, y) },
+                            displaceOnDrop = { id, g -> displaceOnDropState.value(id, g) },
+                            onEmptyLongPress = { onEmptyLongPressState.value() },
+                            onWidgetsChanged = { onWidgetsChangedState.value() }
                         )
             ) {
                 Box(Modifier.fillMaxWidth().height(canvasHeight)) {
@@ -408,7 +409,7 @@ fun HomeGrid(
                     subgridStep = subgridStep,
                     pendingNewWidget = pendingNewWidget,
                     viewportHpx = viewportHpx,
-                    vpOrigin = vpOrigin,
+                    getRootOrigin = { rootOrigin },
                     scrollState = scrollState,
                     hScroll = hScroll,
                     pageCountState = pageCountState,
@@ -439,7 +440,7 @@ fun HomeGrid(
                 lockedMenuWidget = lockedMenuWidget,
                 editingWidget = editingWidget,
                 lockTick = lockTick,
-                hasDraggingIcon = dragPositions.isNotEmpty() || pendingDrag,
+                hasDraggingIcon = dragPositions.isNotEmpty() || pendingDrag || draggingWidget != null,
                 dragOverTrash = dragOverTrash,
                 pendingGridUndo = pendingGridUndo,
                 pendingUndo = pendingUndo,

@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -48,7 +47,7 @@ internal fun HomeGridPendingWidgetLayer(
     subgridStep: Int,
     pendingNewWidget: Int?,
     viewportHpx: Float,
-    vpOrigin: Offset,
+    getRootOrigin: () -> Offset,
     scrollState: ScrollState,
     hScroll: ScrollState,
     pageCountState: androidx.compose.runtime.State<Int>,
@@ -68,8 +67,6 @@ internal fun HomeGridPendingWidgetLayer(
 
     var editingWidget by wState.editingWidgetState
     var pendingLocal by wState.pendingLocalState
-    var pendingUndo by wState.pendingUndoState
-    var undoDeletedGrid by wState.undoDeletedGridState
     var dragOverTrash by wState.dragOverTrashState
     var widgetTouchActive by wState.widgetTouchActiveState
     var pendingRect by wState.pendingRectState
@@ -171,9 +168,10 @@ internal fun HomeGridPendingWidgetLayer(
                                             accY = rc.y - startRootPt.y
                                             dragOverTrash = overTrash(rc.x, rc.y)
                                             // 画面端でホームを自動スクロール（3系統共通ヘルパー）
+                                            val rOrigin = getRootOrigin()
                                             autoScrollOnEdge(
-                                                vx = rc.x - vpOrigin.x - hScroll.value,
-                                                vy = rc.y - vpOrigin.y,
+                                                vx = rc.x - rOrigin.x,
+                                                vy = rc.y - rOrigin.y,
                                                 pageWpx = pageWpx,
                                                 viewportHpx = viewportHpx,
                                                 density = density,

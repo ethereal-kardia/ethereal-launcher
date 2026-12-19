@@ -4,19 +4,14 @@ import android.content.Context
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 import kotlinx.coroutines.withTimeoutOrNull
 
 
@@ -30,7 +25,7 @@ internal fun Modifier.homeGridCanvasGestures(
     metrics: HomeGridMetrics,
     landscape: Boolean,
     subgridStep: Int,
-    viewportHpx: Float,
+    getViewportHpx: () -> Float,
     getVpOrigin: () -> Offset,
     scrollState: ScrollState,
     hScroll: ScrollState,
@@ -62,8 +57,6 @@ internal fun Modifier.homeGridCanvasGestures(
 
     var editingWidget by wState.editingWidgetState
     var pendingGridUndo by wState.pendingGridUndoState
-    var pendingUndo by wState.pendingUndoState
-    var undoDeletedGrid by wState.undoDeletedGridState
     var dragOverTrash by wState.dragOverTrashState
     var draggingWidget by wState.draggingWidgetState
     var dragConflictWidget by wState.dragConflictWidgetState
@@ -96,7 +89,6 @@ internal fun Modifier.homeGridCanvasGestures(
                 // 長押し判定は WidgetTouchShield(Android側)が担う（ウィジェット自身がDOWNを消費しても検知できる）。
                 // シールドが長押しを検知したら draggingWidget が立つので、ここで指に追従して移動＆スクロール抑止。
                 val wid = hitId
-                val edgePx = 72f * density
                 var dragOwned = false
                 var widgetAddedPage = false
                 var finishedCleanly = false
@@ -111,7 +103,7 @@ internal fun Modifier.homeGridCanvasGestures(
                         // 画面端に近づいたら自動スクロール（位置計算はコンテンツ座標で行う）
                         val vy = c.position.y - scrollState.value
                         val vx = c.position.x - hScroll.value
-                        val vh = size.height.toFloat()
+                        val vh = getViewportHpx()
                         val overNowW = overTrash(getVpOrigin().x + c.position.x, getVpOrigin().y + c.position.y - scrollState.value)
                         if (overNowW && !dragOverTrash) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                         dragOverTrash = overNowW
@@ -215,7 +207,7 @@ internal fun Modifier.homeGridCanvasGestures(
                         if (!c.pressed) break
                         val single = ev.changes.count { it.pressed } == 1
                         if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
-                            val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
+                            val pr = (-totalY / (getViewportHpx().coerceAtLeast(1f) * 0.30f)).coerceIn(0f, 1f)
                             if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
                                 drawerPullLast = pr
                                 drawerPullCb.value(pr)
@@ -279,7 +271,7 @@ internal fun Modifier.homeGridCanvasGestures(
                             if (!c.pressed) break
                             val single = ev.changes.count { it.pressed } == 1
                             if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
-                                val pr = (-totalY / (viewportHpx * 0.30f)).coerceIn(0f, 1f)
+                                val pr = (-totalY / (getViewportHpx().coerceAtLeast(1f) * 0.30f)).coerceIn(0f, 1f)
                                 if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
                                     drawerPullLast = pr
                                     drawerPullCb.value(pr)

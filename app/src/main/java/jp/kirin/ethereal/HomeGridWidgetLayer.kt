@@ -52,7 +52,7 @@ internal fun HomeGridWidgetLayer(
     subgridStep: Int,
     pendingNewWidget: Int?,
     viewportHpx: Float,
-    vpOrigin: Offset,
+    getRootOrigin: () -> Offset,
     scrollState: ScrollState,
     hScroll: ScrollState,
     pageCountState: androidx.compose.runtime.State<Int>,
@@ -267,7 +267,7 @@ internal fun HomeGridWidgetLayer(
                                     val vpY = ((latestRects[id]?.row ?: st.row) * unitHpx) + startOff.y + accY - scrollState.value
                                     dragOverTrash = overTrash(startRoot.x + startOff.x + accX, startRoot.y + startOff.y + accY)
                                     autoScrollOnEdge(
-                                        vx = rc?.let { it.x - vpOrigin.x - hScroll.value },
+                                        vx = rc?.let { it.x - getRootOrigin().x },
                                         vy = vpY,
                                         pageWpx = pageWpx,
                                         viewportHpx = viewportHpx,
@@ -418,7 +418,7 @@ internal fun HomeGridWidgetLayer(
         subgridStep = subgridStep,
         pendingNewWidget = pendingNewWidget,
         viewportHpx = viewportHpx,
-        vpOrigin = vpOrigin,
+        getRootOrigin = getRootOrigin,
         scrollState = scrollState,
         hScroll = hScroll,
         pageCountState = pageCountState,

@@ -15,7 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -29,9 +29,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -97,6 +95,21 @@ internal fun HomeGridItemLayer(
     fun cellColXdp(col: Int): Float = metrics.cellColXdp(col)
     fun cellColXpx(col: Int): Float = metrics.cellColXpx(col)
 
+    val rootOriginState = rememberUpdatedState(rootOrigin)
+    val rootSizeState = rememberUpdatedState(rootSize)
+    val overTrashState = rememberUpdatedState(overTrash)
+    val getDragOverTrashState = rememberUpdatedState(getDragOverTrash)
+    val onDragOverTrashChangeState = rememberUpdatedState(onDragOverTrashChange)
+    val onPressedKeyChangeState = rememberUpdatedState(onPressedKeyChange)
+    val onAppClickState = rememberUpdatedState(onAppClick)
+    val onAppLongPressState = rememberUpdatedState(onAppLongPress)
+    val onFolderClickState = rememberUpdatedState(onFolderClick)
+    val onDockHoverState = rememberUpdatedState(onDockHover)
+    val onAddToDockState = rememberUpdatedState(onAddToDock)
+    val onRemoveHomeAppState = rememberUpdatedState(onRemoveHomeApp)
+    val onRemoveHomeFolderState = rememberUpdatedState(onRemoveHomeFolder)
+    val onDropOnItemState = rememberUpdatedState(onDropOnItem)
+
     LaunchedEffect(placements) {
         val active = placements.mapTo(HashSet()) { it.second }
         cellCoords.keys.retainAll(active)
@@ -105,18 +118,19 @@ internal fun HomeGridItemLayer(
 
     placements.forEach { (item, itemKey, pos) ->
         key(itemKey) {
+        val itemState = rememberUpdatedState(item)
         val col = pos[0]
         val row = pos[1]
         val onTap: () -> Unit = {
-            when (item) {
-                is GridItem.AppItem -> onAppClick(item.app)
-                is GridItem.FolderItem -> onFolderClick(item.scope, item.folder)
+            when (val curItem = itemState.value) {
+                is GridItem.AppItem -> onAppClickState.value(curItem.app)
+                is GridItem.FolderItem -> onFolderClickState.value(curItem.scope, curItem.folder)
             }
         }
         val onLong: () -> Unit = {
-            when (item) {
-                is GridItem.AppItem -> onAppLongPress(item.app)
-                is GridItem.FolderItem -> onFolderClick(item.scope, item.folder)
+            when (val curItem = itemState.value) {
+                is GridItem.AppItem -> onAppLongPressState.value(curItem.app)
+                is GridItem.FolderItem -> onFolderClickState.value(curItem.scope, curItem.folder)
             }
         }
         val lifted = dragPositions.containsKey(itemKey)
@@ -167,7 +181,7 @@ internal fun HomeGridItemLayer(
                 .pointerInput(itemKey, cellWpx, cellHpx, landscape, columns, dockBounds) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        onPressedKeyChange(itemKey)
+                        onPressedKeyChangeState.value(itemKey)
                         var overDockNow = false
                         try {
                         val longPress = awaitLongPressOrCancellation(down.id)
@@ -179,7 +193,7 @@ internal fun HomeGridItemLayer(
                             val startPos = dragPositions[itemKey] ?: latestItemPositions[itemKey]
                             if (startPos == null) return@awaitEachGesture
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onDragOverTrashChange(false)
+                            onDragOverTrashChangeState.value(false)
                             dragPositions[itemKey] = startPos
                             var accX = 0f
                             var accY = 0f
@@ -205,19 +219,22 @@ internal fun HomeGridItemLayer(
                                 val fingerY = fp?.y ?: ((cellOrigins[itemKey]?.y ?: 0f) + c.position.y)
                                 accX = fingerX - startRootX
                                 accY = fingerY - startRootY
-                                val overNow = overTrash(fingerX, fingerY)
-                                if (overNow && !getDragOverTrash()) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onDragOverTrashChange(overNow)
+                                val overNow = overTrashState.value(fingerX, fingerY)
+                                if (overNow && !getDragOverTrashState.value()) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onDragOverTrashChangeState.value(overNow)
+                                val curItemNow = itemState.value
                                 // ドックの上に来たらドックへ追加できる（アイコンだけ・Nova風）
-                                val dockHit = !overNow && item is GridItem.AppItem && dockBounds?.contains(Offset(fingerX, fingerY)) == true
+                                val dockHit = !overNow && curItemNow is GridItem.AppItem && dockBounds?.contains(Offset(fingerX, fingerY)) == true
                                 if (dockHit != overDockNow) {
                                     if (dockHit) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onDockHover(dockHit)
+                                    onDockHoverState.value(dockHit)
                                     overDockNow = dockHit
                                 }
                                 val edge = 80f * density
-                                val rightX = rootOrigin.x + rootSize.width - edge
-                                val leftX = rootOrigin.x + edge
+                                val rOrigin = rootOriginState.value
+                                val rSize = rootSizeState.value
+                                val rightX = rOrigin.x + rSize.width - edge
+                                val leftX = rOrigin.x + edge
                                 // 端に1回入るごとに1ページだけ送る（端をなぞり続けても連続で飛ばないように）
                                 if (fingerX > rightX && shownPage < pageCountState.value - 1) {
                                     if (edgeArmed) { edgeArmed = false; shownPage++; pageShift++ }
@@ -254,34 +271,33 @@ internal fun HomeGridItemLayer(
                                 c0 to r0
                             }
                             dragFree.remove(itemKey)
-                            val droppedOnTrash = getDragOverTrash()
-                            onDragOverTrashChange(false)
-                            val droppedOnDock = overDockNow && !droppedOnTrash && item is GridItem.AppItem
-                            if (overDockNow) onDockHover(false)
+                            val curItemEnd = itemState.value
+                            val droppedOnTrash = getDragOverTrashState.value()
+                            onDragOverTrashChangeState.value(false)
+                            val droppedOnDock = overDockNow && !droppedOnTrash && curItemEnd is GridItem.AppItem
+                            if (overDockNow) onDockHoverState.value(false)
                             if (!moved) {
                                 dragPositions.remove(itemKey)
                                 onLong()
                             } else if (droppedOnDock) {
                                 // ドックの上にドロップ→ホームから外してドックへ追加
                                 dragPositions.remove(itemKey)
-                                HomeLayoutStore.clear(ctx, itemKey, landscape)
-                                HomeLayoutStore.clear(ctx, itemKey, !landscape)
-                                onAddToDock((item as GridItem.AppItem).app.component.flattenToString())
+                                HomeLayoutStore.clearBoth(ctx, itemKey)
+                                onAddToDockState.value((curItemEnd as GridItem.AppItem).app.component.flattenToString())
                             } else if (droppedOnTrash) {
                                 // ゴミ箱へドロップ→ホームから外す（Nova風）
                                 dragPositions.remove(itemKey)
                                 HomeLayoutStore.clearBoth(ctx, itemKey)
-                                when (item) {
-                                    is GridItem.AppItem -> onRemoveHomeApp(item.app.component.flattenToString())
-                                    is GridItem.FolderItem -> onRemoveHomeFolder(item.folder.id)
+                                when (curItemEnd) {
+                                    is GridItem.AppItem -> onRemoveHomeAppState.value(curItemEnd.app.component.flattenToString())
+                                    is GridItem.FolderItem -> onRemoveHomeFolderState.value(curItemEnd.folder.id)
                                 }
-                            } else if (item is GridItem.AppItem && latestItemPositions.entries.any { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:")) }) {
+                            } else if (curItemEnd is GridItem.AppItem && latestItemPositions.entries.any { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:")) }) {
                                 // 別のアイコンの上にドロップ→フォルダ作成 / フォルダなら中へ追加（Nova風）
                                 val target = latestItemPositions.entries.firstOrNull { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:")) }?.key ?: ""
                                 dragPositions.remove(itemKey)
-                                HomeLayoutStore.clear(ctx, itemKey, landscape)
-                                HomeLayoutStore.clear(ctx, itemKey, !landscape)
-                                onDropOnItem(item.app.component.flattenToString(), target)
+                                HomeLayoutStore.clearBoth(ctx, itemKey)
+                                onDropOnItemState.value(curItemEnd.app.component.flattenToString(), target)
                             } else {
                                 // アイコンはセル単位位置。ウィジェットのサブ単位矩形と重なるか（セルが矩形に重なるか）
                                 val isBusy: (Pair<Int, Int>) -> Boolean = { cc ->
@@ -316,11 +332,11 @@ internal fun HomeGridItemLayer(
                             }
                         }
                         } finally {
-                            onPressedKeyChange(null)
+                            onPressedKeyChangeState.value(null)
                             dragPositions.remove(itemKey)
                             dragFree.remove(itemKey)
-                            onDragOverTrashChange(false)
-                            if (overDockNow) onDockHover(false)
+                            onDragOverTrashChangeState.value(false)
+                            if (overDockNow) onDockHoverState.value(false)
                         }
                     }
                 },

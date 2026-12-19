@@ -293,6 +293,7 @@ class WidgetHostManager(private val context: Context) {
 
     /** 未配置フローティングからホームへ配置確定した直後に提供元へ更新ブロードキャストを送り、RemoteViewsAdapter の再バインドを促す */
     fun refreshWidget(id: Int) {
+        if (id in hidden || id !in ids) return
         val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return
         runCatching {
             val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
