@@ -5,6 +5,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -24,6 +29,54 @@ data class AppEntry(
 )
 
 object AppRepository {
+    /** ホーム・ドック・ドロワーで通常アプリと同じように配置できる「アプリ一覧」仮想アイコン */
+    val DRAWER_ACTION_COMPONENT: ComponentName = ComponentName("jp.kirin.ethereal", "action.Drawer")
+    val DRAWER_ACTION_KEY: String = DRAWER_ACTION_COMPONENT.flattenToString()
+
+    fun isDrawerAction(entry: AppEntry): Boolean = entry.component == DRAWER_ACTION_COMPONENT
+    fun isDrawerActionKey(key: String): Boolean = key == DRAWER_ACTION_KEY
+
+    private val drawerActionDrawable: Drawable by lazy {
+        object : Drawable() {
+            private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(215, 28, 36, 44)
+                style = Paint.Style.FILL
+            }
+            private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(120, 255, 255, 255)
+                style = Paint.Style.STROKE
+            }
+            private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                style = Paint.Style.FILL
+            }
+            override fun draw(canvas: Canvas) {
+                val b = bounds
+                val w = b.width().toFloat().coerceAtLeast(1f)
+                val h = b.height().toFloat().coerceAtLeast(1f)
+                val cx = b.exactCenterX()
+                val cy = b.exactCenterY()
+                val r = minOf(w, h) * 0.46f
+                canvas.drawCircle(cx, cy, r, bgPaint)
+                ringPaint.strokeWidth = r * 0.06f
+                canvas.drawCircle(cx, cy, r - ringPaint.strokeWidth * 0.5f, ringPaint)
+                val step = r * 0.42f
+                val dotR = r * 0.11f
+                for (row in -1..1) {
+                    for (col in -1..1) {
+                        canvas.drawCircle(cx + col * step, cy + row * step, dotR, dotPaint)
+                    }
+                }
+            }
+            override fun setAlpha(alpha: Int) { bgPaint.alpha = alpha; dotPaint.alpha = alpha }
+            override fun setColorFilter(colorFilter: ColorFilter?) { dotPaint.colorFilter = colorFilter }
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+            override fun getIntrinsicWidth(): Int = 128
+            override fun getIntrinsicHeight(): Int = 128
+        }
+    }
+
     /** 前回の結果。onResume ごとにアイコンを再デコード＆全リスト再コンポーズしないよう使い回す */
     private var cached: List<AppEntry> = emptyList()
 
@@ -46,8 +99,11 @@ object AppRepository {
         val resolveInfos = pm.queryIntentActivities(intent, 0)
         val old = cached.associateBy { it.component }
 
+        val drawerEntry = old[DRAWER_ACTION_COMPONENT]
+            ?: AppEntry("アプリ一覧", DRAWER_ACTION_COMPONENT, drawerActionDrawable)
+
         // Filter out self-app and sort by label
-        val appEntries = resolveInfos
+        val appEntries = (resolveInfos
             .filter { it.activityInfo.packageName != context.packageName }
             .map { ri ->
                 val label = ri.loadLabel(pm).toString()
@@ -56,7 +112,7 @@ object AppRepository {
                 // 同じアプリなら前回の AppEntry（Drawable インスタンス）を使い回して再デコードを防ぐ
                 if (prev != null && prev.label == label) prev
                 else AppEntry(label, component, ri.loadIcon(pm))
-            }
+            } + drawerEntry)
             .sortedWith(compareBy(Collator.getInstance(Locale.JAPAN)) { it.label })
 
         cached = appEntries
@@ -90,6 +146,7 @@ object AppRepository {
 
     /** アプリを起動。sourceView/sourceBounds があればアイコン位置からのスケール展開トランジションを適用する */
     fun launch(context: Context, entry: AppEntry, sourceView: View? = null, sourceBounds: Rect? = null) {
+        if (isDrawerAction(entry)) return
         RecentStore.record(context, entry.component.flattenToString())
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
@@ -132,6 +189,7 @@ object AppRepository {
 
     /** ACTION_APPLICATION_DETAILS_SETTINGS + Uri.fromParts("package", packageName, null) でアプリ情報画面へ */
     fun openAppInfo(context: Context, entry: AppEntry) {
+        if (isDrawerAction(entry)) return
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = android.net.Uri.fromParts("package", entry.component.packageName, null)
         }
@@ -144,6 +202,7 @@ object AppRepository {
 
     /** Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)) でアンインストール確認ダイアログ */
     fun uninstall(context: Context, entry: AppEntry) {
+        if (isDrawerAction(entry)) return
         val intent = Intent(Intent.ACTION_DELETE).apply {
             data = android.net.Uri.fromParts("package", entry.component.packageName, null)
         }

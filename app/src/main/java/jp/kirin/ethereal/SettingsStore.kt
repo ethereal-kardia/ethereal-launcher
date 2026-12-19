@@ -66,6 +66,7 @@ object SettingsStore {
     private const val KEY_SYSTEM_BAR_STYLE = "system_bar_style"
     private const val KEY_DRAWER_BTN_POS = "drawer_btn_pos"
     private const val KEY_DRAWER_BTN_POS_LANDSCAPE = "drawer_btn_pos_landscape"
+    private const val KEY_DRAWER_ICON_SEEDED = "drawer_icon_seeded"
 
     private fun orientedKey(base: String, landscape: Boolean): String =
         if (landscape) "${base}_landscape" else base
@@ -446,6 +447,18 @@ object SettingsStore {
         val key = if (landscape) KEY_DRAWER_BTN_POS_LANDSCAPE else KEY_DRAWER_BTN_POS
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit().putString(key, serializeNormalizedPos(xFrac, yFrac)).apply()
+    }
+
+    /** アプリアイコン型の「アプリ一覧」を初回のみホームへ自動配置したかどうか */
+    fun drawerIconSeeded(ctx: Context): Boolean =
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .safeBool(KEY_DRAWER_ICON_SEEDED, false)
+
+    fun setDrawerIconSeeded(ctx: Context, seeded: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DRAWER_ICON_SEEDED, seeded)
+            .apply()
     }
 
     // 型違いの壊れたバックアップ値で ClassCastException 起動クラッシュループになるのを防ぐ安全アクセサ

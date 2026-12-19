@@ -350,7 +350,7 @@ fun HomeContent(
                     onNewWidgetPlaced = onNewWidgetPlaced,
                     onCancelNewWidget = onCancelNewWidget,
                     layoutResetTick = layoutResetTick,
-                    onAppClick = { AppRepository.launch(ctx, it) },
+                    onAppClick = { if (AppRepository.isDrawerAction(it)) onOpenDrawer() else AppRepository.launch(ctx, it) },
                     onAppLongPress = onLongPress,
                     onFolderClick = { sc, f -> onOpenFolder(sc, f) },
                     onRemoveWidget = onRemoveWidget,
@@ -371,8 +371,6 @@ fun HomeContent(
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 )
             }
-            // ドロワーを開くボタン（長押しドラッグで画面上の好きな位置へ自由配置）
-            MovableDrawerButton(ctx = ctx, landscape = landscape, onOpenDrawer = onOpenDrawer)
         }
     }
     // ドック（片側に配置。長押しドラッグで太さ変更、設定で縦/横の位置を別々に選べる）
@@ -413,7 +411,7 @@ fun HomeContent(
             }
         },
         highlight = dockHover || externalDockHover,
-        onLaunch = { AppRepository.launch(ctx, it) },
+        onLaunch = { if (AppRepository.isDrawerAction(it)) onOpenDrawer() else AppRepository.launch(ctx, it) },
         onOpenDrawer = swipeOpenDrawer,
         onDrawerPull = swipeDrawerPull,
         modifier = Modifier

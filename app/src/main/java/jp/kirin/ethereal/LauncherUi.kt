@@ -123,6 +123,16 @@ fun EtherealApp(
     // ホーム固定アプリ（初期状態は空。ドロワーから追加したアプリだけ並ぶ）
     val favTickState = remember { mutableIntStateOf(0) }; var favTick by favTickState
     val favKeys = remember(favTick) { Favorites.list(activity) }
+    LaunchedEffect(Unit) {
+        if (!SettingsStore.drawerIconSeeded(activity)) {
+            SettingsStore.setDrawerIconSeeded(activity, true)
+            val key = AppRepository.DRAWER_ACTION_KEY
+            if (!Favorites.list(activity).contains(key) && !DockStore.list(activity).contains(key)) {
+                Favorites.setFavorite(activity, key, true)
+                favTick++
+            }
+        }
+    }
     // ドックから引き出したアイコンの着地リクエスト（ホーム側で指の位置に着地させる）
     var homeDrop by remember { mutableStateOf<HomeDropRequest?>(null) }
     var homeDropSerial by remember { mutableIntStateOf(0) }

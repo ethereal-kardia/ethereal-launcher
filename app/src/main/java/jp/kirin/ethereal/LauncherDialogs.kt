@@ -405,12 +405,17 @@ internal fun LauncherDialogs(
                     openFolderRef = null
                 },
                 onLaunch = { app ->
-                    AppRepository.launch(activity, app)
-                    openFolderRef = null
-                    if (sc == "drawer") {
-                        drawerOpen = false
-                        query = ""
-                        drawerEdit = false
+                    if (AppRepository.isDrawerAction(app)) {
+                        openFolderRef = null
+                        drawerOpen = true
+                    } else {
+                        AppRepository.launch(activity, app)
+                        if (sc == "drawer") {
+                            drawerOpen = false
+                            query = ""
+                            drawerEdit = false
+                        }
+                        openFolderRef = null
                     }
                 },
                 onAppLongPress = { openFolderRef = null; selected = SelectedApp(it, sc) },
