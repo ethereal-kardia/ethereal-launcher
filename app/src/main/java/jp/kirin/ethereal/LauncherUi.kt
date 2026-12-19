@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +57,11 @@ fun EtherealApp(
     // 縦向き/横向きでレイアウトプロファイル（列数・行数・アイコンサイズ・ページ数・ドック等）を完全独立保存する
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val settings = rememberLauncherSettingsState(activity, landscape)
+    // ドロワー表示中は暗背景固定のため白アイコン、ホームではユーザー設定（白/黒/自動）を即反映
+    LaunchedEffect(settings.systemBarStyle, drawerOpen) {
+        val effectiveBar = if (drawerOpen) SettingsStore.SYSTEM_BAR_LIGHT_ICONS else settings.systemBarStyle
+        (activity as? MainActivity)?.applySystemBarStyle(effectiveBar)
+    }
     val dockTickState = remember { mutableIntStateOf(0) }; var dockTick by dockTickState
     val dockKeys = remember(dockTick) { DockStore.list(activity) }
     val dockPickerOpenState = remember { mutableStateOf(false) }; var dockPickerOpen by dockPickerOpenState
@@ -153,8 +157,9 @@ fun EtherealApp(
     }
 
     // Backキー: 一番上のレイヤーから順に閉じる（ドロワーを開いたままアプリから出ないように）
-    BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || dockPickerOpen || openFolderRef != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || selected != null || drawerEdit || drawerOpen) {
+    BackHandler(enabled = confirmResetLayout || settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || dockPickerOpen || openFolderRef != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || selected != null || drawerEdit || drawerOpen) {
         when {
+            confirmResetLayout -> confirmResetLayout = false
             settingsOpen -> settingsOpen = false
             pickerOpen -> pickerOpen = false
             hiddenDialogOpen -> hiddenDialogOpen = false
@@ -165,14 +170,8 @@ fun EtherealApp(
             pickAppsForFolder != null -> pickAppsForFolder = null
             folderNamePending != null -> folderNamePending = null
             selected != null -> selected = null
-            drawerEdit -> {
-                drawerEdit = false
-                editSelected = emptySet()
-            }
-            else -> {
-                drawerOpen = false
-                query = ""
-            }
+            drawerEdit -> { drawerEdit = false; editSelected = emptySet() }
+            else -> { drawerOpen = false; query = "" }
         }
     }
 
@@ -231,22 +230,11 @@ fun EtherealApp(
 
     LaunchedEffect(homeReset) {
         if (homeReset > 0) {
-            drawerOpen = false
-            drawerFocusSearch = false
-            query = ""
-            selected = null
-            drawerEdit = false
-            editSelected = emptySet()
-            settingsOpen = false
-            homeMenuOpen = false
-            pickerOpen = false
-            hiddenDialogOpen = false
-            dockPickerOpen = false
-            openFolderRef = null
-            assignTarget = null
-            pickAppsForFolder = null
-            folderNamePending = null
-            confirmResetLayout = false
+            drawerOpen = false; drawerFocusSearch = false; query = ""; selected = null
+            drawerEdit = false; editSelected = emptySet(); settingsOpen = false; homeMenuOpen = false
+            pickerOpen = false; hiddenDialogOpen = false; dockPickerOpen = false
+            openFolderRef = null; assignTarget = null; pickAppsForFolder = null
+            folderNamePending = null; confirmResetLayout = false
         }
     }
 
@@ -305,10 +293,8 @@ fun EtherealApp(
                         openFolderRef = "home" to created.id
                         posPortrait?.let { HomeLayoutStore.setPosition(activity, "folder:${created.id}", it.first, it.second, false) }
                         posLandscape?.let { HomeLayoutStore.setPosition(activity, "folder:${created.id}", it.first, it.second, true) }
-                        HomeLayoutStore.clear(activity, "app:$draggedKey", landscape)
-                        HomeLayoutStore.clear(activity, "app:$draggedKey", !landscape)
-                        HomeLayoutStore.clear(activity, "app:$targetKey", landscape)
-                        HomeLayoutStore.clear(activity, "app:$targetKey", !landscape)
+                        HomeLayoutStore.clearBoth(activity, "app:$draggedKey")
+                        HomeLayoutStore.clearBoth(activity, "app:$targetKey")
                     }
                 }
                 favTick++
@@ -319,8 +305,7 @@ fun EtherealApp(
                 Favorites.setFavorite(activity, key, false)
                 FolderStore.removeKeyFromAll(activity, "home", key)
                 DockStore.setInDock(activity, key, true)
-                HomeLayoutStore.clear(activity, "app:$key", landscape)
-                HomeLayoutStore.clear(activity, "app:$key", !landscape)
+                HomeLayoutStore.clearBoth(activity, "app:$key")
                 dockTick++
                 favTick++
                 folderTick++
@@ -461,8 +446,7 @@ fun EtherealApp(
                 Favorites.setFavorite(activity, key, true)
                 FolderStore.removeKeyFromAll(activity, "home", key)
                 // 保存済みの位置を消して、離した位置に置かれるようにする
-                HomeLayoutStore.clear(activity, "app:$key", landscape)
-                HomeLayoutStore.clear(activity, "app:$key", !landscape)
+                HomeLayoutStore.clearBoth(activity, "app:$key")
                 homeDropSerial += 1
                 homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
                 favTick++

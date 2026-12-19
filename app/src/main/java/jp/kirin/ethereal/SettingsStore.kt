@@ -32,6 +32,9 @@ object SettingsStore {
     const val MIN_DOCK_THICKNESS = 56
     const val MAX_DOCK_THICKNESS = 420
     const val DEFAULT_DOCK_THICKNESS = 0 // 0 = 段数から自動
+    const val SYSTEM_BAR_LIGHT_ICONS = 0 // 白アイコン（暗い壁紙向け・既定）
+    const val SYSTEM_BAR_DARK_ICONS = 1  // 黒アイコン（明るい壁紙向け）
+    const val SYSTEM_BAR_AUTO = 2        // システムテーマ追従
 
     private const val KEY_GRID_COLUMNS = "grid_columns"
     private const val KEY_GRID_ROWS = "grid_rows"
@@ -55,6 +58,7 @@ object SettingsStore {
     private const val KEY_DRAWER_SWIPE = "drawer_swipe"
     private const val KEY_DRAWER_SORT_ALPHA = "drawer_sort_alpha"
     private const val KEY_DRAWER_RECENT = "drawer_recent"
+    private const val KEY_SYSTEM_BAR_STYLE = "system_bar_style"
 
     private fun orientedKey(base: String, landscape: Boolean): String =
         if (landscape) "${base}_landscape" else base
@@ -374,6 +378,24 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_DOCK_SCROLL_WITH, v)
+            .apply()
+    }
+
+    internal fun sanitizeSystemBarStyle(v: Int): Int =
+        if (v in SYSTEM_BAR_LIGHT_ICONS..SYSTEM_BAR_AUTO) v else SYSTEM_BAR_LIGHT_ICONS
+
+    /** ステータスバー/ナビバーの文字・アイコン色（0=白固定, 1=黒固定, 2=自動） */
+    fun systemBarStyle(ctx: Context): Int {
+        return sanitizeSystemBarStyle(
+            ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+                .safeInt(KEY_SYSTEM_BAR_STYLE, SYSTEM_BAR_LIGHT_ICONS)
+        )
+    }
+
+    fun setSystemBarStyle(ctx: Context, style: Int) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_SYSTEM_BAR_STYLE, sanitizeSystemBarStyle(style))
             .apply()
     }
 

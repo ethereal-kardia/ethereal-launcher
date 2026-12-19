@@ -21,10 +21,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,91 +31,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.Stable
-
-/**
- * HomeGrid と HomeGridWidgetLayer 間で共有するウィジェット編集・ドラッグ・未配置状態ホルダー。
- * editingWidgetState / pendingLocalState は画面回転維持のため rememberSaveable から注入する。
- */
-@Stable
-internal class HomeGridWidgetState(
-    val editingWidgetState: MutableState<Int?>,
-    val pendingLocalState: MutableState<Int?>,
-    val pendingGridUndoState: MutableState<GridUndo?>,
-    val pendingUndoState: MutableState<Int?>,
-    val undoDeletedGridState: MutableState<Pair<Int, WidgetGrid>?>,
-    val dragOverTrashState: MutableState<Boolean>,
-    val draggingWidgetState: MutableState<Int?>,
-    val widgetTouchActiveState: MutableState<Boolean>,
-    val dragConflictWidgetState: MutableState<Int?>,
-    val dragConflictPartnerState: MutableState<Int?>,
-    val lockedMenuWidgetState: MutableState<Int?>,
-    val resizingWidgetState: MutableState<Int?>,
-    val pendingRectState: MutableState<WidgetGrid?>,
-    val pendingFreeState: MutableState<Offset>,
-    val pendingDragState: MutableState<Boolean>,
-    val pendingConflictState: MutableState<Int?>,
-    val pendingCandState: MutableState<WidgetGrid?>,
-    val pendingCoordsState: MutableState<androidx.compose.ui.layout.LayoutCoordinates?>,
-    val dragRects: MutableMap<Int, WidgetGrid>,
-    val dragFreeW: MutableMap<Int, Offset>,
-    val shieldStartRects: MutableMap<Int, WidgetGrid>,
-    val widgetRootOrigin: MutableMap<Int, Offset>,
-    val widgetCoords: MutableMap<Int, androidx.compose.ui.layout.LayoutCoordinates>,
-    val latestRects: Map<Int, WidgetGrid>,
-    val latestColumns: IntArray,
-    val iconCells: Set<Long>
-)
-
-@Composable
-internal fun rememberHomeGridWidgetState(
-    latestRects: MutableMap<Int, WidgetGrid>,
-    latestColumns: IntArray,
-    iconCells: HashSet<Long>
-): HomeGridWidgetState {
-    val editingWidgetState = rememberSaveable { mutableStateOf<Int?>(null) }
-    val pendingLocalState = rememberSaveable { mutableStateOf<Int?>(null) }
-    val pendingGridUndoState = remember { mutableStateOf<GridUndo?>(null) }
-    val pendingUndoState = remember { mutableStateOf<Int?>(null) }
-    val undoDeletedGridState = remember { mutableStateOf<Pair<Int, WidgetGrid>?>(null) }
-    val dragOverTrashState = remember { mutableStateOf(false) }
-    val draggingWidgetState = remember { mutableStateOf<Int?>(null) }
-    val widgetTouchActiveState = remember { mutableStateOf(false) }
-    val dragConflictWidgetState = remember { mutableStateOf<Int?>(null) }
-    val dragConflictPartnerState = remember { mutableStateOf<Int?>(null) }
-    val lockedMenuWidgetState = remember { mutableStateOf<Int?>(null) }
-    val resizingWidgetState = remember { mutableStateOf<Int?>(null) }
-    val pendingRectState = remember { mutableStateOf<WidgetGrid?>(null) }
-    val pendingFreeState = remember { mutableStateOf(Offset.Zero) }
-    val pendingDragState = remember { mutableStateOf(false) }
-    val pendingConflictState = remember { mutableStateOf<Int?>(null) }
-    val pendingCandState = remember { mutableStateOf<WidgetGrid?>(null) }
-    val pendingCoordsState = remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-    val dragRects = remember { mutableStateMapOf<Int, WidgetGrid>() }
-    val dragFreeW = remember { mutableStateMapOf<Int, Offset>() }
-    val shieldStartRects = remember { mutableMapOf<Int, WidgetGrid>() }
-    val widgetRootOrigin = remember { mutableStateMapOf<Int, Offset>() }
-    val widgetCoords = remember { mutableStateMapOf<Int, androidx.compose.ui.layout.LayoutCoordinates>() }
-    return remember {
-        HomeGridWidgetState(
-            editingWidgetState, pendingLocalState, pendingGridUndoState, pendingUndoState,
-            undoDeletedGridState, dragOverTrashState, draggingWidgetState, widgetTouchActiveState,
-            dragConflictWidgetState, dragConflictPartnerState, lockedMenuWidgetState, resizingWidgetState,
-            pendingRectState, pendingFreeState, pendingDragState, pendingConflictState,
-            pendingCandState, pendingCoordsState, dragRects, dragFreeW, shieldStartRects,
-            widgetRootOrigin, widgetCoords, latestRects, latestColumns, iconCells
-        )
-    }
-}
 
 /**
  * ホームグリッドのウィジェット描画・編集モード（移動＋8方向リサイズ）・未配置ウィジェット浮遊配置レイヤー。
@@ -266,8 +183,8 @@ internal fun HomeGridWidgetLayer(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                // 長押しドラッグ中は枠線+位置チップだけ表示（タッチを奪わないよう pointerInput 無し）
-                if (draggingWidget == id) {
+                // 長押しドラッグ中は枠線+位置チップだけ表示（編集モード中は下のオーバーレイ側で表示するため二重描画を防ぐ）
+                if (draggingWidget == id && !editing) {
                     val borderColor = if (dragConflictWidget == id) Color(0xFFFF5252) else Color(0xFF7FE3EE)
                     Box(
                         Modifier.matchParentSize()

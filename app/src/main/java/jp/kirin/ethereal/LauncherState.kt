@@ -58,6 +58,8 @@ class LauncherSettingsState(
         private set
     var dockScrollWith by mutableStateOf(SettingsStore.dockScrollWithContent(ctx))
         private set
+    var systemBarStyle by mutableIntStateOf(SettingsStore.systemBarStyle(ctx))
+        private set
 
     /** バックアップ復元時などに全設定を SettingsStore から再読込する */
     fun reload() {
@@ -81,6 +83,7 @@ class LauncherSettingsState(
         dockPosPortrait = SettingsStore.dockPosPortrait(ctx)
         dockPosLandscape = SettingsStore.dockPosLandscape(ctx)
         dockScrollWith = SettingsStore.dockScrollWithContent(ctx)
+        systemBarStyle = SettingsStore.systemBarStyle(ctx)
     }
 
     fun updateColumns(v: Int) { columns = v; SettingsStore.setGridColumns(ctx, v, landscape) }
@@ -114,6 +117,7 @@ class LauncherSettingsState(
     fun updateDockPosPortrait(v: Int) { dockPosPortrait = v; SettingsStore.setDockPosPortrait(ctx, v) }
     fun updateDockPosLandscape(v: Int) { dockPosLandscape = v; SettingsStore.setDockPosLandscape(ctx, v) }
     fun updateDockScrollWith(v: Boolean) { dockScrollWith = v; SettingsStore.setDockScrollWithContent(ctx, v) }
+    fun updateSystemBarStyle(v: Int) { systemBarStyle = SettingsStore.sanitizeSystemBarStyle(v); SettingsStore.setSystemBarStyle(ctx, v) }
 }
 
 @Composable

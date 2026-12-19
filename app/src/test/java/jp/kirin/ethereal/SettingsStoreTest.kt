@@ -20,4 +20,13 @@ class SettingsStoreTest {
         assertEquals(SettingsStore.MAX_DOCK_THICKNESS, SettingsStore.sanitizeDockThickness(9999))
         assertEquals(80, SettingsStore.sanitizeDockThickness(80))
     }
+
+    @Test
+    fun sanitizeSystemBarStyle_acceptsValidAndFallsBackToLightIcons() {
+        assertEquals(SettingsStore.SYSTEM_BAR_LIGHT_ICONS, SettingsStore.sanitizeSystemBarStyle(SettingsStore.SYSTEM_BAR_LIGHT_ICONS))
+        assertEquals(SettingsStore.SYSTEM_BAR_DARK_ICONS, SettingsStore.sanitizeSystemBarStyle(SettingsStore.SYSTEM_BAR_DARK_ICONS))
+        assertEquals(SettingsStore.SYSTEM_BAR_AUTO, SettingsStore.sanitizeSystemBarStyle(SettingsStore.SYSTEM_BAR_AUTO))
+        assertEquals(SettingsStore.SYSTEM_BAR_LIGHT_ICONS, SettingsStore.sanitizeSystemBarStyle(-1))
+        assertEquals(SettingsStore.SYSTEM_BAR_LIGHT_ICONS, SettingsStore.sanitizeSystemBarStyle(99))
+    }
 }

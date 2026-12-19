@@ -200,12 +200,10 @@ internal fun BoxScope.HomeGridActionOverlays(
             if (widgetManager.hasConfigure(editingWidget)) {
                 IconButton(
                     onClick = {
-                        val act = ctx as? android.app.Activity
-                        val started = act != null && widgetManager.startConfigure(
-                            act,
-                            editingWidget,
-                            MainActivity.REQ_WIDGET_RECONFIGURE
-                        )
+                        val started = (ctx as? MainActivity)?.startWidgetReconfigure(editingWidget)
+                            ?: ((ctx as? android.app.Activity)?.let { act ->
+                                widgetManager.startConfigure(act, editingWidget, MainActivity.REQ_WIDGET_RECONFIGURE)
+                            } ?: false)
                         if (!started) {
                             widgetManager.configureIntent(editingWidget)?.let { ci ->
                                 runCatching { ctx.startActivity(ci) }

@@ -2,27 +2,17 @@ package jp.kirin.ethereal
 
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
-import android.content.Intent
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-
-
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** EtherealApp と LauncherDialogs 間で共有するダイアログ・編集・更新状態ホルダー */
 @Stable
@@ -299,6 +289,8 @@ internal fun LauncherDialogs(
             onGridRowsChange = { settings.updateGridRows(it) },
             onDrawerColumnsChange = { settings.updateDrawerColumns(it) },
             onClockVisibleChange = { settings.updateClockVisible(it) },
+            systemBarStyle = settings.systemBarStyle,
+            onSystemBarStyleChange = { settings.updateSystemBarStyle(it) },
             doubleTapLock = settings.doubleTapLock,
             onDoubleTapLockChange = { on ->
                 settings.updateDoubleTapLock(on)

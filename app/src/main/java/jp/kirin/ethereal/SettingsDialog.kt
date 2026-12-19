@@ -50,6 +50,8 @@ fun SettingsDialog(
     dockPosLandscape: Int = SettingsStore.DOCK_LEFT,
     dockScrollWith: Boolean = false,
     doubleTapLock: Boolean = false,
+    systemBarStyle: Int = SettingsStore.SYSTEM_BAR_LIGHT_ICONS,
+    onSystemBarStyleChange: (Int) -> Unit = {},
     drawerSwipeEnabled: Boolean = true,
     onDrawerSwipeEnabledChange: (Boolean) -> Unit = {},
     drawerSortAlpha: Boolean = false,
@@ -135,6 +137,7 @@ fun SettingsDialog(
                                 ToggleRow("アプリ名を表示", checked = homeLabelsVisible, onCheckedChange = onHomeLabelsVisibleChange)
                                 val lockReady = ScreenLockService.isEnabled()
                                 ToggleRow("ダブルタップで画面をオフ", sub = if (lockReady) "サービス稼働中（ユーザー補助ON）" else "ユーザー補助で「Ethereal 画面ロック」を有効にして", checked = doubleTapLock, onCheckedChange = onDoubleTapLockChange)
+                                ChoiceField("ステータスバーの文字色", listOf("白", "黒", "自動"), selected = systemBarStyle) { onSystemBarStyleChange(it) }
                             }
                         }
                         

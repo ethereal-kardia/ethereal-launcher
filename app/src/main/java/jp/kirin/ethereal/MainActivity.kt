@@ -25,17 +25,34 @@ class MainActivity : ComponentActivity() {
     private var resumeTickState by mutableStateOf(0)
     private var widgetConfigureResultSerial = 0
     private var widgetConfigureResultState by mutableStateOf<Pair<Int, Int>?>(null)
+    private var reconfiguringWidgetId = -1
     private lateinit var widgetManager: WidgetHostManager
+
+    /** ステータスバー/ナビバーの色スタイルをウィンドウへ即反映する（0=白, 1=黒, 2=自動） */
+    fun applySystemBarStyle(style: Int) {
+        val bar = when (SettingsStore.sanitizeSystemBarStyle(style)) {
+            SettingsStore.SYSTEM_BAR_DARK_ICONS ->
+                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            SettingsStore.SYSTEM_BAR_AUTO ->
+                SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+            else ->
+                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = bar, navigationBarStyle = bar)
+    }
+
+    /** 編集バーからのウィジェット再設定を起動し、完了後のリフレッシュ対象IDを記録する */
+    fun startWidgetReconfigure(widgetId: Int): Boolean {
+        val started = widgetManager.startConfigure(this, widgetId, REQ_WIDGET_RECONFIGURE)
+        if (started) reconfiguringWidgetId = widgetId
+        return started
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         widgetManager = WidgetHostManager(this)
         widgetManager.restore()
-        // 暗い壁紙やドロワー上でステータスバーが黒文字になって見えなくなるのを防ぐため白アイコン固定にする
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        )
+        applySystemBarStyle(SettingsStore.systemBarStyle(this))
         setContent {
             EtherealApp(
                 apps = appsState.value,
@@ -57,8 +74,17 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_WIDGET_CONFIGURE) {
-            widgetConfigureResultState = (++widgetConfigureResultSerial) to resultCode
+        when (requestCode) {
+            REQ_WIDGET_CONFIGURE -> {
+                widgetConfigureResultState = (++widgetConfigureResultSerial) to resultCode
+            }
+            REQ_WIDGET_RECONFIGURE -> {
+                val id = reconfiguringWidgetId
+                reconfiguringWidgetId = -1
+                if (id >= 0 && resultCode == RESULT_OK) {
+                    widgetManager.refreshWidget(id)
+                }
+            }
         }
     }
 
