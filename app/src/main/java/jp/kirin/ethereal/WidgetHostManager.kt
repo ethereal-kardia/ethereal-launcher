@@ -16,9 +16,26 @@ const val GRID_SUB = 4
 data class WidgetGrid(val col: Int, val row: Int, val spanX: Int, val spanY: Int)
 
 
+/**
+ * システム既定のウィジェット外周パディング（getDefaultPaddingForWidget）を除去し、
+ * ランチャー側の widgetPadding 設定だけで正確に余白（0dp＝完全隙間なし）を制御するための HostView。
+ */
+private class ZeroPaddingAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
+    override fun setAppWidget(appWidgetId: Int, info: AppWidgetProviderInfo?) {
+        super.setAppWidget(appWidgetId, info)
+        setPadding(0, 0, 0, 0)
+    }
+}
+
 class WidgetHostManager(private val context: Context) {
     private val manager = AppWidgetManager.getInstance(context)
-    private val host = AppWidgetHost(context, HOST_ID)
+    private val host = object : AppWidgetHost(context, HOST_ID) {
+        override fun onCreateView(
+            context: Context,
+            appWidgetId: Int,
+            appWidget: AppWidgetProviderInfo?
+        ): AppWidgetHostView = ZeroPaddingAppWidgetHostView(context)
+    }
     private val prefs: SharedPreferences = context.getSharedPreferences("ethereal_widgets", Context.MODE_PRIVATE)
 
     private val ids = mutableListOf<Int>()
