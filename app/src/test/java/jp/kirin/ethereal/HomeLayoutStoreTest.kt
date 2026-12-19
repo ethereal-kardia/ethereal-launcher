@@ -2,6 +2,7 @@ package jp.kirin.ethereal
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,5 +31,17 @@ class HomeLayoutStoreTest {
         assertEquals(SettingsStore.DOCK_BOTTOM, SettingsStore.sanitizeDockPos(99))
         assertEquals(SettingsStore.DOCK_LEFT, SettingsStore.sanitizeDockPos(99, SettingsStore.DOCK_LEFT))
         assertEquals(SettingsStore.DOCK_RIGHT, SettingsStore.sanitizeDockPos(SettingsStore.DOCK_RIGHT, SettingsStore.DOCK_LEFT))
+    }
+
+    @Test
+    fun parsePosition_acceptsValidAndRejectsInvalidOrNegative() {
+        assertEquals(2 to 5, HomeLayoutStore.parsePosition("2,5"))
+        assertEquals(0 to 0, HomeLayoutStore.parsePosition(" 0 , 0 "))
+        assertNull(HomeLayoutStore.parsePosition(null))
+        assertNull(HomeLayoutStore.parsePosition(""))
+        assertNull(HomeLayoutStore.parsePosition("-1,2"))
+        assertNull(HomeLayoutStore.parsePosition("1,-2"))
+        assertNull(HomeLayoutStore.parsePosition("1,2,3"))
+        assertNull(HomeLayoutStore.parsePosition("a,b"))
     }
 }

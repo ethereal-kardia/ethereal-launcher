@@ -1,6 +1,7 @@
 package jp.kirin.ethereal
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,5 +46,14 @@ class FoldersTest {
 
         val removed = FolderStore.applyRemoveKeyFromAll(reassigned, "a")
         assertEquals(listOf("b"), removed[0].keys)
+    }
+
+    @Test
+    fun folderOf_findsContainingFolderOrNull() {
+        val f1 = AppFolder(1L, "Work", listOf("a", "b"))
+        val f2 = AppFolder(2L, "Media", listOf("c"))
+        assertEquals(f1, FolderStore.folderOf(listOf(f1, f2), "b"))
+        assertEquals(f2, FolderStore.folderOf(listOf(f1, f2), "c"))
+        assertNull(FolderStore.folderOf(listOf(f1, f2), "z"))
     }
 }

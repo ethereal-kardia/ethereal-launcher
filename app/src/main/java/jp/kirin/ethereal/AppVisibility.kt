@@ -23,10 +23,11 @@ object AppVisibility {
         }
     }
 
-    private fun parseLegacy(raw: String?): MutableSet<String> {
+    internal fun parseLegacy(raw: String?): MutableSet<String> {
         val set = HashSet<String>()
         if (raw.isNullOrBlank()) return set
-        val arr = runCatching { JSONArray(raw) }.getOrNull()
+        val trimmed = raw.trim()
+        val arr = if (trimmed.startsWith("[")) runCatching { JSONArray(trimmed) }.getOrNull() else null
         if (arr != null) {
             for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let { set.add(it) }
         } else {

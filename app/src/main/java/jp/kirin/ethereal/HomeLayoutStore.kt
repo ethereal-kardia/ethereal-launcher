@@ -8,13 +8,21 @@ object HomeLayoutStore {
 
     private fun prefKey(key: String, landscape: Boolean) = (if (landscape) "p_L_" else "p_") + key
 
-    fun position(ctx: Context, key: String, landscape: Boolean = false): Pair<Int, Int>? {
-        val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(prefKey(key, landscape), null) ?: return null
+    internal fun parsePosition(raw: String?): Pair<Int, Int>? {
+        if (raw.isNullOrBlank()) return null
         val parts = raw.split(",")
         if (parts.size != 2) return null
-        val c = parts[0].toIntOrNull() ?: return null
-        val r = parts[1].toIntOrNull() ?: return null
+        val c = parts[0].trim().toIntOrNull() ?: return null
+        val r = parts[1].trim().toIntOrNull() ?: return null
+        if (c < 0 || r < 0) return null
         return c to r
+    }
+
+    fun position(ctx: Context, key: String, landscape: Boolean = false): Pair<Int, Int>? {
+        val raw = runCatching {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(prefKey(key, landscape), null)
+        }.getOrNull()
+        return parsePosition(raw)
     }
 
     fun setPosition(ctx: Context, key: String, col: Int, row: Int, landscape: Boolean = false) {

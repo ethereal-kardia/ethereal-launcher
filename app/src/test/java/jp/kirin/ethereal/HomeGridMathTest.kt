@@ -227,4 +227,19 @@ class HomeGridMathTest {
         val cand = m.computeWidgetDragCandidate(WidgetGrid(0, 0, 4, 4), 100f, 100f, 16)
         assertEquals(WidgetGrid(0, 0, 4, 4), cand)
     }
+
+    @Test
+    fun cellColFromXpx_clampsNegativeAndCrossPageEdges() {
+        val m = HomeGridMetrics(
+            viewportWdp = 416f, cellWdp = 100f, cellHdp = 100f,
+            columns = 4, pageCount = 2, totalCols = 8, sub = 4, step = 2, density = 1f
+        )
+        assertEquals(0, m.cellColFromXpx(-50f))
+        assertEquals(0, m.cellColFromXpx(10f))
+        assertEquals(3, m.cellColFromXpx(350f))
+        // 2ページ目先頭 (viewportWdp=416 + 8dp余白 = 424)
+        assertEquals(4, m.cellColFromXpx(430f))
+        // ページ数超過は最終列 (totalCols - 1 = 7) にクランプ
+        assertEquals(7, m.cellColFromXpx(9999f))
+    }
 }

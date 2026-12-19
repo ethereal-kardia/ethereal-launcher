@@ -8,12 +8,14 @@ object DrawerOrderStore {
     private const val KEY = "order"
 
     fun list(ctx: Context): List<String> {
-        val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "") ?: return emptyList()
-        return raw.split("\n").filter { it.isNotEmpty() }
+        val raw = runCatching {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "")
+        }.getOrNull()
+        return parseKeyList(raw)
     }
 
     fun save(ctx: Context, keys: List<String>) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY, keys.joinToString("\n")).apply()
+            .edit().putString(KEY, serializeKeyList(keys)).apply()
     }
 }

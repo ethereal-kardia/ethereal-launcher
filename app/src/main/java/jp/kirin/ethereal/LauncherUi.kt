@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -214,12 +215,12 @@ fun EtherealApp(
             }
         }
     }
-    val lastAutoUpdateCheckMs = remember { longArrayOf(0L) }
+    var lastAutoUpdateCheckMs by rememberSaveable { mutableLongStateOf(0L) }
     LaunchedEffect(resumeTick) {
         val now = System.currentTimeMillis()
         // 6時間クールダウン（onResumeのたびに未認証GitHub APIの60req/h制限を踏み抜かないため）
-        if (now - lastAutoUpdateCheckMs[0] >= 6L * 60L * 60L * 1000L) {
-            lastAutoUpdateCheckMs[0] = now
+        if (now - lastAutoUpdateCheckMs >= 6L * 60L * 60L * 1000L) {
+            lastAutoUpdateCheckMs = now
             val ver = currentVersion()
             updateInfo = withContext(Dispatchers.IO) { UpdateChecker.checkUpdate(ver) }
                 ?.takeIf { it.version != SettingsStore.dismissedUpdateVersion(activity) }

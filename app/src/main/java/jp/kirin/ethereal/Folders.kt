@@ -15,7 +15,7 @@ object FolderStore {
     private const val PREFS = "ethereal_folders"
 
     fun list(ctx: Context, scope: String): List<AppFolder> {
-        val raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(scope, "") ?: ""
+        val raw = runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(scope, "") }.getOrNull() ?: ""
         if (raw.isBlank()) return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
