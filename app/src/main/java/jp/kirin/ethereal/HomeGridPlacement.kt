@@ -88,7 +88,7 @@ internal fun computeHomeGridLayout(
     entries.forEach { item ->
         val itemKey = when (item) {
             is GridItem.AppItem -> "app:" + item.app.component.flattenToString()
-            is GridItem.FolderItem -> "folder:" + item.folder.id
+            is GridItem.FolderItem -> if (item.scope == "drawer") "dfolder:" + item.folder.id else "folder:" + item.folder.id
         }
         val saved = dragPositions[itemKey] ?: HomeLayoutStore.position(ctx, itemKey, landscape)
         var pr = 0

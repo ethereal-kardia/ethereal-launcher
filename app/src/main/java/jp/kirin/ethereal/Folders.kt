@@ -13,6 +13,34 @@ data class AppFolder(
 
 object FolderStore {
     private const val PREFS = "ethereal_folders"
+    private const val HOME_LINKED_DRAWER_KEY = "home_linked_drawer_ids"
+
+    internal fun parseLinkedIds(raw: String): Set<Long> {
+        if (raw.isBlank()) return emptySet()
+        return raw.trim().removePrefix("[").removeSuffix("]")
+            .split(',')
+            .mapNotNull { it.trim().toLongOrNull()?.takeIf { id -> id >= 0L } }
+            .toSet()
+    }
+
+    internal fun serializeLinkedIds(ids: Set<Long>): String =
+        ids.filter { it >= 0L }.sorted().joinToString(",")
+
+    /** ホームにリンク配置されているドロワーフォルダの ID 集合 */
+    fun homeLinkedDrawerIds(ctx: Context): Set<Long> {
+        val raw = runCatching {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(HOME_LINKED_DRAWER_KEY, "")
+        }.getOrNull() ?: ""
+        return parseLinkedIds(raw)
+    }
+
+    /** ドロワーフォルダのホーム配置リンクを ON/OFF する */
+    fun setDrawerFolderOnHome(ctx: Context, id: Long, onHome: Boolean) {
+        val cur = homeLinkedDrawerIds(ctx)
+        val next = if (onHome) cur + id else cur - id
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(HOME_LINKED_DRAWER_KEY, serializeLinkedIds(next)).apply()
+    }
 
     fun list(ctx: Context, scope: String): List<AppFolder> {
         val raw = runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(scope, "") }.getOrNull() ?: ""
@@ -82,6 +110,7 @@ object FolderStore {
 
     fun delete(ctx: Context, scope: String, id: Long) {
         save(ctx, scope, list(ctx, scope).filter { it.id != id })
+        if (scope == "drawer") setDrawerFolderOnHome(ctx, id, false)
     }
 
     /** フォルダのメンバーを丸ごと置き換え（別フォルダとの重複は除去し、空になったフォルダは自動削除） */

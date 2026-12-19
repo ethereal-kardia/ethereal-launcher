@@ -88,7 +88,7 @@ fun HomeGrid(
     onAddPage: () -> Unit = {},
     maxPages: Int = 5,
     onRemoveHomeApp: (String) -> Unit = {},
-    onRemoveHomeFolder: (Long) -> Unit = {},
+    onRemoveHomeFolder: (String, Long) -> Unit = { _, _ -> },
     pages: Int = 1,
     landscape: Boolean = false,
     scrollStateIn: ScrollState? = null,

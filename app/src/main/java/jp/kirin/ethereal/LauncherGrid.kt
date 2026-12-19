@@ -61,7 +61,8 @@ fun LauncherGrid(
     reorderable: Boolean = false,
     onReorder: ((List<String>) -> Unit)? = null,
     dragOutEnabled: Boolean = false,
-    onAppDragOut: ((AppEntry, Offset) -> Unit)? = null
+    onAppDragOut: ((AppEntry, Offset) -> Unit)? = null,
+    onFolderDragOut: ((AppFolder, Offset) -> Unit)? = null
 ) {
     val boundsMap = remember { mutableStateMapOf<String, Rect>() }
     var dragKey by remember { mutableStateOf<String?>(null) }
@@ -70,6 +71,7 @@ fun LauncherGrid(
     val haptic = LocalHapticFeedback.current
     // ドロワーからホームへドラッグ中のゴースト
     var dragOutApp by remember { mutableStateOf<AppEntry?>(null) }
+    var dragOutFolder by remember { mutableStateOf<AppFolder?>(null) }
     var dragOutPos by remember { mutableStateOf(Offset.Zero) }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
 
@@ -107,7 +109,8 @@ fun LauncherGrid(
                             appsByKey = appsByKey,
                             onOpen = { onFolderClick(item.scope, item.folder) },
                             showLabel = labelsVisible,
-                            scale = scale
+                            scale = scale,
+                            interactive = !(dragOutEnabled && onFolderDragOut != null && !reorderable && !selectable)
                         )
                     }
                 }
@@ -116,6 +119,8 @@ fun LauncherGrid(
             val onAppClickLatest by rememberUpdatedState(onAppClick)
             val onAppLongPressLatest by rememberUpdatedState(onAppLongPress)
             val onAppDragOutLatest by rememberUpdatedState(onAppDragOut)
+            val onFolderClickLatest by rememberUpdatedState(onFolderClick)
+            val onFolderDragOutLatest by rememberUpdatedState(onFolderDragOut)
             if (reorderable && onReorder != null) {
                 androidx.compose.runtime.DisposableEffect(key) {
                     onDispose { boundsMap.remove(key) }
@@ -178,7 +183,10 @@ fun LauncherGrid(
                 ) { cell() }
             } else {
                 val dragAppItem = (item as? GridItem.AppItem)?.app
+                val dragFolderItem = (item as? GridItem.FolderItem)?.folder
+                val dragFolderScope = (item as? GridItem.FolderItem)?.scope ?: "drawer"
                 val dragAppLatest by rememberUpdatedState(dragAppItem)
+                val dragFolderLatest by rememberUpdatedState(dragFolderItem)
                 if (dragOutEnabled && dragAppItem != null && !selectable) {
                     androidx.compose.runtime.DisposableEffect(key) {
                         onDispose { boundsMap.remove(key) }
@@ -238,6 +246,65 @@ fun LauncherGrid(
                                 }
                             }
                     ) { cell() }
+                } else if (dragOutEnabled && dragFolderItem != null && onFolderDragOut != null && !selectable) {
+                    androidx.compose.runtime.DisposableEffect(key) {
+                        onDispose { boundsMap.remove(key) }
+                    }
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))
+                            .onGloballyPositioned { boundsMap[key] = it.boundsInRoot() }
+                            .pointerInput(key, dragOutEnabled) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val startOrigin = boundsMap[key]?.topLeft ?: Offset.Zero
+                                    // 0=長押し成立（タイムアウトで抜けたらこれ） / 1=タップ / -1=スクロール等
+                                    var outcome = 0
+                                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                        while (true) {
+                                            val ev = awaitPointerEvent()
+                                            val c = ev.changes.firstOrNull { it.id == down.id }
+                                            if (c == null) { outcome = -1; return@withTimeoutOrNull }
+                                            if (!c.pressed) { outcome = 1; return@withTimeoutOrNull }
+                                            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                                outcome = -1
+                                                return@withTimeoutOrNull
+                                            }
+                                        }
+                                        @Suppress("UNREACHABLE_CODE")
+                                        Unit
+                                    }
+                                    val curFolder = dragFolderLatest ?: dragFolderItem
+                                    when (outcome) {
+                                        1 -> onFolderClickLatest(dragFolderScope, curFolder)
+                                        0 -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            dragOutFolder = curFolder
+                                            dragOutPos = startOrigin + down.position
+                                            var moved = false
+                                            var completed = false
+                                            try {
+                                                while (true) {
+                                                    val ev = awaitPointerEvent()
+                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    c.consume()
+                                                    dragOutPos = startOrigin + c.position
+                                                    if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                                                    if (!c.pressed) break
+                                                }
+                                                completed = true
+                                            } finally {
+                                                if (dragOutFolder == curFolder) dragOutFolder = null
+                                            }
+                                            if (completed) {
+                                                if (moved) onFolderDragOutLatest?.invoke(curFolder, dragOutPos) else onFolderClickLatest(dragFolderScope, curFolder)
+                                            }
+                                        }
+                                        else -> {}
+                                    }
+                                }
+                            }
+                    ) { cell() }
                 } else {
                     Box(Modifier.fillMaxWidth().animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))) { cell() }
                 }
@@ -260,6 +327,23 @@ fun LauncherGrid(
             contentAlignment = Alignment.Center
         ) {
             Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(52.dp))
+        }
+    }
+    // 指に追従するゴーストフォルダ
+    dragOutFolder?.let { folder ->
+        Box(
+            Modifier
+                .offset {
+                    IntOffset(
+                        (dragOutPos.x - gridOrigin.x - 32.dp.toPx()).toInt(),
+                        (dragOutPos.y - gridOrigin.y - 32.dp.toPx()).toInt()
+                    )
+                }
+                .size(64.dp)
+                .graphicsLayer(alpha = 0.9f, scaleX = 1.1f, scaleY = 1.1f),
+            contentAlignment = Alignment.Center
+        ) {
+            FolderCell(folder, appsByKey, onOpen = {}, showLabel = false, scale = scale, interactive = false)
         }
     }
     }

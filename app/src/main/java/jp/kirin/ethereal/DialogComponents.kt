@@ -283,7 +283,9 @@ fun FolderDialog(
     onDelete: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry) -> Unit = {},
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onHomeToggleLabel: String? = null,
+    onToggleOnHome: (() -> Unit)? = null
 ) {
     var editMembers by remember { mutableStateOf(false) }
     var renameOpen by remember { mutableStateOf(false) }
@@ -292,6 +294,9 @@ fun FolderDialog(
         title = folder.name,
         onDismiss = onClose,
         buttons = {
+            if (onHomeToggleLabel != null && onToggleOnHome != null) {
+                DialogTextButton(onHomeToggleLabel, color = DAccent, onClick = onToggleOnHome)
+            }
             DialogTextButton("編集", color = DAccent) { editMembers = true }
             DialogTextButton("名前変更", color = DAccent) { renameOpen = true }
             DialogTextButton("削除", color = DDanger, onClick = onDelete)

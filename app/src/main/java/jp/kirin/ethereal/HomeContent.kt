@@ -66,6 +66,7 @@ import kotlinx.coroutines.launch
 fun HomeContent(
     apps: List<AppEntry>,
     folders: List<AppFolder>,
+    linkedDrawerFolders: List<AppFolder> = emptyList(),
     appsByKey: Map<String, AppEntry>,
     ctx: Context,
     onOpenDrawer: () -> Unit,
@@ -78,7 +79,7 @@ fun HomeContent(
     onOpenMenu: () -> Unit,
     onAddHomePage: () -> Unit = {},
     onRemoveHomeApp: (String) -> Unit = {},
-    onRemoveHomeFolder: (Long) -> Unit = {},
+    onRemoveHomeFolder: (String, Long) -> Unit = { _, _ -> },
     columns: Int,
     rows: Int,
     pages: Int = 1,
@@ -115,8 +116,10 @@ fun HomeContent(
     onRemoveWidget: (Int) -> Unit,
     onWidgetsChanged: () -> Unit
 ) {
-    val entries = remember(folders, apps) {
-        folders.map { GridItem.FolderItem("home", it) } + apps.map { GridItem.AppItem(it) }
+    val entries = remember(folders, linkedDrawerFolders, apps) {
+        folders.map { GridItem.FolderItem("home", it) } +
+            linkedDrawerFolders.map { GridItem.FolderItem("drawer", it) } +
+            apps.map { GridItem.AppItem(it) }
     }
     // スワイプでドロワーを開くのがOFFなら、スワイプ系のコールバックだけ握りつぶす（ボタン/検索バー/ダブルタップは常に有効）
     val swipeOpenDrawer: () -> Unit = if (drawerSwipeEnabled) onOpenDrawer else ({})

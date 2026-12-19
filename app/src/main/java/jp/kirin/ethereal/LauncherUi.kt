@@ -98,6 +98,10 @@ fun EtherealApp(
     val folderTickState = remember { mutableIntStateOf(0) }; var folderTick by folderTickState
     val drawerFolders = remember(folderTick) { FolderStore.list(activity, "drawer") }
     val homeFolders = remember(folderTick) { FolderStore.list(activity, "home") }
+    val linkedDrawerFolderIds = remember(folderTick) { FolderStore.homeLinkedDrawerIds(activity) }
+    val linkedDrawerFolders = remember(drawerFolders, linkedDrawerFolderIds) {
+        drawerFolders.filter { it.id in linkedDrawerFolderIds }
+    }
     val openFolderRefState = remember { mutableStateOf<Pair<String, Long>?>(null) }; var openFolderRef by openFolderRefState
     val assignTargetState = remember { mutableStateOf<SelectedApp?>(null) }; var assignTarget by assignTargetState
     val pickAppsForFolderState = remember { mutableStateOf<String?>(null) }; var pickAppsForFolder by pickAppsForFolderState
@@ -244,6 +248,7 @@ fun EtherealApp(
         HomeContent(
             apps = homeApps,
             folders = homeFolders,
+            linkedDrawerFolders = linkedDrawerFolders,
             appsByKey = appsByKey,
             ctx = activity,
             onOpenDrawer = { drawerFocusSearch = false; drawerPull = 0f; drawerOpen = true },
@@ -281,6 +286,13 @@ fun EtherealApp(
                     Favorites.setFavorite(activity, draggedKey, true)
                     FolderStore.removeKeyFromAll(activity, "home", draggedKey)
                     if (fid != null) FolderStore.assign(activity, "home", draggedKey, fid)
+                } else if (targetItemKey.startsWith("dfolder:")) {
+                    val fid = targetItemKey.removePrefix("dfolder:").toLongOrNull()
+                    if (fid != null) {
+                        FolderStore.assign(activity, "drawer", draggedKey, fid)
+                        Favorites.setFavorite(activity, draggedKey, false)
+                        HomeLayoutStore.clearBoth(activity, "app:$draggedKey")
+                    }
                 } else {
                     val targetKey = targetItemKey.removePrefix("app:")
                     if (targetKey.isNotBlank() && targetKey != draggedKey) {
@@ -363,9 +375,14 @@ fun EtherealApp(
                 favTick++
                 folderTick++
             },
-            onRemoveHomeFolder = { id ->
-                FolderStore.delete(activity, "home", id)
-                HomeLayoutStore.clearBoth(activity, "folder:$id")
+            onRemoveHomeFolder = { sc, id ->
+                if (sc == "drawer") {
+                    FolderStore.setDrawerFolderOnHome(activity, id, false)
+                    HomeLayoutStore.clearBoth(activity, "dfolder:$id")
+                } else {
+                    FolderStore.delete(activity, "home", id)
+                    HomeLayoutStore.clearBoth(activity, "folder:$id")
+                }
                 folderTick++
             }
         )
@@ -386,6 +403,7 @@ fun EtherealApp(
                 indication = null,
                 onClick = {}
             )) {
+                val closeDrawerReset = { drawerOpen = false; drawerPull = 0f; drawerFocusSearch = false; query = ""; drawerEdit = false; editSelected = emptySet() }
                 DrawerContent(
             apps = visibleApps,
             folders = drawerFolders,
@@ -441,12 +459,15 @@ fun EtherealApp(
                 homeDropSerial += 1
                 homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
                 favTick++
-                drawerOpen = false
-                drawerPull = 0f
-                drawerFocusSearch = false
-                query = ""
-                drawerEdit = false
-                editSelected = emptySet()
+                closeDrawerReset()
+            },
+            onFolderDragToHome = { folder, pos ->
+                FolderStore.setDrawerFolderOnHome(activity, folder.id, true)
+                HomeLayoutStore.clearBoth(activity, "dfolder:${folder.id}")
+                homeDropSerial += 1
+                homeDrop = HomeDropRequest("dfolder:${folder.id}", pos, homeDropSerial)
+                folderTick++
+                closeDrawerReset()
             }
                 )
             }

@@ -80,7 +80,7 @@ internal fun HomeGridItemLayer(
     onDockHover: (Boolean) -> Unit,
     onAddToDock: (String) -> Unit,
     onRemoveHomeApp: (String) -> Unit,
-    onRemoveHomeFolder: (Long) -> Unit,
+    onRemoveHomeFolder: (String, Long) -> Unit,
     onDropOnItem: (String, String) -> Unit
 ) {
     val s = scale
@@ -290,11 +290,11 @@ internal fun HomeGridItemLayer(
                                 HomeLayoutStore.clearBoth(ctx, itemKey)
                                 when (curItemEnd) {
                                     is GridItem.AppItem -> onRemoveHomeAppState.value(curItemEnd.app.component.flattenToString())
-                                    is GridItem.FolderItem -> onRemoveHomeFolderState.value(curItemEnd.folder.id)
+                                    is GridItem.FolderItem -> onRemoveHomeFolderState.value(curItemEnd.scope, curItemEnd.folder.id)
                                 }
-                            } else if (curItemEnd is GridItem.AppItem && latestItemPositions.entries.any { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:")) }) {
+                            } else if (curItemEnd is GridItem.AppItem && latestItemPositions.entries.any { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:") || k.startsWith("dfolder:")) }) {
                                 // 別のアイコンの上にドロップ→フォルダ作成 / フォルダなら中へ追加（Nova風）
-                                val target = latestItemPositions.entries.firstOrNull { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:")) }?.key ?: ""
+                                val target = latestItemPositions.entries.firstOrNull { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:") || k.startsWith("dfolder:")) }?.key ?: ""
                                 dragPositions.remove(itemKey)
                                 HomeLayoutStore.clearBoth(ctx, itemKey)
                                 onDropOnItemState.value(curItemEnd.app.component.flattenToString(), target)

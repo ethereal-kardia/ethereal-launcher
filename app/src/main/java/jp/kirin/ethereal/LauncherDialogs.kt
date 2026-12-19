@@ -369,6 +369,7 @@ internal fun LauncherDialogs(
         val folders = if (sc == "home") homeFolders else drawerFolders
         val folder = folders.firstOrNull { it.id == id }
         if (folder != null) {
+            val isLinkedOnHome = sc == "drawer" && FolderStore.homeLinkedDrawerIds(activity).contains(id)
             FolderDialog(
                 folder = folder,
                 allApps = visibleApps,
@@ -397,6 +398,7 @@ internal fun LauncherDialogs(
                 onDelete = {
                     FolderStore.delete(activity, sc, id)
                     if (sc == "home") HomeLayoutStore.clearBoth(activity, "folder:$id")
+                    if (sc == "drawer") HomeLayoutStore.clearBoth(activity, "dfolder:$id")
                     folderTick++
                     openFolderRef = null
                 },
@@ -410,7 +412,17 @@ internal fun LauncherDialogs(
                     }
                 },
                 onAppLongPress = { openFolderRef = null; selected = SelectedApp(it, sc) },
-                onClose = { openFolderRef = null }
+                onClose = { openFolderRef = null },
+                onHomeToggleLabel = if (sc == "drawer") (if (isLinkedOnHome) "ホーム外す" else "ホームへ") else null,
+                onToggleOnHome = if (sc == "drawer") {
+                    {
+                        FolderStore.setDrawerFolderOnHome(activity, id, !isLinkedOnHome)
+                        if (isLinkedOnHome) HomeLayoutStore.clearBoth(activity, "dfolder:$id")
+                        folderTick++
+                        android.widget.Toast.makeText(activity, if (isLinkedOnHome) "ホームから外した" else "ホームに配置した", android.widget.Toast.LENGTH_SHORT).show()
+                        openFolderRef = null
+                    }
+                } else null
             )
         } else {
             androidx.compose.runtime.LaunchedEffect(sc, id) { openFolderRef = null }

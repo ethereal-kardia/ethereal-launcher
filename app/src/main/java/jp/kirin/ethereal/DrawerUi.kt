@@ -157,7 +157,8 @@ fun DrawerContent(
     focusSearch: Boolean = false,
     onFocusConsumed: () -> Unit = {},
     // ドロワーのアプリアイコンを長押しドラッグしてホームへ置く（Nova風）
-    onAppDragToHome: ((AppEntry, Offset) -> Unit)? = null
+    onAppDragToHome: ((AppEntry, Offset) -> Unit)? = null,
+    onFolderDragToHome: ((AppFolder, Offset) -> Unit)? = null
 ) {
     // 上端から下へ引っ張るとドロワーが指に追従して閉じる（下スワイプで閉じる）
     val drawerDensity = LocalDensity.current.density
@@ -384,8 +385,9 @@ fun DrawerContent(
                         orderTick++
                     },
                     state = gridState,
-                    dragOutEnabled = !editMode && onAppDragToHome != null,
+                    dragOutEnabled = !editMode && (onAppDragToHome != null || onFolderDragToHome != null),
                     onAppDragOut = onAppDragToHome,
+                    onFolderDragOut = onFolderDragToHome,
                     modifier = Modifier.fillMaxSize()
                 )
                 if (indexGroups.isNotEmpty() && !editMode) {
