@@ -29,7 +29,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity: Context, widgetManager: WidgetHostManager, onReloadApps: () -> Unit = {}) {
+fun EtherealApp(
+    apps: List<AppEntry>,
+    homeReset: Int,
+    resumeTick: Int,
+    activity: Context,
+    widgetManager: WidgetHostManager,
+    widgetConfigureResult: Pair<Int, Int>? = null,
+    onReloadApps: () -> Unit = {}
+) {
     val drawerOpenState = rememberSaveable { mutableStateOf(false) }; var drawerOpen by drawerOpenState
     // ホームの上スワイプ中にドロワーを指へ追従させる進捗（0..1）
     val drawerPullState = remember { mutableStateOf(0f) }; var drawerPull by drawerPullState
@@ -59,7 +67,8 @@ fun EtherealApp(apps: List<AppEntry>, homeReset: Int, resumeTick: Int, activity:
         widgetManager = widgetManager,
         pendingIdState = pendingIdState,
         pendingNewWidgetState = pendingNewWidgetState,
-        widgetTickState = widgetTickState
+        widgetTickState = widgetTickState,
+        widgetConfigureResult = widgetConfigureResult
     )
     // 非表示アプリ（AppVisibility の保存集合でフィルタ）
     val refreshTickState = remember { mutableIntStateOf(0) }; var refreshTick by refreshTickState

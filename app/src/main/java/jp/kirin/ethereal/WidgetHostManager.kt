@@ -78,7 +78,45 @@ class WidgetHostManager(private val context: Context) {
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
         intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
         intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+        intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.profile)
+        intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS, options(defaultWidthDp(), defaultHeightDp(info)))
         return intent
+    }
+
+    fun hasConfigure(id: Int): Boolean =
+        runCatching { manager.getAppWidgetInfo(id)?.configure != null }.getOrDefault(false)
+
+    /**
+     * システム正規 API の AppWidgetHost.startAppWidgetConfigureActivityForResult を使って
+     * ウィジェットの設定画面を起動する。
+     * 提供元アプリの configure Activity が exported="false" や Android 14+ の BAL 制限下でも
+     * システム発行の IntentSender 経由で確実に起動できる。
+     */
+    fun startConfigure(activity: android.app.Activity, id: Int, requestCode: Int): Boolean {
+        val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return false
+        if (info.configure == null) return false
+        val opts = when {
+            android.os.Build.VERSION.SDK_INT >= 36 ->
+                android.app.ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                        android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+                    )
+                    .toBundle()
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                @Suppress("DEPRECATION")
+                android.app.ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                        android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                    )
+                    .toBundle()
+            else -> null
+        }
+        return runCatching {
+            host.startAppWidgetConfigureActivityForResult(activity, id, 0, requestCode, opts)
+            true
+        }.onFailure {
+            android.util.Log.w("EtherealWidget", "startConfigure failed for $id (${info.configure})", it)
+        }.getOrDefault(false)
     }
 
     fun configureIntent(id: Int): Intent? {

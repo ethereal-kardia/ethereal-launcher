@@ -197,10 +197,21 @@ internal fun BoxScope.HomeGridActionOverlays(
                     modifier = Modifier.size(26.dp)
                 )
             }
-            val configureIntent = widgetManager.configureIntent(editingWidget)
-            if (configureIntent != null) {
+            if (widgetManager.hasConfigure(editingWidget)) {
                 IconButton(
-                    onClick = { runCatching { ctx.startActivity(configureIntent) } },
+                    onClick = {
+                        val act = ctx as? android.app.Activity
+                        val started = act != null && widgetManager.startConfigure(
+                            act,
+                            editingWidget,
+                            MainActivity.REQ_WIDGET_RECONFIGURE
+                        )
+                        if (!started) {
+                            widgetManager.configureIntent(editingWidget)?.let { ci ->
+                                runCatching { ctx.startActivity(ci) }
+                            }
+                        }
+                    },
                     modifier = Modifier.padding(horizontal = 8.dp)
                         .size(56.dp)
                         .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(28.dp))

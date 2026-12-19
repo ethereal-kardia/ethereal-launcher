@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -19,7 +20,8 @@ internal fun rememberWidgetBindStarter(
     widgetManager: WidgetHostManager,
     pendingIdState: androidx.compose.runtime.MutableState<Int>,
     pendingNewWidgetState: androidx.compose.runtime.MutableState<Int?>,
-    widgetTickState: androidx.compose.runtime.MutableIntState
+    widgetTickState: androidx.compose.runtime.MutableIntState,
+    widgetConfigureResult: Pair<Int, Int>? = null
 ): (AppWidgetProviderInfo) -> Unit {
     var pendingId by pendingIdState
     var pendingNewWidget by pendingNewWidgetState
@@ -46,7 +48,21 @@ internal fun rememberWidgetBindStarter(
         }
     }
 
-    // 設定Activityの結果待ち: OKならビュー追加、キャンセルならID破棄
+    // AppWidgetHost.startAppWidgetConfigureActivityForResult からの結果待ち
+    LaunchedEffect(widgetConfigureResult) {
+        val res = widgetConfigureResult ?: return@LaunchedEffect
+        val id = pendingId
+        pendingId = -1
+        if (id >= 0) {
+            if (res.second == android.app.Activity.RESULT_OK) {
+                addWidgetOrToast(id)
+            } else {
+                widgetManager.discard(id)
+            }
+        }
+    }
+
+    // フォールバック用（Activity でない Context や startConfigure 失敗時の直接起動）
     val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val id = pendingId
         pendingId = -1
@@ -61,10 +77,15 @@ internal fun rememberWidgetBindStarter(
 
     // 起動できたら true（先に pendingId を設定し、失敗時のみ戻す）。起動できなければIDは残したまま false
     fun launchConfigureOrFalse(id: Int): Boolean {
-        val ci = widgetManager.configureIntent(id) ?: return false
+        if (!widgetManager.hasConfigure(id)) return false
         val prev = pendingId
         pendingId = id
-        val ok = runCatching { configureLauncher.launch(ci) }.isSuccess
+        val act = activity as? android.app.Activity
+        if (act != null && widgetManager.startConfigure(act, id, MainActivity.REQ_WIDGET_CONFIGURE)) {
+            return true
+        }
+        val ci = widgetManager.configureIntent(id)
+        val ok = ci != null && runCatching { configureLauncher.launch(ci) }.isSuccess
         if (!ok) pendingId = prev
         return ok
     }
