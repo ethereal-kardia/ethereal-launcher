@@ -166,10 +166,21 @@ fun HomeDock(
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     val startT = curThickness
                     val downRoot = dockRoot + down.position
-                    val hitKey = itemBounds.entries.firstOrNull { (_, b) -> b.contains(downRoot) }?.key
+                    val edgePx = 16f * density
+                    val onResizeEdge = when (position) {
+                        SettingsStore.DOCK_BOTTOM -> down.position.y <= edgePx
+                        SettingsStore.DOCK_TOP -> down.position.y >= dockSize.height - edgePx
+                        SettingsStore.DOCK_LEFT -> down.position.x >= dockSize.width - edgePx
+                        else -> down.position.x <= edgePx
+                    }
+                    val hitHalf = cellPx * 0.55f
+                    val hitKey = if (onResizeEdge) null else itemBounds.entries.firstOrNull { (_, b) ->
+                        val c = b.center
+                        kotlin.math.abs(downRoot.x - c.x) <= hitHalf && kotlin.math.abs(downRoot.y - c.y) <= hitHalf
+                    }?.key
                     pressedKey = hitKey
                     try {
-                    val lp = awaitLongPressOrCancellation(down.id)
+                    val lp = if (onResizeEdge) null else awaitLongPressOrCancellation(down.id)
                     if (lp != null && hitKey != null) {
                         // ドックアイコンの並び替え（指に自由に追従し、隣へ近づいたら入れ替え）
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -248,6 +259,39 @@ fun HomeDock(
                         }
                         resizing = false
                         commitCb()
+                    } else if (onResizeEdge) {
+                        var active = false
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!active) {
+                                if (kotlin.math.abs(c.position.x - down.position.x) +
+                                    kotlin.math.abs(c.position.y - down.position.y) < viewConfiguration.touchSlop
+                                ) {
+                                    if (!c.pressed) break
+                                    continue
+                                }
+                                active = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                resizing = true
+                            }
+                            c.consume()
+                            val finger = dockRoot + c.position
+                            previewCb(
+                                computeDockResizeThickness(
+                                    position = position,
+                                    startThicknessDp = startT,
+                                    deltaRootX = finger.x - downRoot.x,
+                                    deltaRootY = finger.y - downRoot.y,
+                                    density = density
+                                )
+                            )
+                            if (!c.pressed) break
+                        }
+                        if (active) {
+                            resizing = false
+                            commitCb()
+                        }
                     } else {
                         // awaitLongPressOrCancellation が UP で抜けた場合は既に指が離れているので、
                         // awaitPointerEvent に入らず即タップ起動（または高速上フリック）を判定する
@@ -400,6 +444,31 @@ fun HomeDock(
                     }
                 }
             }
+        }
+        Box(
+            Modifier
+                .align(
+                    when (position) {
+                        SettingsStore.DOCK_BOTTOM -> Alignment.TopCenter
+                        SettingsStore.DOCK_TOP -> Alignment.BottomCenter
+                        SettingsStore.DOCK_LEFT -> Alignment.CenterEnd
+                        else -> Alignment.CenterStart
+                    }
+                )
+                .then(
+                    if (horizontal) Modifier.width(44.dp).height(14.dp)
+                    else Modifier.width(14.dp).height(44.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier
+                    .then(
+                        if (horizontal) Modifier.width(32.dp).height(3.dp)
+                        else Modifier.width(3.dp).height(32.dp)
+                    )
+                    .background(Color.White.copy(alpha = 0.55f), RoundedCornerShape(2.dp))
+            )
         }
     }
 }
