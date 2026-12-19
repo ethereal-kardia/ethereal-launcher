@@ -199,6 +199,30 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
         return false
     }
 
+    private fun hasVerticalScrollableChild(v: View): Boolean {
+        if (v !== this && (v.canScrollVertically(1) || v.canScrollVertically(-1) || v is android.widget.AbsListView || v is android.widget.ScrollView)) {
+            return true
+        }
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                if (hasVerticalScrollableChild(v.getChildAt(i))) return true
+            }
+        }
+        return false
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val w = right - left
+            val h = bottom - top
+            if (w > 0 && h > 0) {
+                val headerH = (56f * resources.displayMetrics.density).toInt().coerceAtMost(h)
+                systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, w, headerH))
+            }
+        }
+    }
+
     private fun cancelChild(ev: MotionEvent) {
         val cancel = MotionEvent.obtain(ev)
         cancel.action = MotionEvent.ACTION_CANCEL
@@ -244,6 +268,13 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
                     onTouchActive?.invoke(true)
                     handler.postDelayed(fire, timeout)
                     return true
+                }
+                // 縦スクロール可能な子（ListView/ScrollView等）を持つウィジェットは、
+                // ACTION_MOVE が touchSlop に達する前に Compose の verticalScroll に横取りされないよう
+                // DOWN 時点で即座に親スクロールを抑止する（横スワイプ時は MOVE で解放する）
+                if (hasVerticalScrollableChild(this)) {
+                    onTouchActive?.invoke(true)
+                    parent?.requestDisallowInterceptTouchEvent(true)
                 }
                 handler.postDelayed(fire, timeout)
             }
