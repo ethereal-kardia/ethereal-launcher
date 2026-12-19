@@ -50,6 +50,7 @@ internal fun BoxScope.WidgetResizeHandle(
     unitWpx: Float,
     unitHpx: Float,
     step: Int,
+    perPageUnits: Int,
     latestColumns: IntArray,
     latestRects: Map<Int, WidgetGrid>,
     iconBlocked: (WidgetGrid) -> Boolean,
@@ -104,6 +105,9 @@ internal fun BoxScope.WidgetResizeHandle(
                             accY += drag.y
                         }
                         val cols = latestColumns[0]
+                        val pageUnits = perPageUnits.coerceAtLeast(1)
+                        val pageStart = (st.col / pageUnits) * pageUnits
+                        val pageEnd = minOf(cols, pageStart + pageUnits)
                         val dX = (accX / unitWpx / step).roundToInt() * step
                         val dY = (accY / unitHpx / step).roundToInt() * step
                         var c = st.col
@@ -111,9 +115,9 @@ internal fun BoxScope.WidgetResizeHandle(
                         var r = st.row
                         var sy = st.spanY
                         if (dirH > 0) {
-                            sx = (st.spanX + dX).coerceIn(1, (cols - st.col).coerceAtLeast(1))
+                            sx = (st.spanX + dX).coerceIn(1, (pageEnd - st.col).coerceAtLeast(1))
                         } else if (dirH < 0) {
-                            val nc = (st.col + dX).coerceIn(0, st.col + st.spanX - 1)
+                            val nc = (st.col + dX).coerceIn(pageStart, st.col + st.spanX - 1)
                             c = nc
                             sx = st.col + st.spanX - nc
                         }

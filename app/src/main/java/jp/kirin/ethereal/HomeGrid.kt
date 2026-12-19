@@ -309,7 +309,7 @@ fun HomeGrid(
             Box(
                 Modifier.fillMaxSize().clipToBounds().horizontalScroll(
                     state = hScroll,
-                    enabled = pageCount > 1 && !widgetTouchActive && pendingNewWidget == null && pendingLocal == null,
+                    enabled = pageCount > 1 && draggingWidget == null && wState.resizingWidgetState.value == null && pendingNewWidget == null && pendingLocal == null,
                     flingBehavior = pageFling
                 )
             ) {
@@ -440,7 +440,8 @@ fun HomeGrid(
                 lockedMenuWidget = lockedMenuWidget,
                 editingWidget = editingWidget,
                 lockTick = lockTick,
-                hasDraggingIcon = dragPositions.isNotEmpty() || pendingDrag || draggingWidget != null,
+                hasDraggingIcon = dragPositions.isNotEmpty() || pendingDrag,
+                isDraggingWidget = draggingWidget != null,
                 dragOverTrash = dragOverTrash,
                 pendingGridUndo = pendingGridUndo,
                 pendingUndo = pendingUndo,

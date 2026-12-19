@@ -122,6 +122,19 @@ internal fun HomeGridPendingWidgetLayer(
                                     )
                                 }
                             },
+                            update = { shield ->
+                                if (shield.childCount == 0 || shield.getChildAt(0) !== hv) {
+                                    shield.removeAllViews()
+                                    (hv.parent as? ViewGroup)?.removeView(hv)
+                                    shield.addView(
+                                        hv,
+                                        FrameLayout.LayoutParams(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            ViewGroup.LayoutParams.MATCH_PARENT
+                                        )
+                                    )
+                                }
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
                     }

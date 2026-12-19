@@ -204,6 +204,7 @@ internal fun HomeGridItemLayer(
                             val startRootY = startRootPt.y
                             var moved = false
                             var shownPage = if (pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceAtLeast(0) else 0
+                            var lastAnimatedPage = shownPage
                             var pageShift = 0
                             // 1回のドラッグでページ追加は1枚まで（端で長押ししても増え続けない）
                             var addedPage = false
@@ -250,11 +251,10 @@ internal fun HomeGridItemLayer(
                                 } else if (fingerX < rightX && fingerX > leftX) {
                                     edgeArmed = true
                                 }
-                                if (pageWpx > 0f) {
+                                if (pageWpx > 0f && shownPage != lastAnimatedPage) {
+                                    lastAnimatedPage = shownPage
                                     val want = (shownPage * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
-                                    if (abs(hScroll.value - want) > 4) {
-                                        dotScope.launch { hScroll.animateScrollTo(want) }
-                                    }
+                                    dotScope.launch { hScroll.animateScrollTo(want) }
                                 }
                                 val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
                                 val nc = rawCol.coerceIn(0, columns * pageCountState.value - 1)

@@ -9,11 +9,14 @@ class HomeGridPlacementTest {
     @Test
     fun clampWidgetRect_enforcesBoundsAndSpans() {
         // columns=4, pageCount=2 => totalCols=8, sub=2 => pageWidth=8u, totalWidth=16u
-        val r = clampWidgetRect(WidgetGrid(col = 14, row = -3, spanX = 12, spanY = 40), columns = 4, totalCols = 8, sub = 2)
+        val r = clampWidgetRect(WidgetGrid(col = 14, row = -3, spanX = 12, spanY = 50), columns = 4, totalCols = 8, sub = 2)
         assertEquals(8, r.spanX)
-        assertEquals(32, r.spanY)
+        assertEquals(SettingsStore.MAX_ROWS * 2, r.spanY)
         assertEquals(8, r.col)
         assertEquals(0, r.row)
+        // ページ境界跨ぎ (pageWidth=8u, col=6, spanX=4 -> 6..10) は page0 右端 col=4 に吸着
+        val cross = clampWidgetRect(WidgetGrid(col = 6, row = 0, spanX = 4, spanY = 4), columns = 4, totalCols = 8, sub = 2)
+        assertEquals(4, cross.col)
     }
 
     @Test

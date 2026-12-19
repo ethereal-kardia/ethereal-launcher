@@ -199,6 +199,42 @@ class WidgetHostManager(private val context: Context) {
     /** 再起動直後に復元しきれなかったIDが残っていれば true（onResumeで再試行する用） */
     fun hasPendingRestore(): Boolean = pendingRestoreIds.isNotEmpty()
 
+    /**
+     * 未復元ID（pendingRestoreIds）のみを非破壊で再試行する。
+     * 既に稼働中の hostViews や Undo 猶予中の hidden を一切破壊しない。
+     */
+    fun retryPendingRestore(): Boolean {
+        if (pendingRestoreIds.isEmpty()) return false
+        val remaining = mutableListOf<Int>()
+        var restoredAny = false
+        for (id in pendingRestoreIds.toList()) {
+            if (id in ids) continue
+            val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull()
+            if (info == null) {
+                remaining.add(id)
+                continue
+            }
+            try {
+                if (!prefs.contains(sizeKey(id))) {
+                    saveSize(id, defaultWidthDp(), defaultHeightDp(info))
+                }
+                val (w, h) = sizeOf(id)
+                manager.updateAppWidgetOptions(id, options(w, h))
+                val v = host.createView(context, id, info)
+                ids.add(id)
+                hostViews.add(v)
+                restoredAny = true
+            } catch (t: Throwable) {
+                android.util.Log.w("EtherealWidget", "retryPendingRestore failed for $id (${info.provider})", t)
+                remaining.add(id)
+            }
+        }
+        pendingRestoreIds.clear()
+        pendingRestoreIds.addAll(remaining)
+        if (restoredAny) save()
+        return restoredAny
+    }
+
     fun views(): List<AppWidgetHostView> = hostViews.filter { it.appWidgetId !in hidden }
 
     // ---- 削除Undo: 6秒間は非表示にするだけで実体とバインドを保持する ----

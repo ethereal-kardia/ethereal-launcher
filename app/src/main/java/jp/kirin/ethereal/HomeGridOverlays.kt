@@ -126,6 +126,7 @@ internal fun BoxScope.HomeGridActionOverlays(
     editingWidget: Int?,
     lockTick: Int,
     hasDraggingIcon: Boolean,
+    isDraggingWidget: Boolean = false,
     dragOverTrash: Boolean,
     pendingGridUndo: GridUndo?,
     pendingUndo: Int?,
@@ -152,8 +153,8 @@ internal fun BoxScope.HomeGridActionOverlays(
             }
         }
     }
-    // アイコンドラッグ中の「ホームから外す」ターゲット（下部中央）
-    if (hasDraggingIcon && editingWidget == null) {
+    // アイコン/ウィジェットドラッグ中の削除ターゲット（下部中央・overTrash判定と座標を完全一致させる）
+    if (isDraggingWidget || (hasDraggingIcon && editingWidget == null)) {
         Box(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp)
                 .size(64.dp)
@@ -166,8 +167,8 @@ internal fun BoxScope.HomeGridActionOverlays(
             Icon(Icons.Default.Delete, contentDescription = "ホームから外す", tint = Color.White, modifier = Modifier.size(28.dp))
         }
     }
-    // ウィジェット編集モード下部ツールバー（ロック / 設定 / 削除）
-    if (editingWidget != null) {
+    // ウィジェット編集モード下部ツールバー（ドラッグ中は中央ゴミ箱へ切り替える）
+    if (editingWidget != null && !isDraggingWidget) {
         lockTick // ロック状態変更で再描画
         Row(
             modifier = Modifier.align(Alignment.BottomCenter)

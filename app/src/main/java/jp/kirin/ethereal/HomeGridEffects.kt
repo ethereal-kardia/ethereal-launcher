@@ -50,8 +50,13 @@ internal fun HomeGridUndoAndBackEffects(
             }
             pendingNewWidget != null -> onCancelNewWidget()
             else -> {
+                val lid = pendingLocal
                 pendingLocal = null
                 pendingRect = null
+                if (lid != null) {
+                    widgetManager.remove(lid)
+                    onWidgetsChanged()
+                }
             }
         }
     }

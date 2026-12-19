@@ -127,11 +127,14 @@ internal fun computeHomeGridLayout(
     return HomeGridLayoutResult(effective, placements, maxRow)
 }
 
-/** ウィジェット矩形を画面列数・サブグリッド境界内へ丸める純粋関数 */
+/** ウィジェット矩形を画面列数・サブグリッド境界・ページ境界内へ丸める純粋関数 */
 internal fun clampWidgetRect(baseRect: WidgetGrid, columns: Int, totalCols: Int, sub: Int): WidgetGrid {
-    val sx = baseRect.spanX.coerceIn(1, (columns * sub).coerceAtLeast(1))
-    val sy = baseRect.spanY.coerceIn(1, (16 * sub).coerceAtLeast(1))
-    val c = baseRect.col.coerceIn(0, (totalCols * sub - sx).coerceAtLeast(0))
+    val perPageUnits = (columns * sub).coerceAtLeast(1)
+    val pageCount = if (columns > 0) (totalCols / columns).coerceAtLeast(1) else 1
+    val sx = baseRect.spanX.coerceIn(1, perPageUnits)
+    val sy = baseRect.spanY.coerceIn(1, (SettingsStore.MAX_ROWS * sub).coerceAtLeast(1))
+    val rawC = baseRect.col.coerceIn(0, (totalCols * sub - sx).coerceAtLeast(0))
+    val c = clampWidgetColToPage(rawC, sx, perPageUnits, pageCount)
     return WidgetGrid(c, baseRect.row.coerceAtLeast(0), sx, sy)
 }
 

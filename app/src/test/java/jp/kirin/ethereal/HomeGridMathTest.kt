@@ -242,4 +242,17 @@ class HomeGridMathTest {
         // ページ数超過は最終列 (totalCols - 1 = 7) にクランプ
         assertEquals(7, m.cellColFromXpx(9999f))
     }
+
+    @Test
+    fun clampWidgetColToPage_preventsCrossPageSplit() {
+        // 4列(perPageUnits=16) x 2ページ、spanX=8
+        // ページ内に収まる col=8 (8..16) はそのまま
+        assertEquals(8, clampWidgetColToPage(col = 8, spanX = 8, perPageUnits = 16, pageCount = 2))
+        // 境界跨ぎ col=10 (10..18) は page0 右端 col=8 に吸着（左まで2、右まで6）
+        assertEquals(8, clampWidgetColToPage(col = 10, spanX = 8, perPageUnits = 16, pageCount = 2))
+        // 境界跨ぎ col=14 (14..22) は page1 左端 col=16 に吸着（左まで6、右まで2）
+        assertEquals(16, clampWidgetColToPage(col = 14, spanX = 8, perPageUnits = 16, pageCount = 2))
+        // 最終ページ右端超えは最終ページ内に収める
+        assertEquals(24, clampWidgetColToPage(col = 30, spanX = 8, perPageUnits = 16, pageCount = 2))
+    }
 }

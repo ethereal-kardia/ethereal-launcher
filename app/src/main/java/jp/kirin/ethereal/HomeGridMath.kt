@@ -70,13 +70,33 @@ internal data class HomeGridMetrics(
     fun snapColForDrag(startCol: Int, dxPx: Float): Int =
         (xPxToColF(colXpx(startCol) + dxPx) / step).roundToInt() * step
 
-    // ウィジェットドラッグ共通: キャンバス移動量からスナップ候補矩形を計算する
+    // ウィジェットドラッグ共通: キャンバス移動量からスナップ候補矩形を計算する（ページ境界跨ぎを防止）
     fun computeWidgetDragCandidate(start: WidgetGrid, dxCanvas: Float, dyCanvas: Float, totalColsUnits: Int): WidgetGrid {
-        val nc = snapColForDrag(start.col, dxCanvas)
+        val rawCol = snapColForDrag(start.col, dxCanvas)
             .coerceIn(0, (totalColsUnits - start.spanX).coerceAtLeast(0))
+        val nc = clampWidgetColToPage(rawCol, start.spanX, perPageUnits, pageCount)
         val nr = (start.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
         return start.copy(col = nc, row = nr)
     }
+}
+
+/**
+ * ウィジェットの左端 col がページ境界を跨ぐ場合、最寄りのページ端へ吸着させる純粋関数。
+ * 1ページ幅を超える spanX は呼び出し前に perPageUnits 以下へ丸められている前提。
+ */
+internal fun clampWidgetColToPage(col: Int, spanX: Int, perPageUnits: Int, pageCount: Int): Int {
+    if (perPageUnits <= 0 || pageCount <= 1) return col.coerceAtLeast(0)
+    val clampedSpan = spanX.coerceIn(1, perPageUnits)
+    val maxTotal = perPageUnits * pageCount
+    val c = col.coerceIn(0, (maxTotal - clampedSpan).coerceAtLeast(0))
+    val pg = (c / perPageUnits).coerceIn(0, pageCount - 1)
+    val pageStart = pg * perPageUnits
+    val pageEnd = pageStart + perPageUnits
+    if (c + clampedSpan <= pageEnd) return c
+    // 境界を跨いだ場合、はみ出し量と次ページ先頭までの距離を比べて近い側へ寄せる
+    val snapLeft = (pageEnd - clampedSpan).coerceAtLeast(pageStart)
+    val nextPageStart = (pg + 1) * perPageUnits
+    return if (pg + 1 < pageCount && (nextPageStart - c) < (c - snapLeft)) nextPageStart else snapLeft
 }
 
 /** 2つのウィジェット矩形が重なるか（サブグリッド単位） */
