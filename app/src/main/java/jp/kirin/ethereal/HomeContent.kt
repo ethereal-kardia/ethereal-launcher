@@ -339,8 +339,11 @@ fun HomeContent(
             onClick = {},
             onDoubleClick = {
                 if (SettingsStore.doubleTapLock(ctx)) {
-                    if (!ScreenLockService.lock()) {
-                        android.widget.Toast.makeText(ctx, "設定 > ユーザー補助 で「Ethereal 画面ロック」を有効にして", android.widget.Toast.LENGTH_SHORT).show()
+                    // HomeGrid 表示中は HomeGridGestures 側が余白ダブルタップを処理するため二重発火を防ぐ
+                    if (entries.isEmpty() && widgetViews.isEmpty()) {
+                        if (!ScreenLockService.lock()) {
+                            android.widget.Toast.makeText(ctx, "設定 > ユーザー補助 で「Ethereal 画面ロック」を有効にして", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                     }
                 } else onOpenDrawer()
             }

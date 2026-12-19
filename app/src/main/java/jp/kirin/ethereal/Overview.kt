@@ -24,12 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 
 /** オーバービュー用: ホーム1マス分のアイコン情報（col は全ページ通しのセル列） */
 data class OverviewItem(val key: String, val col: Int, val row: Int)
@@ -57,8 +55,12 @@ object HomeOverviewBus {
 
 @Composable
 private fun MiniOverviewIcon(app: AppEntry, modifier: Modifier = Modifier, size: Dp) {
-    val bmp = remember(app.component) { AppRepository.iconBitmap(app, 48) }
-    Image(bitmap = bmp, contentDescription = null, modifier = modifier.size(size))
+    val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 48) }.getOrNull() }
+    if (bmp != null) {
+        Image(bitmap = bmp, contentDescription = null, modifier = modifier.size(size))
+    } else {
+        Box(modifier.size(size).background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(3.dp)))
+    }
 }
 
 /**

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -24,7 +23,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,19 +30,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.withTimeoutOrNull
 
 
@@ -118,6 +112,10 @@ fun LauncherGrid(
                     }
                 }
             }
+            val onReorderLatest by rememberUpdatedState(onReorder)
+            val onAppClickLatest by rememberUpdatedState(onAppClick)
+            val onAppLongPressLatest by rememberUpdatedState(onAppLongPress)
+            val onAppDragOutLatest by rememberUpdatedState(onAppDragOut)
             if (reorderable && onReorder != null) {
                 androidx.compose.runtime.DisposableEffect(key) {
                     onDispose { boundsMap.remove(key) }
@@ -172,7 +170,7 @@ fun LauncherGrid(
                                     if (from >= 0 && to >= 0 && from != to) {
                                         list.removeAt(from)
                                         list.add(to, key)
-                                        onReorder(list)
+                                        onReorderLatest?.invoke(list)
                                     }
                                 }
                             }
@@ -180,6 +178,7 @@ fun LauncherGrid(
                 ) { cell() }
             } else {
                 val dragAppItem = (item as? GridItem.AppItem)?.app
+                val dragAppLatest by rememberUpdatedState(dragAppItem)
                 if (dragOutEnabled && dragAppItem != null && !selectable) {
                     androidx.compose.runtime.DisposableEffect(key) {
                         onDispose { boundsMap.remove(key) }
@@ -208,11 +207,12 @@ fun LauncherGrid(
                                         @Suppress("UNREACHABLE_CODE")
                                         Unit
                                     }
+                                    val curApp = dragAppLatest ?: dragAppItem
                                     when (outcome) {
-                                        1 -> onAppClick(dragAppItem)
+                                        1 -> onAppClickLatest(curApp)
                                         0 -> {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            dragOutApp = dragAppItem
+                                            dragOutApp = curApp
                                             dragOutPos = startOrigin + down.position
                                             var moved = false
                                             var completed = false
@@ -227,10 +227,10 @@ fun LauncherGrid(
                                                 }
                                                 completed = true
                                             } finally {
-                                                if (dragOutApp == dragAppItem) dragOutApp = null
+                                                if (dragOutApp == curApp) dragOutApp = null
                                             }
                                             if (completed) {
-                                                if (moved) onAppDragOut?.invoke(dragAppItem, dragOutPos) else onAppLongPress(dragAppItem)
+                                                if (moved) onAppDragOutLatest?.invoke(curApp, dragOutPos) else onAppLongPressLatest(curApp)
                                             }
                                         }
                                         else -> {}
@@ -246,7 +246,7 @@ fun LauncherGrid(
     }
     // 指に追従するゴーストアイコン
     dragOutApp?.let { app ->
-        val bmp = remember(app.component) { AppRepository.iconBitmap(app, 128) }
+        val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 128) }.getOrNull() } ?: return@let
         Box(
             Modifier
                 .offset {

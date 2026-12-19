@@ -154,9 +154,10 @@ fun HiddenAppsDialog(
         }
     }
 
-    // 選択中のアプリに一括適用（無効化 or アンインストール）
+    // 選択中のアプリに一括適用（無効化は有効アプリのみ、アンインストールは全選択対象）
     val batch: (Boolean) -> Unit = { disable ->
-        val target = (disabledFiltered + filtered).filter { selected.contains(it.component.flattenToString()) }
+        val source = if (disable) filtered else (disabledFiltered + filtered)
+        val target = source.filter { selected.contains(it.component.flattenToString()) }
         if (!busy && target.isNotEmpty()) {
             busy = true
             scope.launch {
@@ -223,9 +224,9 @@ fun HiddenAppsDialog(
 
     DarkDialog(
         title = "非表示・無効化・アンインストール",
-        onDismiss = onClose,
+        onDismiss = { if (!busy) onClose() },
         buttons = {
-            DialogTextButton("閉じる", color = DAccent, onClick = onClose)
+            DialogTextButton("閉じる", color = if (busy) DDim else DAccent, onClick = { if (!busy) onClose() })
         }
     ) {
         DarkSearchField(

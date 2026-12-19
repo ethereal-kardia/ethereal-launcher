@@ -111,7 +111,7 @@ fun HomeDock(
     val autoThickness = dockAutoThicknessDp(horizontal, rows, iconDp, labelsVisible)
     val effectiveThickness = if (thicknessCustom > 0) thicknessCustom else autoThickness
     val density = LocalDensity.current.density
-    val screenPx = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density
+    val screenPxLatest by rememberUpdatedState(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density)
     val haptic = LocalHapticFeedback.current
     var resizing by remember { mutableStateOf(false) }
     val curThickness by rememberUpdatedState(effectiveThickness)
@@ -258,7 +258,7 @@ fun HomeDock(
                         var totalY = initDy
                         var totalMove = kotlin.math.abs(initDx) + kotlin.math.abs(initDy)
                         var pullLast = 0f
-                        val screenH = screenPx
+                        val screenH = screenPxLatest
                         if (stillPressed) {
                             // ドック起点でも上スワイプでドロワーを開く（Nova風・指に追従）
                             while (true) {
@@ -287,6 +287,9 @@ fun HomeDock(
                     }
                     } finally {
                         pressedKey = null
+                        dragKey = null
+                        dragOffset = Offset.Zero
+                        resizing = false
                     }
                 }
             }
