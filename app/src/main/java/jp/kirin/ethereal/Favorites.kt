@@ -8,7 +8,7 @@ object Favorites {
     private const val KEY = "keys"
 
     fun list(ctx: Context): List<String> =
-        parseKeyList(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, ""))
+        parseKeyList(runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "") }.getOrNull())
 
     fun isFavorite(ctx: Context, key: String): Boolean = list(ctx).contains(key)
 

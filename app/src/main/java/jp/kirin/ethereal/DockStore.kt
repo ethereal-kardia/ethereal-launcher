@@ -24,7 +24,7 @@ object DockStore {
     private const val KEY = "keys"
 
     fun list(ctx: Context): List<String> =
-        parseKeyList(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, ""))
+        parseKeyList(runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "") }.getOrNull())
 
     fun setList(ctx: Context, keys: List<String>) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

@@ -89,7 +89,7 @@ fun SettingsDialog(
     onDismiss: () -> Unit
 ) {
     ScrimDialog(onDismiss = onDismiss) {
-        Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.Center) {
             Surface(
                 Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight(0.94f)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},

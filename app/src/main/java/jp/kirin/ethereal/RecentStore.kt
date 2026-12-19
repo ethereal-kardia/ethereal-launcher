@@ -9,7 +9,7 @@ object RecentStore {
 
     /** 最近使ったアプリの component.flattenToString() を新しい順で返す */
     fun list(ctx: Context): List<String> =
-        parseKeyList(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, ""))
+        parseKeyList(runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "") }.getOrNull())
 
     /** key を先頭に追加（既にあれば先頭へ移動）し、MAX件に切り詰めて保存 */
     fun record(ctx: Context, key: String) {

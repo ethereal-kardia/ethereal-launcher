@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -229,6 +232,10 @@ fun AppDialog(
 ) {
     val accent = Color(0xFF3FB8C9)
     ScrimDialog(onDismiss = onDismiss) {
+        Box(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(20.dp),
+            contentAlignment = Alignment.Center
+        ) {
         Surface(
             Modifier.widthIn(max = 380.dp).fillMaxWidth()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
@@ -311,6 +318,7 @@ fun AppDialog(
                     Text("閉じる", color = Color.White.copy(alpha = 0.7f))
                 }
             }
+        }
         }
     }
 }
