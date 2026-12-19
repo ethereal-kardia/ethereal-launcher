@@ -6,44 +6,44 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 
 /** ドックが横置き（下/上）か縦置き（左/右）か */
 fun dockIsHorizontal(position: Int): Boolean =
@@ -78,16 +78,38 @@ internal fun computeDockResizeThickness(
         .coerceIn(SettingsStore.MIN_DOCK_THICKNESS, SettingsStore.MAX_DOCK_THICKNESS)
 }
 
+/** 画面ルート座標からドック内の対象スロット番号（0..rows*slotsPerRow-1）を算出する */
+internal fun dockSlotAtPoint(
+    pos: Offset,
+    bounds: Rect,
+    horizontal: Boolean,
+    rows: Int,
+    slotsPerRow: Int
+): Int {
+    val safeRows = rows.coerceIn(SettingsStore.MIN_DOCK_ROWS, SettingsStore.MAX_DOCK_ROWS)
+    val safePerRow = slotsPerRow.coerceIn(SettingsStore.MIN_DOCK_SLOTS, SettingsStore.MAX_DOCK_SLOTS)
+    val cols = if (horizontal) safePerRow else safeRows
+    val gridRows = if (horizontal) safeRows else safePerRow
+    val w = bounds.width.coerceAtLeast(1f)
+    val h = bounds.height.coerceAtLeast(1f)
+    val relX = ((pos.x - bounds.left) / w).coerceIn(0f, 0.9999f)
+    val relY = ((pos.y - bounds.top) / h).coerceIn(0f, 0.9999f)
+    val c = (relX * cols).toInt().coerceIn(0, cols - 1)
+    val r = (relY * gridRows).toInt().coerceIn(0, gridRows - 1)
+    return r * cols + c
+}
+
 /**
- * ホームのドック。指定した辺にアプリを並べる。
- * 長押し→そのままドラッグで太さ（縦幅）を変更できる（離すと保存）。
+ * ホームのドック。指定した辺に固定スロットでアプリを並べる（自動整列なし）。
+ * 長押し→そのままドラッグで空きスロット移動・入れ替え、余白/内側エッジドラッグで太さ変更。
  */
 @Composable
 fun HomeDock(
-    keys: List<String>,
+    slots: List<String?>,
     appsByKey: Map<String, AppEntry>,
     position: Int,
     rows: Int,
+    slotsPerRow: Int,
     thicknessCustom: Int,
     labelsVisible: Boolean,
     scale: Int,
@@ -98,7 +120,7 @@ fun HomeDock(
     modifier: Modifier = Modifier,
     onOpenDrawer: () -> Unit = {},
     onDrawerPull: (Float) -> Unit = {},
-    onReorder: (List<String>) -> Unit = {},
+    onSlotsChange: (List<String?>) -> Unit = {},
     onDragOut: (String, Offset) -> Unit = { _, _ -> },
     // アイコンを長押しして動かさず離したときのメニュー表示
     onLongPressApp: (AppEntry) -> Unit = {},
@@ -108,10 +130,16 @@ fun HomeDock(
     val s = scale.coerceIn(SettingsStore.MIN_ICON_SCALE, SettingsStore.MAX_ICON_SCALE)
     val iconDp = listOf(22, 28, 36, 44, 52, 62, 72)[s - SettingsStore.MIN_ICON_SCALE]
     val horizontal = dockIsHorizontal(position)
-    val autoThickness = dockAutoThicknessDp(horizontal, rows, iconDp, labelsVisible)
+    val safeRows = rows.coerceIn(SettingsStore.MIN_DOCK_ROWS, SettingsStore.MAX_DOCK_ROWS)
+    val safePerRow = slotsPerRow.coerceIn(SettingsStore.MIN_DOCK_SLOTS, SettingsStore.MAX_DOCK_SLOTS)
+    val cols = if (horizontal) safePerRow else safeRows
+    val gridRows = if (horizontal) safeRows else safePerRow
+    val totalSlots = safeRows * safePerRow
+
+    val autoThickness = dockAutoThicknessDp(horizontal, safeRows, iconDp, labelsVisible)
     val effectiveThickness = if (thicknessCustom > 0) thicknessCustom else autoThickness
     val density = LocalDensity.current.density
-    val screenPxLatest by rememberUpdatedState(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * density)
+    val screenPxLatest by rememberUpdatedState(LocalConfiguration.current.screenHeightDp * density)
     val haptic = LocalHapticFeedback.current
     var resizing by remember { mutableStateOf(false) }
     val curThickness by rememberUpdatedState(effectiveThickness)
@@ -121,29 +149,37 @@ fun HomeDock(
     val openDrawerCb = rememberUpdatedState(onOpenDrawer)
     val drawerPullCb = rememberUpdatedState(onDrawerPull)
 
-    val validKeys = remember(keys, appsByKey) { keys.filter { it in appsByKey } }
-    val apps = remember(validKeys, appsByKey) { validKeys.mapNotNull { appsByKey[it] } }
+    val normalizedSlots = remember(slots, appsByKey, totalSlots) {
+        List(totalSlots) { idx ->
+            val k = slots.getOrNull(idx)
+            if (k != null && k in appsByKey) k else null
+        }
+    }
+    val hasAnyApp = remember(normalizedSlots) { normalizedSlots.any { it != null } }
+
     // pointerInput(position) 内から常に最新値を参照するため rememberUpdatedState に束ねる
     val appsByKeyLatest by rememberUpdatedState(appsByKey)
-    val validKeysLatest by rememberUpdatedState(validKeys)
+    val slotsLatest by rememberUpdatedState(normalizedSlots)
+    val rowsLatest by rememberUpdatedState(safeRows)
+    val perRowLatest by rememberUpdatedState(safePerRow)
     val launchCb by rememberUpdatedState(onLaunch)
-    val reorderCb by rememberUpdatedState(onReorder)
+    val slotsChangeCb by rememberUpdatedState(onSlotsChange)
     val dragOutCb by rememberUpdatedState(onDragOut)
     val longPressAppCb by rememberUpdatedState(onLongPressApp)
-    // ドックの並び替え: 長押し→指に追従してドラッグ、離した時に保存（Nova風）
-    var localKeys by remember { mutableStateOf(validKeys) }
-    var dragKey by remember { mutableStateOf<String?>(null) }
-    var pressedKey by remember { mutableStateOf<String?>(null) }
+
+    var dragFromSlot by remember { mutableStateOf<Int?>(null) }
+    var hoverSlot by remember { mutableStateOf<Int?>(null) }
+    var pressedSlot by remember { mutableStateOf<Int?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
-    val itemBounds = remember { mutableStateMapOf<String, Rect>() }
-    androidx.compose.runtime.LaunchedEffect(validKeys) {
-        if (dragKey == null) localKeys = validKeys
-        itemBounds.keys.retainAll(validKeys.toSet())
+    val slotBounds = remember { mutableStateMapOf<Int, Rect>() }
+    LaunchedEffect(totalSlots) {
+        slotBounds.keys.retainAll((0 until totalSlots).toSet())
     }
     var dockRoot by remember { mutableStateOf(Offset.Zero) }
-    var dockSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val cellPx = (iconDp + 16) * density.toFloat()
-    val outMargin = 10f * density.toFloat()
+    var dockSize by remember { mutableStateOf(IntSize.Zero) }
+    var dockRect by remember { mutableStateOf(Rect.Zero) }
+    val cellPx = (iconDp + 16) * density
+    val outMargin = 10f * density
 
     val shape = RoundedCornerShape(24.dp)
     Box(
@@ -156,11 +192,13 @@ fun HomeDock(
             .background(Color.White.copy(alpha = if (resizing) 0.26f else if (highlight) 0.30f else 0.16f), shape)
             .then(if (resizing || highlight) Modifier.border(2.dp, Color(0xFF7FE3EE), shape) else Modifier)
             .onGloballyPositioned {
-                dockRoot = it.localToRoot(Offset.Zero); dockSize = it.size
-                // ホームのアイコンをドックへドラッグできるように、ドックの画面上の矩形を親へ通知
-                onBoundsChange(it.boundsInRoot())
+                dockRoot = it.localToRoot(Offset.Zero)
+                dockSize = it.size
+                dockRect = it.boundsInRoot()
+                // ホーム・ドロワーのアイコンをドックへドラッグできるように、ドックの画面上の矩形を親へ通知
+                onBoundsChange(dockRect)
             }
-            // 長押し→ドラッグ: アイコン上なら並び替え、余白なら太さ変更。通常タップ/スクロールは子へ通す
+            // 長押し→ドラッグ: アイコン上なら自由スロット移動/入れ替え、余白なら太さ変更。通常タップ/スクロールは子へ通す
             .pointerInput(position) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -173,165 +211,147 @@ fun HomeDock(
                         SettingsStore.DOCK_LEFT -> down.position.x >= dockSize.width - edgePx
                         else -> down.position.x <= edgePx
                     }
+                    val curSlots = slotsLatest
                     val hitHalf = cellPx * 0.55f
-                    val hitKey = if (onResizeEdge) null else itemBounds.entries.firstOrNull { (_, b) ->
+                    val hitSlot = if (onResizeEdge) null else slotBounds.entries.firstOrNull { (idx, b) ->
+                        val k = curSlots.getOrNull(idx) ?: return@firstOrNull false
+                        if (k !in appsByKeyLatest) return@firstOrNull false
                         val c = b.center
                         kotlin.math.abs(downRoot.x - c.x) <= hitHalf && kotlin.math.abs(downRoot.y - c.y) <= hitHalf
                     }?.key
-                    pressedKey = hitKey
+                    val hitKey = hitSlot?.let { curSlots.getOrNull(it) }
+                    pressedSlot = hitSlot
                     try {
-                    val lp = if (onResizeEdge) null else awaitLongPressOrCancellation(down.id)
-                    if (lp != null && hitKey != null) {
-                        // ドックアイコンの並び替え（指に自由に追従し、隣へ近づいたら入れ替え）
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        var curKeys = localKeys
-                        dragKey = hitKey
-                        dragOffset = Offset.Zero
-                        var draggedOut = false
-                        var lastFinger = Offset.Zero
-                        while (true) {
-                            val ev = awaitPointerEvent(PointerEventPass.Initial)
-                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            c.consume()
-                            val finger = dockRoot + c.position
-                            lastFinger = finger
-                            // ドックの外へ引っ張り出したら離した時にドックから外す（Nova風）
-                            val inside = finger.x >= dockRoot.x - outMargin && finger.x <= dockRoot.x + dockSize.width + outMargin &&
-                                finger.y >= dockRoot.y - outMargin && finger.y <= dockRoot.y + dockSize.height + outMargin
-                            draggedOut = !inside
-                            val from = curKeys.indexOf(hitKey)
-                            if (from >= 0) {
-                                val own = itemBounds[hitKey]?.center
-                                if (own != null) {
-                                    // 1段・多段どちらのドックでも上下左右の最近傍アイテムへ自然に入れ替え
-                                    val ownD = (own - finger).getDistance()
-                                    var bestIdx = -1
-                                    var bestGain = cellPx * 0.35f
-                                    for (idx in curKeys.indices) {
-                                        if (idx == from) continue
-                                        val nb = itemBounds[curKeys[idx]]?.center ?: continue
-                                        val gain = ownD - (nb - finger).getDistance()
-                                        if (gain > bestGain) {
-                                            bestGain = gain
-                                            bestIdx = idx
-                                        }
-                                    }
-                                    if (bestIdx >= 0) {
-                                        curKeys = curKeys.toMutableList().also {
-                                            it.remove(hitKey); it.add(bestIdx, hitKey)
-                                        }
-                                        localKeys = curKeys
-                                    }
+                        val lp = if (onResizeEdge) null else awaitLongPressOrCancellation(down.id)
+                        if (lp != null && hitSlot != null && hitKey != null) {
+                            // ドックアイコンの自由配置（空きスロット移動・他アイコンと入れ替え・自動整列なし）
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            dragFromSlot = hitSlot
+                            hoverSlot = hitSlot
+                            dragOffset = Offset.Zero
+                            var draggedOut = false
+                            var lastFinger = downRoot
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                c.consume()
+                                val finger = dockRoot + c.position
+                                lastFinger = finger
+                                val inside = finger.x >= dockRoot.x - outMargin && finger.x <= dockRoot.x + dockSize.width + outMargin &&
+                                    finger.y >= dockRoot.y - outMargin && finger.y <= dockRoot.y + dockSize.height + outMargin
+                                draggedOut = !inside
+                                hoverSlot = if (inside && dockRect.width > 0f && dockRect.height > 0f) {
+                                    dockSlotAtPoint(finger, dockRect, dockIsHorizontal(position), rowsLatest, perRowLatest)
+                                } else {
+                                    null
                                 }
+                                val base = slotBounds[hitSlot]?.center
+                                if (base != null) dragOffset = finger - base
+                                if (!c.pressed) break
                             }
-                            val base = itemBounds[hitKey]?.center
-                            if (base != null) dragOffset = finger - base
-                            if (!c.pressed) break
-                        }
-                        dragKey = null
-                        dragOffset = Offset.Zero
-                        if (draggedOut) {
-                            localKeys = validKeysLatest
-                            dragOutCb(hitKey, lastFinger)
-                        } else if (curKeys != validKeysLatest) {
-                            reorderCb(curKeys)
-                        } else if (lastFinger == Offset.Zero || (lastFinger - downRoot).getDistance() < 24f * density) {
-                            // 動かさず離した＝長押しメニュー（アプリ情報・非表示・ドックから外す）
-                            appsByKeyLatest[hitKey]?.let(longPressAppCb)
-                        }
-                    } else if (lp != null) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        resizing = true
-                        while (true) {
-                            val ev = awaitPointerEvent(PointerEventPass.Initial)
-                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            c.consume()
-                            val finger = dockRoot + c.position
-                            val next = computeDockResizeThickness(
-                                position = position,
-                                startThicknessDp = startT,
-                                deltaRootX = finger.x - downRoot.x,
-                                deltaRootY = finger.y - downRoot.y,
-                                density = density
-                            )
-                            previewCb(next)
-                            if (!c.pressed) break
-                        }
-                        resizing = false
-                        commitCb()
-                    } else if (onResizeEdge) {
-                        var active = false
-                        while (true) {
-                            val ev = awaitPointerEvent(PointerEventPass.Initial)
-                            val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!active) {
-                                if (kotlin.math.abs(c.position.x - down.position.x) +
-                                    kotlin.math.abs(c.position.y - down.position.y) < viewConfiguration.touchSlop
-                                ) {
-                                    if (!c.pressed) break
-                                    continue
-                                }
-                                active = true
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                resizing = true
+                            val targetSlot = hoverSlot
+                            dragFromSlot = null
+                            hoverSlot = null
+                            dragOffset = Offset.Zero
+                            if (draggedOut) {
+                                dragOutCb(hitKey, lastFinger)
+                            } else if (targetSlot != null && targetSlot != hitSlot) {
+                                slotsChangeCb(moveOrSwapDockSlot(slotsLatest, hitSlot, targetSlot))
+                            } else if ((lastFinger - downRoot).getDistance() < 24f * density) {
+                                // 動かさず離した＝長押しメニュー（アプリ情報・非表示・ドックから外す）
+                                appsByKeyLatest[hitKey]?.let(longPressAppCb)
                             }
-                            c.consume()
-                            val finger = dockRoot + c.position
-                            previewCb(
-                                computeDockResizeThickness(
+                        } else if (lp != null) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            resizing = true
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                c.consume()
+                                val finger = dockRoot + c.position
+                                val next = computeDockResizeThickness(
                                     position = position,
                                     startThicknessDp = startT,
                                     deltaRootX = finger.x - downRoot.x,
                                     deltaRootY = finger.y - downRoot.y,
                                     density = density
                                 )
-                            )
-                            if (!c.pressed) break
-                        }
-                        if (active) {
+                                previewCb(next)
+                                if (!c.pressed) break
+                            }
                             resizing = false
                             commitCb()
-                        }
-                    } else {
-                        // awaitLongPressOrCancellation が UP で抜けた場合は既に指が離れているので、
-                        // awaitPointerEvent に入らず即タップ起動（または高速上フリック）を判定する
-                        val lastCh = currentEvent.changes.firstOrNull { it.id == down.id }
-                        val stillPressed = lastCh?.pressed == true
-                        val initDx = (lastCh?.position?.x ?: down.position.x) - down.position.x
-                        val initDy = (lastCh?.position?.y ?: down.position.y) - down.position.y
-                        var totalY = initDy
-                        var totalMove = kotlin.math.abs(initDx) + kotlin.math.abs(initDy)
-                        var pullLast = 0f
-                        val screenH = screenPxLatest
-                        if (stillPressed) {
-                            // ドック起点でも上スワイプでドロワーを開く（Nova風・指に追従）
+                        } else if (onResizeEdge) {
+                            var active = false
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
                                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                totalY += c.positionChange().y
-                                totalMove += kotlin.math.abs(c.positionChange().x) + kotlin.math.abs(c.positionChange().y)
+                                if (!active) {
+                                    if (kotlin.math.abs(c.position.x - down.position.x) +
+                                        kotlin.math.abs(c.position.y - down.position.y) < viewConfiguration.touchSlop
+                                    ) {
+                                        if (!c.pressed) break
+                                        continue
+                                    }
+                                    active = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    resizing = true
+                                }
+                                c.consume()
+                                val finger = dockRoot + c.position
+                                previewCb(
+                                    computeDockResizeThickness(
+                                        position = position,
+                                        startThicknessDp = startT,
+                                        deltaRootX = finger.x - downRoot.x,
+                                        deltaRootY = finger.y - downRoot.y,
+                                        density = density
+                                    )
+                                )
                                 if (!c.pressed) break
-                                if (totalY < -8f * density) {
-                                    val pr = (-totalY / (screenH * 0.30f)).coerceIn(0f, 1f)
-                                    if (kotlin.math.abs(pr - pullLast) > 0.02f) {
-                                        pullLast = pr
-                                        drawerPullCb.value(pr)
+                            }
+                            if (active) {
+                                resizing = false
+                                commitCb()
+                            }
+                        } else {
+                            val lastCh = currentEvent.changes.firstOrNull { it.id == down.id }
+                            val stillPressed = lastCh?.pressed == true
+                            val initDx = (lastCh?.position?.x ?: down.position.x) - down.position.x
+                            val initDy = (lastCh?.position?.y ?: down.position.y) - down.position.y
+                            var totalY = initDy
+                            var totalMove = kotlin.math.abs(initDx) + kotlin.math.abs(initDy)
+                            var pullLast = 0f
+                            val screenH = screenPxLatest
+                            if (stillPressed) {
+                                // ドック起点でも上スワイプでドロワーを開く（Nova風・指に追従）
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    totalY += c.positionChange().y
+                                    totalMove += kotlin.math.abs(c.positionChange().x) + kotlin.math.abs(c.positionChange().y)
+                                    if (!c.pressed) break
+                                    if (totalY < -8f * density) {
+                                        val pr = (-totalY / (screenH * 0.30f)).coerceIn(0f, 1f)
+                                        if (kotlin.math.abs(pr - pullLast) > 0.02f) {
+                                            pullLast = pr
+                                            drawerPullCb.value(pr)
+                                        }
                                     }
                                 }
                             }
+                            if (totalY < -60f * density) {
+                                openDrawerCb.value()
+                            } else if (pullLast > 0f) {
+                                drawerPullCb.value(0f)
+                            } else if (hitKey != null && totalMove < 16f * density) {
+                                appsByKeyLatest[hitKey]?.let(launchCb)
+                            }
                         }
-                        if (totalY < -60f * density) {
-                            openDrawerCb.value()
-                        } else if (pullLast > 0f) {
-                            drawerPullCb.value(0f)
-                        } else if (hitKey != null && totalMove < 16f * density) {
-                            // 子の combinedClickable を使わないので、タップ起動はここで拾う
-                            appsByKeyLatest[hitKey]?.let(launchCb)
-                        }
-                    }
                     } finally {
-                        pressedKey = null
-                        dragKey = null
+                        pressedSlot = null
+                        dragFromSlot = null
+                        hoverSlot = null
                         dragOffset = Offset.Zero
                         resizing = false
                     }
@@ -340,7 +360,7 @@ fun HomeDock(
             .padding(8.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (apps.isEmpty()) {
+        if (!hasAnyApp) {
             Text(
                 "ドック\n長押しで太さ変更",
                 color = Color.White.copy(alpha = 0.7f),
@@ -348,74 +368,33 @@ fun HomeDock(
                 textAlign = TextAlign.Center,
                 lineHeight = 14.sp
             )
-        } else {
-            if (horizontal) {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val cellDp = iconDp + 16
-                    val capacity = ((maxWidth.value - 8f) / cellDp).toInt().coerceAtLeast(1)
-                    // 段数に合わせて横方向の列数を決める（例: 6個・2段→3列×2段で中央寄せ）
-                    val perRow = minOf(capacity, ((apps.size + rows - 1) / rows.coerceAtLeast(1)).coerceAtLeast(1))
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(perRow),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(2.dp),
-                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(0.dp),
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly
-                    ) {
-                        items(localKeys, key = { it }) { k ->
-                            val app = appsByKey[k]
-                            if (app != null) {
-                                val dragging = dragKey == k
-                                Box(
-                                    Modifier
-                                        .zIndex(if (dragging) 2f else 0f)
-                                        .onGloballyPositioned { itemBounds[k] = it.boundsInRoot() }
-                                ) {
-                                    Box(
-                                        Modifier.graphicsLayer {
-                                            if (dragging) {
-                                                translationX = dragOffset.x
-                                                translationY = dragOffset.y
-                                                scaleX = 1.1f
-                                                scaleY = 1.1f
-                                            } else if (pressedKey == k) {
-                                                scaleX = 0.88f
-                                                scaleY = 0.88f
-                                            }
-                                        }
-                                    ) {
-                                        AppCell(
-                                            app,
-                                            onLongPress = {},
-                                            onLaunch = onLaunch,
-                                            showLabel = labelsVisible,
-                                            scale = s,
-                                            maxIconDp = iconDp,
-                                            interactive = false
-                                        )
+        }
+        // 固定スロットグリッド（空きスロットもそのまま維持し、自動整列しない）
+        Column(Modifier.fillMaxSize()) {
+            for (r in 0 until gridRows) {
+                Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    for (c in 0 until cols) {
+                        val slotIdx = r * cols + c
+                        val key = normalizedSlots.getOrNull(slotIdx)
+                        val app = key?.let { appsByKey[it] }
+                        val dragging = dragFromSlot == slotIdx
+                        val isHoverTarget = hoverSlot == slotIdx && dragFromSlot != null && dragFromSlot != slotIdx
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .zIndex(if (dragging) 2f else 0f)
+                                .onGloballyPositioned { slotBounds[slotIdx] = it.boundsInRoot() }
+                                .then(
+                                    if (isHoverTarget) {
+                                        Modifier.padding(2.dp).border(1.5.dp, Color(0xFF7FE3EE), RoundedCornerShape(14.dp))
+                                    } else {
+                                        Modifier
                                     }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(rows.coerceIn(SettingsStore.MIN_DOCK_ROWS, SettingsStore.MAX_DOCK_ROWS)),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(2.dp),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(0.dp)
-                ) {
-                    items(localKeys, key = { it }) { k ->
-                        val app = appsByKey[k]
-                        if (app != null) {
-                            val dragging = dragKey == k
-                            Box(
-                                Modifier
-                                    .zIndex(if (dragging) 2f else 0f)
-                                    .onGloballyPositioned { itemBounds[k] = it.boundsInRoot() }
-                            ) {
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (app != null) {
                                 Box(
                                     Modifier.graphicsLayer {
                                         if (dragging) {
@@ -423,7 +402,7 @@ fun HomeDock(
                                             translationY = dragOffset.y
                                             scaleX = 1.1f
                                             scaleY = 1.1f
-                                        } else if (pressedKey == k) {
+                                        } else if (pressedSlot == slotIdx) {
                                             scaleX = 0.88f
                                             scaleY = 0.88f
                                         }

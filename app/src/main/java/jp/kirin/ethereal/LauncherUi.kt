@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -71,7 +72,11 @@ fun EtherealApp(
         (activity as? MainActivity)?.applySystemBarStyle(effectiveBar)
     }
     val dockTickState = remember { mutableIntStateOf(0) }; var dockTick by dockTickState
+    val activeDockPos = if (landscape) settings.dockPosLandscape else settings.dockPosPortrait
+    val totalDockSlots = settings.dockRows * settings.dockSlots
+    val dockSlots = remember(dockTick, totalDockSlots) { DockStore.slots(activity, totalDockSlots) }
     val dockKeys = remember(dockTick) { DockStore.list(activity) }
+    var dockBounds by remember { mutableStateOf<Rect?>(null) }
     val dockPickerOpenState = remember { mutableStateOf(false) }; var dockPickerOpen by dockPickerOpenState
     val startBind = rememberWidgetBindStarter(
         activity = activity,
@@ -266,15 +271,18 @@ fun EtherealApp(
             rows = settings.gridRows,
             pages = settings.homePages,
             landscape = landscape,
-            dockKeys = dockKeys,
+            dockSlots = dockSlots,
             dockRows = settings.dockRows,
+            dockSlotsPerRow = settings.dockSlots,
             dockThickness = settings.dockThickness,
             dockPosPortrait = settings.dockPosPortrait,
             dockPosLandscape = settings.dockPosLandscape,
             dockScrollWith = settings.dockScrollWith,
             onDockThicknessPreview = { settings.previewDockThickness(it) },
             onDockThicknessCommit = { settings.commitDockThickness() },
-            onDockReorder = { newKeys -> DockStore.setList(activity, newKeys); dockTick++ },
+            onDockSlotsChange = { newSlots -> DockStore.setSlots(activity, newSlots); dockTick++ },
+            externalDockHover = drawerDragGhost?.app != null && dockBounds?.contains(drawerDragGhost!!.pos) == true,
+            onDockBoundsChange = { dockBounds = it },
             onDockDragOut = { key, pos ->
                 // ドックから外してホームへ（Nova風: 指を離した場所にそのまま着地する）
                 DockStore.setInDock(activity, key, false)
@@ -318,11 +326,17 @@ fun EtherealApp(
                 favTick++
                 folderTick++
             },
-            onAddToDock = { key ->
-                // ホームのアイコンをドックへドラッグ→ホームから外してドックに追加（Nova風）
+            onAddToDock = { key, pos ->
+                // Drag home icon to dock → remove from home and place in the target slot (no auto-align)
                 Favorites.setFavorite(activity, key, false)
                 FolderStore.removeKeyFromAll(activity, "home", key)
-                DockStore.setInDock(activity, key, true)
+                val b = dockBounds
+                if (b != null) {
+                    val slotIdx = dockSlotAtPoint(pos, b, dockIsHorizontal(activeDockPos), settings.dockRows, settings.dockSlots)
+                    DockStore.placeAt(activity, key, slotIdx, totalDockSlots)
+                } else {
+                    DockStore.setInDock(activity, key, true)
+                }
                 HomeLayoutStore.clearBoth(activity, "app:$key")
                 dockTick++
                 favTick++
@@ -465,16 +479,25 @@ fun EtherealApp(
             focusSearch = drawerFocusSearch,
             onFocusConsumed = { drawerFocusSearch = false },
             onAppDragToHome = { app, pos ->
-                // ドロワーから長押しドラッグでホームへ（Nova風: 離した位置にそのまま着地）
                 val key = app.component.flattenToString()
-                Favorites.setFavorite(activity, key, true)
-                FolderStore.removeKeyFromAll(activity, "home", key)
-                // 保存済みの位置を消して、離した位置に置かれるようにする
-                HomeLayoutStore.clearBoth(activity, "app:$key")
-                homeDropSerial += 1
-                homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
-                favTick++
-                closeDrawerReset()
+                val b = dockBounds
+                if (b != null && b.contains(pos)) {
+                    // Direct drop from drawer to dock → place into the target slot as-is (no auto-align)
+                    val slotIdx = dockSlotAtPoint(pos, b, dockIsHorizontal(activeDockPos), settings.dockRows, settings.dockSlots)
+                    DockStore.placeAt(activity, key, slotIdx, totalDockSlots)
+                    dockTick++
+                    closeDrawerReset()
+                } else {
+                    // Long-press drag from drawer to home (Nova-style: lands exactly where you release)
+                    Favorites.setFavorite(activity, key, true)
+                    FolderStore.removeKeyFromAll(activity, "home", key)
+                    // Clear the saved position so it gets placed at the released spot
+                    HomeLayoutStore.clearBoth(activity, "app:$key")
+                    homeDropSerial += 1
+                    homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
+                    favTick++
+                    closeDrawerReset()
+                }
             },
             onFolderDragToHome = { folder, pos ->
                 FolderStore.setDrawerFolderOnHome(activity, folder.id, true)

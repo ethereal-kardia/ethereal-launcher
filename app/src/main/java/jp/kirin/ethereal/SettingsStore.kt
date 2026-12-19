@@ -29,6 +29,10 @@ object SettingsStore {
     const val MIN_DOCK_ROWS = 1
     const val MAX_DOCK_ROWS = 4
     const val DEFAULT_DOCK_ROWS = 1
+    const val MIN_DOCK_SLOTS = 2
+    const val MAX_DOCK_SLOTS = 12
+    const val DEFAULT_DOCK_SLOTS = 5
+    const val DEFAULT_DOCK_SLOTS_LANDSCAPE = 8
     const val MIN_DOCK_THICKNESS = 56
     const val MAX_DOCK_THICKNESS = 420
     const val DEFAULT_DOCK_THICKNESS = 0 // 0 = 段数から自動
@@ -50,6 +54,7 @@ object SettingsStore {
     private const val KEY_ICON_SCALE = "icon_scale"
     private const val KEY_HOME_PAGES = "home_pages"
     private const val KEY_DOCK_ROWS = "dock_rows"
+    private const val KEY_DOCK_SLOTS = "dock_slots"
     private const val KEY_DOCK_THICKNESS = "dock_thickness"
     private const val KEY_DOCK_POS_PORTRAIT = "dock_pos_portrait"
     private const val KEY_DOCK_POS_LANDSCAPE = "dock_pos_landscape"
@@ -225,6 +230,22 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putInt(orientedKey(KEY_DOCK_ROWS, landscape), n.coerceIn(MIN_DOCK_ROWS, MAX_DOCK_ROWS))
+            .apply()
+    }
+
+    /** ドックの1段あたりアイコン数（固定スロット数、縦横独立） */
+    fun dockSlots(ctx: Context, landscape: Boolean = false): Int {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_DOCK_SLOTS, landscape)
+        val def = if (landscape) DEFAULT_DOCK_SLOTS_LANDSCAPE else DEFAULT_DOCK_SLOTS
+        val raw = if (p.contains(key)) p.safeInt(key, def) else def
+        return raw.coerceIn(MIN_DOCK_SLOTS, MAX_DOCK_SLOTS)
+    }
+
+    fun setDockSlots(ctx: Context, n: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(orientedKey(KEY_DOCK_SLOTS, landscape), n.coerceIn(MIN_DOCK_SLOTS, MAX_DOCK_SLOTS))
             .apply()
     }
 

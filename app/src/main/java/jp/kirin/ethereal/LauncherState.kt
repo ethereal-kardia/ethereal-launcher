@@ -50,6 +50,8 @@ class LauncherSettingsState(
         private set
     var dockRows by mutableIntStateOf(SettingsStore.dockRows(ctx, landscape))
         private set
+    var dockSlots by mutableIntStateOf(SettingsStore.dockSlots(ctx, landscape))
+        private set
     var dockThickness by mutableIntStateOf(SettingsStore.dockThickness(ctx, landscape))
         private set
     var dockPosPortrait by mutableIntStateOf(SettingsStore.dockPosPortrait(ctx))
@@ -79,6 +81,7 @@ class LauncherSettingsState(
         searchVisible = SettingsStore.searchVisible(ctx, landscape)
         homePages = SettingsStore.homePages(ctx, landscape)
         dockRows = SettingsStore.dockRows(ctx, landscape)
+        dockSlots = SettingsStore.dockSlots(ctx, landscape)
         dockThickness = SettingsStore.dockThickness(ctx, landscape)
         dockPosPortrait = SettingsStore.dockPosPortrait(ctx)
         dockPosLandscape = SettingsStore.dockPosLandscape(ctx)
@@ -108,6 +111,12 @@ class LauncherSettingsState(
         // 段数を変えたら太さは自動に戻す
         dockThickness = 0
         SettingsStore.setDockThickness(ctx, 0, landscape)
+    }
+
+    fun updateDockSlots(v: Int) {
+        val clamped = v.coerceIn(SettingsStore.MIN_DOCK_SLOTS, SettingsStore.MAX_DOCK_SLOTS)
+        dockSlots = clamped
+        SettingsStore.setDockSlots(ctx, clamped, landscape)
     }
 
     fun previewDockThickness(v: Int) { dockThickness = v }

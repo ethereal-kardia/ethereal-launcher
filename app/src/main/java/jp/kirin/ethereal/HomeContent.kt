@@ -82,17 +82,20 @@ fun HomeContent(
     rows: Int,
     pages: Int = 1,
     landscape: Boolean = false,
-    dockKeys: List<String> = emptyList(),
+    dockSlots: List<String?> = emptyList(),
     dockRows: Int = 1,
+    dockSlotsPerRow: Int = SettingsStore.DEFAULT_DOCK_SLOTS,
     dockThickness: Int = 0,
     dockPosPortrait: Int = SettingsStore.DOCK_BOTTOM,
     dockPosLandscape: Int = SettingsStore.DOCK_LEFT,
     dockScrollWith: Boolean = false,
     onDockThicknessPreview: (Int) -> Unit = {},
     onDockThicknessCommit: () -> Unit = {},
-    onDockReorder: (List<String>) -> Unit = {},
+    onDockSlotsChange: (List<String?>) -> Unit = {},
     onDockDragOut: (String, Offset) -> Unit = { _, _ -> },
-    onAddToDock: (String) -> Unit = {},
+    onAddToDock: (String, Offset) -> Unit = { _, _ -> },
+    externalDockHover: Boolean = false,
+    onDockBoundsChange: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
     onDropOnItem: (String, String) -> Unit = { _, _ -> },
     homeDrop: HomeDropRequest? = null,
     clockVisible: Boolean,
@@ -385,27 +388,31 @@ fun HomeContent(
         else -> Modifier.statusBarsPadding().navigationBarsPadding()
     }
     HomeDock(
-        keys = dockKeys,
+        slots = dockSlots,
         appsByKey = appsByKey,
         position = dockPos,
         rows = dockRows,
+        slotsPerRow = dockSlotsPerRow,
         thicknessCustom = dockThickness,
         labelsVisible = labelsVisible,
         scale = iconScale,
         scrollOffsetProvider = { if (dockScrollWith) homeScroll.value else 0 },
         onThicknessPreview = onDockThicknessPreview,
         onThicknessCommit = onDockThicknessCommit,
-        onReorder = onDockReorder,
+        onSlotsChange = onDockSlotsChange,
         onDragOut = onDockDragOut,
         onLongPressApp = onLongPress,
         onBoundsChange = { b ->
             // Rect の equals 差異で毎レイアウト更新→再コンポジションのループを避けるため明示比較
             if (b != null) {
                 val cur = dockBounds
-                if (cur == null || cur.left != b.left || cur.top != b.top || cur.right != b.right || cur.bottom != b.bottom) dockBounds = b
+                if (cur == null || cur.left != b.left || cur.top != b.top || cur.right != b.right || cur.bottom != b.bottom) {
+                    dockBounds = b
+                    onDockBoundsChange(b)
+                }
             }
         },
-        highlight = dockHover,
+        highlight = dockHover || externalDockHover,
         onLaunch = { AppRepository.launch(ctx, it) },
         onOpenDrawer = swipeOpenDrawer,
         onDrawerPull = swipeDrawerPull,

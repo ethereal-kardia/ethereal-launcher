@@ -80,7 +80,7 @@ fun HomeGrid(
     homeDrop: HomeDropRequest? = null,
     onEmptyLongPress: () -> Unit = {},
     dockBounds: Rect? = null,
-    onAddToDock: (String) -> Unit = {},
+    onAddToDock: (String, Offset) -> Unit = { _, _ -> },
     onDropOnItem: (String, String) -> Unit = { _, _ -> },
     onDockHover: (Boolean) -> Unit = {},
     onAddPage: () -> Unit = {},

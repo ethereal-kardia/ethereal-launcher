@@ -1,5 +1,7 @@
 package jp.kirin.ethereal
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -44,5 +46,48 @@ class DockMathTest {
 
         val v1 = dockAutoThicknessDp(horizontal = false, rows = 1, iconDp = 44, labelsVisible = false)
         assertTrue(v1 >= SettingsStore.MIN_DOCK_THICKNESS)
+    }
+
+    @Test
+    fun slotList_preservesEmptyGapsWithoutAutoAlignment() {
+        val slots = listOf("a", null, null, "b", null)
+        val raw = serializeSlotList(slots)
+        assertEquals(slots, parseSlotList(raw, 5))
+        // 空きスロットへ移動しても元スロットが空のまま残り、他アイコンは動かない
+        val moved = moveOrSwapDockSlot(slots, 0, 2)
+        assertEquals(listOf(null, null, "a", "b", null), moved)
+        // 既存アイコン同士は入れ替え
+        val swapped = moveOrSwapDockSlot(moved, 2, 3)
+        assertEquals(listOf(null, null, "b", "a", null), swapped)
+    }
+
+    @Test
+    fun placeKeyInSlots_targetsExactSlotOrNearestEmpty() {
+        val initial = listOf("a", null, null, "b", null)
+        // 空きスロット(4)へ直接配置
+        assertEquals(listOf("a", null, null, "b", "c"), placeKeyInSlots(initial, "c", 4, 5))
+        // 埋まっているスロット(3)へドロップしたら最近傍の空き(2 または 4)へ配置し既存を消さない
+        val near = placeKeyInSlots(initial, "c", 3, 5)
+        assertEquals("b", near[3])
+        assertTrue(near[2] == "c" || near[4] == "c")
+        // 既に存在するキーを別スロットへ移すと元スロットが空きになる
+        assertEquals(listOf(null, "a", null, "b", null), placeKeyInSlots(initial, "a", 1, 5))
+    }
+
+    @Test
+    fun dockSlotAtPoint_mapsHorizontalAndVerticalGrids() {
+        val hBounds = Rect(0f, 1000f, 1000f, 1200f)
+        // 横ドック 2段×5スロット (cols=5, rows=2)
+        assertEquals(0, dockSlotAtPoint(Offset(100f, 1050f), hBounds, horizontal = true, rows = 2, slotsPerRow = 5))
+        assertEquals(4, dockSlotAtPoint(Offset(950f, 1050f), hBounds, horizontal = true, rows = 2, slotsPerRow = 5))
+        assertEquals(5, dockSlotAtPoint(Offset(100f, 1150f), hBounds, horizontal = true, rows = 2, slotsPerRow = 5))
+        assertEquals(9, dockSlotAtPoint(Offset(950f, 1150f), hBounds, horizontal = true, rows = 2, slotsPerRow = 5))
+
+        val vBounds = Rect(0f, 0f, 200f, 1000f)
+        // 縦ドック 2段×5スロット (cols=2, rows=5)
+        assertEquals(0, dockSlotAtPoint(Offset(50f, 100f), vBounds, horizontal = false, rows = 2, slotsPerRow = 5))
+        assertEquals(1, dockSlotAtPoint(Offset(150f, 100f), vBounds, horizontal = false, rows = 2, slotsPerRow = 5))
+        assertEquals(8, dockSlotAtPoint(Offset(50f, 900f), vBounds, horizontal = false, rows = 2, slotsPerRow = 5))
+        assertEquals(9, dockSlotAtPoint(Offset(150f, 900f), vBounds, horizontal = false, rows = 2, slotsPerRow = 5))
     }
 }

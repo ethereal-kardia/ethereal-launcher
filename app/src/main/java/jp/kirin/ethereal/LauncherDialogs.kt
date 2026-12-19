@@ -269,6 +269,7 @@ internal fun LauncherDialogs(
             subgridStep = settings.subgridStep,
             homePages = settings.homePages,
             dockRows = settings.dockRows,
+            dockSlots = settings.dockSlots,
             dockThickness = settings.dockThickness,
             dockPosPortrait = settings.dockPosPortrait,
             dockPosLandscape = settings.dockPosLandscape,
@@ -281,6 +282,7 @@ internal fun LauncherDialogs(
                 }
             },
             onDockRowsChange = { settings.updateDockRows(it) },
+            onDockSlotsChange = { settings.updateDockSlots(it) },
             onDockThicknessReset = { settings.resetDockThickness() },
             onDockPosPortraitChange = { settings.updateDockPosPortrait(it) },
             onDockPosLandscapeChange = { settings.updateDockPosLandscape(it) },

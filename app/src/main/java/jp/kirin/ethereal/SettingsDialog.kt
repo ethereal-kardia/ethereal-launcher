@@ -45,6 +45,7 @@ fun SettingsDialog(
     subgridStep: Int,
     homePages: Int = SettingsStore.DEFAULT_HOME_PAGES,
     dockRows: Int = SettingsStore.DEFAULT_DOCK_ROWS,
+    dockSlots: Int = SettingsStore.DEFAULT_DOCK_SLOTS,
     dockThickness: Int = 0,
     dockPosPortrait: Int = SettingsStore.DOCK_BOTTOM,
     dockPosLandscape: Int = SettingsStore.DOCK_LEFT,
@@ -61,6 +62,7 @@ fun SettingsDialog(
     onDoubleTapLockChange: (Boolean) -> Unit = {},
     onHomePagesChange: (Int) -> Unit = {},
     onDockRowsChange: (Int) -> Unit = {},
+    onDockSlotsChange: (Int) -> Unit = {},
     onDockThicknessReset: () -> Unit = {},
     onDockPosPortraitChange: (Int) -> Unit = {},
     onDockPosLandscapeChange: (Int) -> Unit = {},
@@ -167,6 +169,7 @@ fun SettingsDialog(
                         Section("ドック") {
                             SettingCard {
                                 StepperRow("段数", "$dockRows", dockRows > SettingsStore.MIN_DOCK_ROWS, dockRows < SettingsStore.MAX_DOCK_ROWS, { onDockRowsChange(dockRows - 1) }, { onDockRowsChange(dockRows + 1) })
+                                StepperRow("1段のアイコン数", "$dockSlots", dockSlots > SettingsStore.MIN_DOCK_SLOTS, dockSlots < SettingsStore.MAX_DOCK_SLOTS, { onDockSlotsChange(dockSlots - 1) }, { onDockSlotsChange(dockSlots + 1) })
                                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("太さ", fontSize = 15.sp, color = Color.White, modifier = Modifier.weight(1f))
                                     Text(if (dockThickness > 0) "${dockThickness}dp" else "自動", color = SDim, fontSize = 13.sp)

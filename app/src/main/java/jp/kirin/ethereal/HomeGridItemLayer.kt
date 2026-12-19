@@ -78,7 +78,7 @@ internal fun HomeGridItemLayer(
     onAppLongPress: (AppEntry) -> Unit,
     onFolderClick: (String, AppFolder) -> Unit,
     onDockHover: (Boolean) -> Unit,
-    onAddToDock: (String) -> Unit,
+    onAddToDock: (String, Offset) -> Unit,
     onRemoveHomeApp: (String) -> Unit,
     onRemoveHomeFolder: (String, Long) -> Unit,
     onRemoveHomeShortcut: (String) -> Unit = {},
@@ -213,6 +213,8 @@ internal fun HomeGridItemLayer(
                             // 1回のドラッグでページ追加は1枚まで（端で長押ししても増え続けない）
                             var addedPage = false
                             var edgeArmed = true
+                            var lastFingerX = startRootX
+                            var lastFingerY = startRootY
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -222,6 +224,8 @@ internal fun HomeGridItemLayer(
                                 val fp = cellCoords[itemKey]?.takeIf { it.isAttached }?.localToRoot(c.position)
                                 val fingerX = fp?.x ?: ((cellOrigins[itemKey]?.x ?: 0f) + c.position.x)
                                 val fingerY = fp?.y ?: ((cellOrigins[itemKey]?.y ?: 0f) + c.position.y)
+                                lastFingerX = fingerX
+                                lastFingerY = fingerY
                                 accX = fingerX - startRootX
                                 accY = fingerY - startRootY
                                 val overNow = overTrashState.value(fingerX, fingerY)
@@ -287,7 +291,7 @@ internal fun HomeGridItemLayer(
                                 // ドックの上にドロップ→ホームから外してドックへ追加
                                 dragPositions.remove(itemKey)
                                 HomeLayoutStore.clearBoth(ctx, itemKey)
-                                onAddToDockState.value((curItemEnd as GridItem.AppItem).app.component.flattenToString())
+                                onAddToDockState.value((curItemEnd as GridItem.AppItem).app.component.flattenToString(), Offset(lastFingerX, lastFingerY))
                             } else if (droppedOnTrash) {
                                 // ゴミ箱へドロップ→ホームから外す（Nova風）
                                 dragPositions.remove(itemKey)
