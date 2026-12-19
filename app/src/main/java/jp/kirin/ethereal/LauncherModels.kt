@@ -23,6 +23,9 @@ data class SelectedApp(val app: AppEntry, val scope: String)
 // ドックから引き出したアイコンの着地リクエスト（itemKey は "app:<flatten>"、pos は指を離したルート座標）
 data class HomeDropRequest(val itemKey: String, val pos: Offset, val serial: Int)
 
+// ドロワーからホームへ長押しドラッグ中のゴースト情報（pos はルート座標）
+data class DrawerDragGhost(val app: AppEntry? = null, val folder: AppFolder? = null, val pos: Offset = Offset.Zero)
+
 sealed interface GridItem {
     data class AppItem(val app: AppEntry) : GridItem
     data class FolderItem(val scope: String, val folder: AppFolder) : GridItem

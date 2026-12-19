@@ -62,7 +62,8 @@ fun LauncherGrid(
     onReorder: ((List<String>) -> Unit)? = null,
     dragOutEnabled: Boolean = false,
     onAppDragOut: ((AppEntry, Offset) -> Unit)? = null,
-    onFolderDragOut: ((AppFolder, Offset) -> Unit)? = null
+    onFolderDragOut: ((AppFolder, Offset) -> Unit)? = null,
+    onDragOutState: ((DrawerDragGhost?) -> Unit)? = null
 ) {
     val boundsMap = remember { mutableStateMapOf<String, Rect>() }
     var dragKey by remember { mutableStateOf<String?>(null) }
@@ -73,6 +74,7 @@ fun LauncherGrid(
     var dragOutApp by remember { mutableStateOf<AppEntry?>(null) }
     var dragOutFolder by remember { mutableStateOf<AppFolder?>(null) }
     var dragOutPos by remember { mutableStateOf(Offset.Zero) }
+    var dragOutExternal by remember { mutableStateOf(false) }
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
 
     Box(modifier.onGloballyPositioned { gridOrigin = it.boundsInRoot().topLeft }) {
@@ -122,6 +124,7 @@ fun LauncherGrid(
             val onAppDragOutLatest by rememberUpdatedState(onAppDragOut)
             val onFolderClickLatest by rememberUpdatedState(onFolderClick)
             val onFolderDragOutLatest by rememberUpdatedState(onFolderDragOut)
+            val onDragOutStateLatest by rememberUpdatedState(onDragOutState)
             if (reorderable && onReorder != null) {
                 androidx.compose.runtime.DisposableEffect(key) {
                     onDispose { boundsMap.remove(key) }
@@ -232,11 +235,19 @@ fun LauncherGrid(
                                                     c.consume()
                                                     dragOutPos = startOrigin + c.position
                                                     if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                                                    if (moved && onDragOutStateLatest != null) {
+                                                        dragOutExternal = true
+                                                        onDragOutStateLatest?.invoke(DrawerDragGhost(app = curApp, pos = dragOutPos))
+                                                    }
                                                     if (!c.pressed) break
                                                 }
                                                 completed = true
                                             } finally {
                                                 if (dragOutApp == curApp) dragOutApp = null
+                                                if (dragOutExternal) {
+                                                    dragOutExternal = false
+                                                    onDragOutStateLatest?.invoke(null)
+                                                }
                                             }
                                             if (completed) {
                                                 if (moved) onAppDragOutLatest?.invoke(curApp, dragOutPos) else onAppLongPressLatest(curApp)
@@ -291,11 +302,19 @@ fun LauncherGrid(
                                                     c.consume()
                                                     dragOutPos = startOrigin + c.position
                                                     if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                                                    if (moved && onDragOutStateLatest != null) {
+                                                        dragOutExternal = true
+                                                        onDragOutStateLatest?.invoke(DrawerDragGhost(folder = curFolder, pos = dragOutPos))
+                                                    }
                                                     if (!c.pressed) break
                                                 }
                                                 completed = true
                                             } finally {
                                                 if (dragOutFolder == curFolder) dragOutFolder = null
+                                                if (dragOutExternal) {
+                                                    dragOutExternal = false
+                                                    onDragOutStateLatest?.invoke(null)
+                                                }
                                             }
                                             if (completed) {
                                                 if (moved) onFolderDragOutLatest?.invoke(curFolder, dragOutPos) else onFolderClickLatest(dragFolderScope, curFolder)
@@ -312,8 +331,8 @@ fun LauncherGrid(
             }
         }
     }
-    // 指に追従するゴーストアイコン
-    dragOutApp?.let { app ->
+    // 指に追従するゴーストアイコン（外部オーバーレイ描画中は重複させない）
+    if (!dragOutExternal) dragOutApp?.let { app ->
         val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 128) }.getOrNull() } ?: return@let
         Box(
             Modifier
@@ -330,8 +349,8 @@ fun LauncherGrid(
             Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(52.dp))
         }
     }
-    // 指に追従するゴーストフォルダ
-    dragOutFolder?.let { folder ->
+    // 指に追従するゴーストフォルダ（外部オーバーレイ描画中は重複させない）
+    if (!dragOutExternal) dragOutFolder?.let { folder ->
         Box(
             Modifier
                 .offset {

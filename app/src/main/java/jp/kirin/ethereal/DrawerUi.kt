@@ -6,8 +6,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -158,7 +161,8 @@ fun DrawerContent(
     onFocusConsumed: () -> Unit = {},
     // ドロワーのアプリアイコンを長押しドラッグしてホームへ置く（Nova風）
     onAppDragToHome: ((AppEntry, Offset) -> Unit)? = null,
-    onFolderDragToHome: ((AppFolder, Offset) -> Unit)? = null
+    onFolderDragToHome: ((AppFolder, Offset) -> Unit)? = null,
+    onDragOutState: ((DrawerDragGhost?) -> Unit)? = null
 ) {
     // 上端から下へ引っ張るとドロワーが指に追従して閉じる（下スワイプで閉じる）
     val drawerDensity = LocalDensity.current.density
@@ -390,6 +394,7 @@ fun DrawerContent(
                     dragOutEnabled = !editMode && (onAppDragToHome != null || onFolderDragToHome != null),
                     onAppDragOut = onAppDragToHome,
                     onFolderDragOut = onFolderDragToHome,
+                    onDragOutState = onDragOutState,
                     modifier = Modifier.fillMaxSize()
                 )
                 if (indexGroups.isNotEmpty() && !editMode) {
@@ -460,6 +465,49 @@ fun DrawerContent(
             TextButton(onClick = onToggleEdit) {
                 Text(if (editMode) "完了" else "レイアウト編集", color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp)
             }
+        }
+    }
+}
+
+/** ドロワーを透過させて背後のホーム画面を見せながら指に追従するゴースト */
+@Composable
+fun DrawerDragGhostOverlay(
+    ghost: DrawerDragGhost,
+    rootOrigin: Offset,
+    appsByKey: Map<String, AppEntry>,
+    iconScale: Int
+) {
+    ghost.app?.let { app ->
+        val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 128) }.getOrNull() } ?: return@let
+        Box(
+            Modifier
+                .offset {
+                    IntOffset(
+                        (ghost.pos.x - rootOrigin.x - 32.dp.toPx()).toInt(),
+                        (ghost.pos.y - rootOrigin.y - 32.dp.toPx()).toInt()
+                    )
+                }
+                .size(64.dp)
+                .graphicsLayer { alpha = 0.92f; scaleX = 1.1f; scaleY = 1.1f },
+            contentAlignment = Alignment.Center
+        ) {
+            Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(52.dp))
+        }
+    }
+    ghost.folder?.let { folder ->
+        Box(
+            Modifier
+                .offset {
+                    IntOffset(
+                        (ghost.pos.x - rootOrigin.x - 32.dp.toPx()).toInt(),
+                        (ghost.pos.y - rootOrigin.y - 32.dp.toPx()).toInt()
+                    )
+                }
+                .size(64.dp)
+                .graphicsLayer { alpha = 0.92f; scaleX = 1.1f; scaleY = 1.1f },
+            contentAlignment = Alignment.Center
+        ) {
+            FolderCell(folder, appsByKey, onOpen = {}, showLabel = false, scale = iconScale, interactive = false)
         }
     }
 }

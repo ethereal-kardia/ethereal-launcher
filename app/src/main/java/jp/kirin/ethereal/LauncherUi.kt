@@ -22,7 +22,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,6 +45,9 @@ fun EtherealApp(
     val drawerOpenState = rememberSaveable { mutableStateOf(false) }; var drawerOpen by drawerOpenState
     // ホームの上スワイプ中にドロワーを指へ追従させる進捗（0..1）
     val drawerPullState = remember { mutableStateOf(0f) }; var drawerPull by drawerPullState
+    // ドロワーから長押しドラッグでホーム配置中（ドロワーを透過させつつマウント維持してジェスチャを生かす）
+    var drawerDragGhost by remember { mutableStateOf<DrawerDragGhost?>(null) }
+    var rootOrigin by remember { mutableStateOf(Offset.Zero) }
     // ホームの検索バーから開いたときだけ検索欄にフォーカスしてキーボードを出す
     var drawerFocusSearch by remember { mutableStateOf(false) }
     val queryState = rememberSaveable { mutableStateOf("") }; var query by queryState
@@ -60,8 +66,8 @@ fun EtherealApp(
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val settings = rememberLauncherSettingsState(activity, landscape)
     // ドロワー表示中は暗背景固定のため白アイコン、ホームではユーザー設定（白/黒/自動）を即反映
-    LaunchedEffect(settings.systemBarStyle, drawerOpen) {
-        val effectiveBar = if (drawerOpen) SettingsStore.SYSTEM_BAR_LIGHT_ICONS else settings.systemBarStyle
+    LaunchedEffect(settings.systemBarStyle, drawerOpen, drawerDragGhost != null) {
+        val effectiveBar = if (drawerOpen && drawerDragGhost == null) SettingsStore.SYSTEM_BAR_LIGHT_ICONS else settings.systemBarStyle
         (activity as? MainActivity)?.applySystemBarStyle(effectiveBar)
     }
     val dockTickState = remember { mutableIntStateOf(0) }; var dockTick by dockTickState
@@ -235,14 +241,14 @@ fun EtherealApp(
 
     LaunchedEffect(homeReset) {
         if (homeReset > 0) {
-            drawerOpen = false; drawerFocusSearch = false; query = ""; selected = null
+            drawerOpen = false; drawerDragGhost = null; drawerFocusSearch = false; query = ""; selected = null
             drawerEdit = false; editSelected = emptySet(); settingsOpen = false; homeMenuOpen = false
             pickerOpen = false; hiddenDialogOpen = false; dockPickerOpen = false
             openFolderRef = null; assignTarget = null; pickAppsForFolder = null
             folderNamePending = null; confirmResetLayout = false
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.boundsInRoot().topLeft }) {
         // ホームは常に下に置いたままにして、スクロール位置/ページを保持する。
         HomeContent(
             apps = homeApps,
@@ -387,23 +393,32 @@ fun EtherealApp(
             }
         )
         // 下スワイプ中の指追従（Nova風インタラクティブ開き）のため、開閉は進捗値で自前制御
-        val drawerVisible = drawerOpen || drawerPull > 0.001f
+        val drawerVisible = drawerOpen || drawerPull > 0.001f || drawerDragGhost != null
         val drawerProgress by animateFloatAsState(
-            targetValue = if (drawerOpen) 1f else drawerPull,
-            animationSpec = if (drawerOpen) tween(170) else if (drawerPull > 0f) tween(0) else tween(120),
+            targetValue = when {
+                drawerDragGhost != null -> 0f
+                drawerOpen -> 1f
+                else -> drawerPull
+            },
+            animationSpec = when {
+                drawerDragGhost != null -> tween(100)
+                drawerOpen -> tween(170)
+                drawerPull > 0f -> tween(0)
+                else -> tween(120)
+            },
             label = "drawerProgress"
         )
         if (drawerVisible || drawerProgress > 0.001f) {
             // 下のホームへタップが抜けないようにクリックを飲む
             Box(Modifier.fillMaxSize().graphicsLayer {
                 alpha = drawerProgress
-                translationY = (1f - drawerProgress) * size.height / 14f
+                translationY = if (drawerDragGhost != null) 0f else (1f - drawerProgress) * size.height / 14f
             }.clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {}
             )) {
-                val closeDrawerReset = { drawerOpen = false; drawerPull = 0f; drawerFocusSearch = false; query = ""; drawerEdit = false; editSelected = emptySet() }
+                val closeDrawerReset = { drawerOpen = false; drawerPull = 0f; drawerDragGhost = null; drawerFocusSearch = false; query = ""; drawerEdit = false; editSelected = emptySet() }
                 DrawerContent(
             apps = visibleApps,
             folders = drawerFolders,
@@ -468,9 +483,18 @@ fun EtherealApp(
                 homeDrop = HomeDropRequest("dfolder:${folder.id}", pos, homeDropSerial)
                 folderTick++
                 closeDrawerReset()
-            }
+            },
+            onDragOutState = { drawerDragGhost = it }
                 )
             }
+        }
+        drawerDragGhost?.let { ghost ->
+            DrawerDragGhostOverlay(
+                ghost = ghost,
+                rootOrigin = rootOrigin,
+                appsByKey = appsByKey,
+                iconScale = settings.iconScale
+            )
         }
     }
 

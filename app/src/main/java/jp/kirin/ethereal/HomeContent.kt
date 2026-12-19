@@ -27,13 +27,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -371,18 +368,8 @@ fun HomeContent(
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 )
             }
-            // ドロワーを開くボタン（右下・スワイプに気づかなくても押せる）
-            IconButton(
-                onClick = onOpenDrawer,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(16.dp)
-                    .size(52.dp)
-                    .background(Color.White.copy(alpha = 0.22f), CircleShape)
-            ) {
-                Icon(Icons.Default.Apps, contentDescription = "アプリ一覧", tint = Color.White, modifier = Modifier.size(28.dp))
-            }
+            // ドロワーを開くボタン（長押しドラッグで画面上の好きな位置へ自由配置）
+            MovableDrawerButton(ctx = ctx, landscape = landscape, onOpenDrawer = onOpenDrawer)
         }
     }
     // ドック（片側に配置。長押しドラッグで太さ変更、設定で縦/横の位置を別々に選べる）

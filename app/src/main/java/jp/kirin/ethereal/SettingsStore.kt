@@ -59,6 +59,8 @@ object SettingsStore {
     private const val KEY_DRAWER_SORT_ALPHA = "drawer_sort_alpha"
     private const val KEY_DRAWER_RECENT = "drawer_recent"
     private const val KEY_SYSTEM_BAR_STYLE = "system_bar_style"
+    private const val KEY_DRAWER_BTN_POS = "drawer_btn_pos"
+    private const val KEY_DRAWER_BTN_POS_LANDSCAPE = "drawer_btn_pos_landscape"
 
     private fun orientedKey(base: String, landscape: Boolean): String =
         if (landscape) "${base}_landscape" else base
@@ -397,6 +399,32 @@ object SettingsStore {
             .edit()
             .putInt(KEY_SYSTEM_BAR_STYLE, sanitizeSystemBarStyle(style))
             .apply()
+    }
+
+    internal fun parseNormalizedPos(raw: String): Pair<Float, Float>? {
+        if (raw.isBlank()) return null
+        val parts = raw.split(',')
+        if (parts.size != 2) return null
+        val x = parts[0].trim().toFloatOrNull() ?: return null
+        val y = parts[1].trim().toFloatOrNull() ?: return null
+        if (!x.isFinite() || !y.isFinite()) return null
+        return x.coerceIn(0f, 1f) to y.coerceIn(0f, 1f)
+    }
+
+    internal fun serializeNormalizedPos(x: Float, y: Float): String =
+        String.format(java.util.Locale.US, "%.4f,%.4f", x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+
+    /** ドロワーボタンの自由配置位置（0f..1f 正規化座標、未設定なら null＝右下デフォルト） */
+    fun drawerButtonPos(ctx: Context, landscape: Boolean): Pair<Float, Float>? {
+        val key = if (landscape) KEY_DRAWER_BTN_POS_LANDSCAPE else KEY_DRAWER_BTN_POS
+        val raw = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE).safeStr(key, "")
+        return parseNormalizedPos(raw)
+    }
+
+    fun setDrawerButtonPos(ctx: Context, xFrac: Float, yFrac: Float, landscape: Boolean) {
+        val key = if (landscape) KEY_DRAWER_BTN_POS_LANDSCAPE else KEY_DRAWER_BTN_POS
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit().putString(key, serializeNormalizedPos(xFrac, yFrac)).apply()
     }
 
     // 型違いの壊れたバックアップ値で ClassCastException 起動クラッシュループになるのを防ぐ安全アクセサ
