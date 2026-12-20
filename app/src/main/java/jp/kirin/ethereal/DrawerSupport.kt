@@ -72,6 +72,22 @@ internal fun <T> buildDrawerIndexGroups(
     return out
 }
 
+/** ドラッグ中の指X座標が画面左右どちらの端ゾーンにあるかを返す（-1=左端, 1=右端, 0=中央） */
+internal fun computeEdgeSlideDirection(
+    fingerX: Float,
+    rootLeft: Float,
+    rootWidth: Float,
+    edgeZonePx: Float
+): Int {
+    if (rootWidth <= edgeZonePx * 2f || edgeZonePx <= 0f) return 0
+    val localX = fingerX - rootLeft
+    return when {
+        localX <= edgeZonePx -> -1
+        localX >= rootWidth - edgeZonePx -> 1
+        else -> 0
+    }
+}
+
 /** ドロワーを透過させて背後のホーム画面を見せながら指に追従するゴースト */
 @Composable
 fun DrawerDragGhostOverlay(

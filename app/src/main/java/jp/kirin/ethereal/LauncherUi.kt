@@ -42,6 +42,7 @@ fun EtherealApp(
     // ドロワーから長押しドラッグでホーム配置中（ドロワーを透過させつつマウント維持してジェスチャを生かす）
     var drawerDragGhost by remember { mutableStateOf<DrawerDragGhost?>(null) }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
+    var rootWidth by remember { mutableStateOf(0f) }
     // ホームの検索バーから開いたときだけ検索欄にフォーカスしてキーボードを出す
     var drawerFocusSearch by remember { mutableStateOf(false) }
     val queryState = rememberSaveable { mutableStateOf("") }; var query by queryState
@@ -233,7 +234,10 @@ fun EtherealApp(
             folderNamePending = null; confirmResetLayout = false
         }
     }
-    Box(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.boundsInRoot().topLeft }) {
+    Box(Modifier.fillMaxSize().onGloballyPositioned {
+        rootOrigin = it.boundsInRoot().topLeft
+        rootWidth = it.size.width.toFloat()
+    }) {
         // ホームは常に下に置いたままにして、スクロール位置/ページを保持する。
         HomeContent(
             apps = homeApps,
@@ -405,6 +409,13 @@ fun EtherealApp(
             drawerPull = drawerPull,
             drawerDragGhost = drawerDragGhost,
             rootOrigin = rootOrigin,
+            rootWidth = rootWidth,
+            dockBounds = dockBounds,
+            onAddHomePage = {
+                if (settings.homePages < SettingsStore.MAX_HOME_PAGES) {
+                    settings.updateHomePages(settings.homePages + 1)
+                }
+            },
             drawerFocusSearch = drawerFocusSearch,
             query = query,
             drawerEdit = drawerEdit,

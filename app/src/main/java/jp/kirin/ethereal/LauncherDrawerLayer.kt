@@ -10,11 +10,18 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,6 +87,9 @@ internal fun LauncherDrawerLayer(
     drawerPull: Float,
     drawerDragGhost: DrawerDragGhost?,
     rootOrigin: Offset,
+    rootWidth: Float,
+    dockBounds: Rect?,
+    onAddHomePage: () -> Unit,
     drawerFocusSearch: Boolean,
     query: String,
     drawerEdit: Boolean,
@@ -99,6 +109,45 @@ internal fun LauncherDrawerLayer(
     onFolderDragToHome: (AppFolder, Offset) -> Unit,
     onDragOutState: (DrawerDragGhost?) -> Unit
 ) {
+    val density = LocalDensity.current.density
+    val haptic = LocalHapticFeedback.current
+    var edgeArmed by remember { mutableStateOf(true) }
+    var addedPage by remember { mutableStateOf(false) }
+    LaunchedEffect(drawerDragGhost?.pos?.x, drawerDragGhost?.pos?.y, drawerDragGhost != null) {
+        val ghost = drawerDragGhost
+        if (ghost == null) {
+            edgeArmed = true
+            addedPage = false
+            return@LaunchedEffect
+        }
+        // ドック上に指があるときはドック直配置を優先し、ページ送りを抑止する
+        if (dockBounds?.contains(ghost.pos) == true) return@LaunchedEffect
+        val dir = computeEdgeSlideDirection(ghost.pos.x, rootOrigin.x, rootWidth, 44f * density)
+        if (dir == 0) {
+            edgeArmed = true
+            return@LaunchedEffect
+        }
+        if (!edgeArmed) return@LaunchedEffect
+        val cur = HomeOverviewBus.snapshot?.currentPage ?: 0
+        val pageCount = settings.homePages
+        if (dir < 0 && cur > 0) {
+            HomeOverviewBus.jumpRequest = cur - 1
+            edgeArmed = false
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        } else if (dir > 0) {
+            if (cur < pageCount - 1) {
+                HomeOverviewBus.jumpRequest = cur + 1
+                edgeArmed = false
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            } else if (!addedPage && pageCount < SettingsStore.MAX_HOME_PAGES) {
+                addedPage = true
+                edgeArmed = false
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onAddHomePage()
+            }
+        }
+    }
+
     // 下スワイプ中の指追従（Nova風インタラクティブ開き）のため、開閉は進捗値で自前制御
     val drawerVisible = drawerOpen || drawerPull > 0.001f || drawerDragGhost != null
     val drawerProgress by animateFloatAsState(

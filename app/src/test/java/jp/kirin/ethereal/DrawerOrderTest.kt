@@ -52,4 +52,17 @@ class DrawerOrderTest {
         assertTrue(buildDrawerIndexGroups(ordered, sortAlpha = true, hasQuery = true, labelOf = { it.label }).isEmpty())
         assertTrue(buildDrawerIndexGroups(ordered, sortAlpha = false, hasQuery = false, labelOf = { it.label }).isEmpty())
     }
+
+    @Test
+    fun computeEdgeSlideDirection_detectsLeftRightCenterAndGuards() {
+        assertEquals(-1, computeEdgeSlideDirection(fingerX = 20f, rootLeft = 0f, rootWidth = 1000f, edgeZonePx = 66f))
+        assertEquals(-1, computeEdgeSlideDirection(fingerX = 66f, rootLeft = 0f, rootWidth = 1000f, edgeZonePx = 66f))
+        assertEquals(0, computeEdgeSlideDirection(fingerX = 500f, rootLeft = 0f, rootWidth = 1000f, edgeZonePx = 66f))
+        assertEquals(1, computeEdgeSlideDirection(fingerX = 934f, rootLeft = 0f, rootWidth = 1000f, edgeZonePx = 66f))
+        assertEquals(1, computeEdgeSlideDirection(fingerX = 990f, rootLeft = 0f, rootWidth = 1000f, edgeZonePx = 66f))
+        // rootLeft オフセットあり
+        assertEquals(-1, computeEdgeSlideDirection(fingerX = 140f, rootLeft = 100f, rootWidth = 1000f, edgeZonePx = 66f))
+        // 幅が狭すぎるときは 0
+        assertEquals(0, computeEdgeSlideDirection(fingerX = 10f, rootLeft = 0f, rootWidth = 100f, edgeZonePx = 66f))
+    }
 }
