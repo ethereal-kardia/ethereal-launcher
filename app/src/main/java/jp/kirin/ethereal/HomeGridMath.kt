@@ -457,3 +457,20 @@ internal fun stepEdgePageTurn(
     }
     return EdgePageTurnStep(state)
 }
+
+/** ドラッグ中の指座標が下部ゴミ箱ターゲット（中央下・半径64dp）内かどうか判定する */
+internal fun isPointOverTrash(
+    x: Float,
+    y: Float,
+    rootOrigin: androidx.compose.ui.geometry.Offset,
+    rootSize: androidx.compose.ui.unit.IntSize,
+    density: Float
+): Boolean {
+    if (rootSize.width <= 0) return false
+    val cx = rootOrigin.x + rootSize.width / 2f
+    val cy = rootOrigin.y + rootSize.height - 52f * density
+    val r = 64f * density
+    val dx = x - cx
+    val dy = y - cy
+    return dx * dx + dy * dy <= r * r
+}

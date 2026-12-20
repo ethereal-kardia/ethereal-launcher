@@ -316,4 +316,16 @@ class HomeGridMathTest {
         assertEquals(0, noRepeat.pageDelta)
         assertFalse(noRepeat.shouldAddPage)
     }
+
+    @Test
+    fun isPointOverTrash_checksCircleAroundBottomCenter() {
+        val origin = androidx.compose.ui.geometry.Offset(0f, 100f)
+        val size = androidx.compose.ui.unit.IntSize(1000, 1800)
+        // 中心 = (500, 100 + 1800 - 52*1.5) = (500, 1822), 半径 = 96
+        assertTrue(isPointOverTrash(500f, 1822f, origin, size, 1.5f))
+        assertTrue(isPointOverTrash(560f, 1822f, origin, size, 1.5f))
+        assertFalse(isPointOverTrash(200f, 1822f, origin, size, 1.5f))
+        assertFalse(isPointOverTrash(500f, 500f, origin, size, 1.5f))
+        assertFalse(isPointOverTrash(500f, 1822f, origin, androidx.compose.ui.unit.IntSize.Zero, 1.5f))
+    }
 }

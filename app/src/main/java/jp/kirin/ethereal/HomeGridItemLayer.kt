@@ -59,6 +59,8 @@ internal fun HomeGridItemLayer(
     dropMemo: IntArray,
     dropAnim: Animatable<Float, *>,
     pageCountState: androidx.compose.runtime.State<Int>,
+    vPageCountState: androidx.compose.runtime.State<Int>,
+    viewportHpxState: androidx.compose.runtime.State<Float>,
     addPageState: androidx.compose.runtime.State<() -> Unit>,
     maxPages: Int,
     dotScope: kotlinx.coroutines.CoroutineScope,
@@ -210,6 +212,10 @@ internal fun HomeGridItemLayer(
                             var shownPage = if (pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceAtLeast(0) else 0
                             var lastAnimatedPage = shownPage
                             var pageShift = 0
+                            val startScrollY = scrollState.value
+                            val initVpHpx = viewportHpxState.value
+                            var shownVPage = if (vPageCountState.value > 1 && initVpHpx > 0f) (startScrollY / initVpHpx).roundToInt().coerceAtLeast(0) else 0
+                            var lastAnimatedVPage = shownVPage
                             val edgePx = EDGE_PAGE_TURN_ZONE_DP * density
                             val initOrigin = rootOriginState.value
                             val initSize = rootSizeState.value
@@ -218,6 +224,12 @@ internal fun HomeGridItemLayer(
                                 startFingerX = startRootX,
                                 rootLeft = initOrigin.x,
                                 rootWidth = initSize.width.toFloat(),
+                                edgePx = edgePx
+                            )
+                            var vEdgeTurnState = initialEdgePageTurnState(
+                                startFingerX = startRootY,
+                                rootLeft = initOrigin.y,
+                                rootWidth = initSize.height.toFloat(),
                                 edgePx = edgePx
                             )
                             var lastFingerX = startRootX
@@ -272,18 +284,44 @@ internal fun HomeGridItemLayer(
                                     val want = (shownPage * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
                                     dotScope.launch { hScroll.animateScrollTo(want) }
                                 }
+                                val vPagesNow = vPageCountState.value
+                                val vpHpxNow = viewportHpxState.value
+                                if (vPagesNow > 1 && vpHpxNow > 0f && !overNow && !dockHit) {
+                                    val vStep = stepEdgePageTurn(
+                                        state = vEdgeTurnState,
+                                        fingerX = fingerY,
+                                        rootLeft = rOrigin.y,
+                                        rootWidth = rSize.height.toFloat(),
+                                        edgePx = edgePx,
+                                        nowMs = c.uptimeMillis,
+                                        shownPage = shownVPage,
+                                        pageCount = vPagesNow,
+                                        maxPages = vPagesNow
+                                    )
+                                    vEdgeTurnState = vStep.next
+                                    if (vStep.pageDelta != 0) {
+                                        shownVPage = (shownVPage + vStep.pageDelta).coerceIn(0, vPagesNow - 1)
+                                    }
+                                    if (shownVPage != lastAnimatedVPage) {
+                                        lastAnimatedVPage = shownVPage
+                                        val wantY = (shownVPage * vpHpxNow).toInt().coerceIn(0, scrollState.maxValue)
+                                        dotScope.launch { scrollState.animateScrollTo(wantY) }
+                                    }
+                                }
+                                val scrollDeltaY = (scrollState.value - startScrollY).toFloat()
                                 val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
                                 val nc = rawCol.coerceIn(0, columns * pageCountState.value - 1)
-                                val nr = (startPos.second + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
-                                if (abs(accX) > cellWpx * 0.25f || abs(accY) > cellHpx * 0.25f) moved = true
+                                val nr = (startPos.second + ((accY + scrollDeltaY) / cellHpx).roundToInt()).coerceAtLeast(0)
+                                if (abs(accX) > cellWpx * 0.25f || abs(accY + scrollDeltaY) > cellHpx * 0.25f) moved = true
                                 if (nc != startPos.first || nr != startPos.second) moved = true
-                                // グリッドにスナップさせず指に自由に追従（ページを跨いだ分はオフセットで補正）
-                                dragFree[itemKey] = Offset(accX + pageShift * pageWpx, accY)
+                                // グリッドにスナップさせず指に自由に追従（横/縦ページを跨いだ分はオフセットで補正）
+                                dragFree[itemKey] = Offset(accX + pageShift * pageWpx, accY + scrollDeltaY)
                             }
+                            val finalScrollDeltaY = (scrollState.value - startScrollY).toFloat()
                             val cur = run {
                                 val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
                                 val c0 = rawCol.coerceIn(0, columns * pageCountState.value - 1)
-                                val r0 = (startPos.second + (accY / cellHpx).roundToInt()).coerceAtLeast(0)
+                                val r0 = (startPos.second + ((accY + finalScrollDeltaY) / cellHpx).roundToInt()).coerceAtLeast(0)
                                 c0 to r0
                             }
                             dragFree.remove(itemKey)

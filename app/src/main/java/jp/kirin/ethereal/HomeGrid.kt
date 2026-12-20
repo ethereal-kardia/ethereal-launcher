@@ -247,21 +247,13 @@ fun HomeGrid(
         fun rectHitsIcon(g: WidgetGrid): Boolean = rectHitsIcons(g, iconCells, sub)
 
         val viewportHpx = gridAreaHdp * density
+        val vPageCountState = rememberUpdatedState(vPageCount)
         val currentVPage by remember(viewportHpx, vPageCount) {
             derivedStateOf {
                 if (vPageCount > 1 && viewportHpx > 0f) (scrollState.value / viewportHpx).roundToInt().coerceIn(0, vPageCount - 1) else 0
             }
         }
-        // 削除ボタン中心（ルート座標系）: 外側Boxの下端から下パディング24dp+半分28dp
-        fun overTrash(x: Float, y: Float): Boolean {
-            if (rootSize.width == 0) return false
-            val cx = rootOrigin.x + rootSize.width / 2f
-            val cy = rootOrigin.y + rootSize.height - 52f * density
-            val r = 64f * density
-            val dx = x - cx
-            val dy = y - cy
-            return dx * dx + dy * dy <= r * r
-        }
+        fun overTrash(x: Float, y: Float): Boolean = isPointOverTrash(x, y, rootOrigin, rootSize, density)
         val viewportHpxState = rememberUpdatedState(viewportHpx)
         val overTrashState = rememberUpdatedState(::overTrash)
         val displaceOnDropState = rememberUpdatedState(::displaceOnDrop)
@@ -294,12 +286,7 @@ fun HomeGrid(
         }) {
             // 編集モード中は画面のどこをタップしても解除（ウィジェット本体/ハンドル以外）
             if (editingWidget != null || lockedMenuWidget != null) {
-                Box(
-                    Modifier.matchParentSize().clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { editingWidget = null; lockedMenuWidget = null }
-                )
+                Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null) { editingWidget = null; lockedMenuWidget = null })
             }
             val pageFling = remember(hScroll, pageWpx, pageCount, density) {
                 PageSnapFlingBehavior(hScroll, pageWpx, pageCount, density)
@@ -351,12 +338,7 @@ fun HomeGrid(
                 }
                 // 編集モード中は余白タップで解除（このキャンバスは必ずビューポート以上ある）
                 if (editingWidget != null || lockedMenuWidget != null) {
-                    Box(
-                        Modifier.matchParentSize().clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) { editingWidget = null; lockedMenuWidget = null }
-                    )
+                    Box(Modifier.matchParentSize().clickable(remember { MutableInteractionSource() }, null) { editingWidget = null; lockedMenuWidget = null })
                 }
                 // アプリ・フォルダ（長押しでつかんでグリッド移動、長押しだけならメニュー/フォルダを開く circled
                 HomeGridItemLayer(
@@ -376,6 +358,8 @@ fun HomeGrid(
                     dropMemo = dropMemo,
                     dropAnim = dropAnim,
                     pageCountState = pageCountState,
+                    vPageCountState = vPageCountState,
+                    viewportHpxState = viewportHpxState,
                     addPageState = addPageState,
                     maxPages = maxPages,
                     dotScope = dotScope,

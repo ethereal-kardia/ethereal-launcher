@@ -70,20 +70,20 @@ object SettingsStore {
     private const val KEY_DOCK_POS_PORTRAIT = "dock_pos_portrait"
     private const val KEY_DOCK_POS_LANDSCAPE = "dock_pos_landscape"
     private const val KEY_DOCK_SCROLL_WITH = "dock_scroll_with_content"
-    private const val KEY_DOCK_LABELS_VISIBLE = "dock_labels_visible"
-    private const val KEY_DOCK_BG_COLOR = "dock_bg_color"
-    private const val KEY_DOCK_BG_ALPHA = "dock_bg_alpha"
+    internal const val KEY_DOCK_LABELS_VISIBLE = "dock_labels_visible"
+    internal const val KEY_DOCK_BG_COLOR = "dock_bg_color"
+    internal const val KEY_DOCK_BG_ALPHA = "dock_bg_alpha"
     private const val KEY_DOUBLE_TAP_LOCK = "double_tap_lock"
     private const val KEY_NAV_BAR_VISIBLE = "nav_bar_visible"
     private const val KEY_DRAWER_SWIPE = "drawer_swipe"
     private const val KEY_DRAWER_SORT_ALPHA = "drawer_sort_alpha"
     private const val KEY_DRAWER_RECENT = "drawer_recent"
     private const val KEY_SYSTEM_BAR_STYLE = "system_bar_style"
-    private const val KEY_DRAWER_BTN_POS = "drawer_btn_pos"
-    private const val KEY_DRAWER_BTN_POS_LANDSCAPE = "drawer_btn_pos_landscape"
-    private const val KEY_DRAWER_ICON_SEEDED = "drawer_icon_seeded"
+    internal const val KEY_DRAWER_BTN_POS = "drawer_btn_pos"
+    internal const val KEY_DRAWER_BTN_POS_LANDSCAPE = "drawer_btn_pos_landscape"
+    internal const val KEY_DRAWER_ICON_SEEDED = "drawer_icon_seeded"
 
-    private fun orientedKey(base: String, landscape: Boolean): String =
+    internal fun orientedKey(base: String, landscape: Boolean): String =
         if (landscape) "${base}_landscape" else base
 
     fun gridColumns(ctx: Context, landscape: Boolean = false): Int {
@@ -466,99 +466,13 @@ object SettingsStore {
             .apply()
     }
 
-    internal fun parseNormalizedPos(raw: String): Pair<Float, Float>? {
-        if (raw.isBlank()) return null
-        val parts = raw.split(',')
-        if (parts.size != 2) return null
-        val x = parts[0].trim().toFloatOrNull() ?: return null
-        val y = parts[1].trim().toFloatOrNull() ?: return null
-        if (!x.isFinite() || !y.isFinite()) return null
-        return x.coerceIn(0f, 1f) to y.coerceIn(0f, 1f)
-    }
-
-    internal fun serializeNormalizedPos(x: Float, y: Float): String =
-        String.format(java.util.Locale.US, "%.4f,%.4f", x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
-
-    /** ドロワーボタンの自由配置位置（0f..1f 正規化座標、未設定なら null＝右下デフォルト） */
-    fun drawerButtonPos(ctx: Context, landscape: Boolean): Pair<Float, Float>? {
-        val key = if (landscape) KEY_DRAWER_BTN_POS_LANDSCAPE else KEY_DRAWER_BTN_POS
-        val raw = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE).safeStr(key, "")
-        return parseNormalizedPos(raw)
-    }
-
-    fun setDrawerButtonPos(ctx: Context, xFrac: Float, yFrac: Float, landscape: Boolean) {
-        val key = if (landscape) KEY_DRAWER_BTN_POS_LANDSCAPE else KEY_DRAWER_BTN_POS
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit().putString(key, serializeNormalizedPos(xFrac, yFrac)).apply()
-    }
-
-    /** ドックのアプリ名表示（縦横独立。未設定時はホームのアプリ名表示を継承） */
-    fun dockLabelsVisible(ctx: Context, landscape: Boolean = false): Boolean {
-        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        val key = orientedKey(KEY_DOCK_LABELS_VISIBLE, landscape)
-        return when {
-            p.contains(key) -> p.safeBool(key, true)
-            p.contains(KEY_DOCK_LABELS_VISIBLE) -> p.safeBool(KEY_DOCK_LABELS_VISIBLE, true)
-            else -> homeLabelsVisible(ctx, landscape)
-        }
-    }
-
-    fun setDockLabelsVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit().putBoolean(orientedKey(KEY_DOCK_LABELS_VISIBLE, landscape), visible).apply()
-    }
-
-    internal fun sanitizeDockBgColor(v: Int): Int =
-        if (v in DOCK_BG_WHITE..DOCK_BG_NONE) v else DOCK_BG_WHITE
-
-    internal fun sanitizeDockBgAlpha(v: Int): Int =
-        if (v in DOCK_ALPHA_LIGHT..DOCK_ALPHA_SOLID) v else DOCK_ALPHA_LIGHT
-
-    /** ドックの背景色（0=白, 1=黒, 2=濃紺, 3=シアン, 4=透明。縦横独立） */
-    fun dockBgColor(ctx: Context, landscape: Boolean = false): Int {
-        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        val key = orientedKey(KEY_DOCK_BG_COLOR, landscape)
-        val raw = if (p.contains(key)) p.safeInt(key, DOCK_BG_WHITE) else p.safeInt(KEY_DOCK_BG_COLOR, DOCK_BG_WHITE)
-        return sanitizeDockBgColor(raw)
-    }
-
-    fun setDockBgColor(ctx: Context, color: Int, landscape: Boolean = false) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit().putInt(orientedKey(KEY_DOCK_BG_COLOR, landscape), sanitizeDockBgColor(color)).apply()
-    }
-
-    /** ドック背景の濃さ（0=薄め, 1=中, 2=濃め, 3=不透明。縦横独立） */
-    fun dockBgAlpha(ctx: Context, landscape: Boolean = false): Int {
-        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        val key = orientedKey(KEY_DOCK_BG_ALPHA, landscape)
-        val raw = if (p.contains(key)) p.safeInt(key, DOCK_ALPHA_LIGHT) else p.safeInt(KEY_DOCK_BG_ALPHA, DOCK_ALPHA_LIGHT)
-        return sanitizeDockBgAlpha(raw)
-    }
-
-    fun setDockBgAlpha(ctx: Context, alpha: Int, landscape: Boolean = false) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit().putInt(orientedKey(KEY_DOCK_BG_ALPHA, landscape), sanitizeDockBgAlpha(alpha)).apply()
-    }
-
-    /** アプリアイコン型の「アプリ一覧」を初回のみホームへ自動配置したかどうか */
-    fun drawerIconSeeded(ctx: Context): Boolean =
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .safeBool(KEY_DRAWER_ICON_SEEDED, false)
-
-    fun setDrawerIconSeeded(ctx: Context, seeded: Boolean) {
-        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_DRAWER_ICON_SEEDED, seeded)
-            .apply()
-    }
-
     // 型違いの壊れたバックアップ値で ClassCastException 起動クラッシュループになるのを防ぐ安全アクセサ
-    private fun android.content.SharedPreferences.safeInt(key: String, def: Int): Int =
+    internal fun android.content.SharedPreferences.safeInt(key: String, def: Int): Int =
         runCatching { getInt(key, def) }.getOrDefault(def)
 
-    private fun android.content.SharedPreferences.safeBool(key: String, def: Boolean): Boolean =
+    internal fun android.content.SharedPreferences.safeBool(key: String, def: Boolean): Boolean =
         runCatching { getBoolean(key, def) }.getOrDefault(def)
 
-    private fun android.content.SharedPreferences.safeStr(key: String, def: String): String =
+    internal fun android.content.SharedPreferences.safeStr(key: String, def: String): String =
         runCatching { getString(key, def) ?: def }.getOrDefault(def)
 }
