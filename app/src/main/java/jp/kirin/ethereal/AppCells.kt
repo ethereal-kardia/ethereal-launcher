@@ -153,7 +153,8 @@ fun FolderCell(
     val iconDp = if (maxIconDp > 0) baseIcon.coerceAtMost(maxIconDp) else baseIcon
     val compact = iconDp <= 32
     val labelSp = LABEL_SP_STEPS[idx]
-    val folderBoxDp = if (compact) iconDp + 6 else iconDp + 12
+    val rawBoxDp = if (compact) iconDp + 8 else iconDp + 16
+    val folderBoxDp = if (maxIconDp > 0) rawBoxDp.coerceAtMost(maxIconDp.coerceAtLeast(iconDp)) else rawBoxDp
     val miniDp = folderMiniIconDp(folderBoxDp, compact)
     val padV = if (compact) 1.dp else 4.dp
     val labelTopPad = if (compact) 1.dp else 4.dp
@@ -177,7 +178,7 @@ fun FolderCell(
             if (members.isEmpty()) {
                 Icon(Icons.Default.Folder, contentDescription = null, tint = Color.White, modifier = Modifier.size((iconDp * 0.7f).dp))
             } else {
-                val gap = if (compact) 2.dp else 3.dp
+                val gap = 1.dp
                 Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         members.take(2).forEach { MiniAppIcon(it, miniDp) }
@@ -205,15 +206,15 @@ fun FolderCell(
     }
 }
 
-/** フォルダ枠サイズに応じて 2x2 ミニアイコンの 1 辺 dp を算出する（上限 38dp） */
+/** フォルダ枠サイズに応じて 2x2 ミニアイコンの 1 辺 dp を算出する（1マス枠限界・上限 46dp） */
 internal fun folderMiniIconDp(folderBoxDp: Int, compact: Boolean): Int {
-    val margin = if (compact) 8 else 11
-    return ((folderBoxDp - margin) / 2).coerceIn(9, 38)
+    val margin = if (compact) 3 else 4
+    return ((folderBoxDp - margin) / 2).coerceIn(11, 46)
 }
 
 @Composable
-private fun MiniAppIcon(app: AppEntry, sizeDp: Int = 24) {
-    val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 96) }.getOrNull() }
+private fun MiniAppIcon(app: AppEntry, sizeDp: Int = 28) {
+    val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 128) }.getOrNull() }
     if (bmp != null) {
         Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(sizeDp.dp))
     } else {

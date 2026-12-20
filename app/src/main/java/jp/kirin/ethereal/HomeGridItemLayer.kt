@@ -367,7 +367,7 @@ internal fun HomeGridItemLayer(
                     onOpen = { onFolderClick(item.scope, item.folder) },
                     showLabel = labelsVisible,
                     scale = s,
-                    maxIconDp = (cellWdp - 12).toInt(),
+                    maxIconDp = (cellWdp - 4).toInt(),
                     interactive = false
                 )
                 is GridItem.ShortcutItem -> PinnedShortcutCell(
