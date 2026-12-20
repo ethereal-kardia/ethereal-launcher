@@ -1,10 +1,12 @@
 package jp.kirin.ethereal
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -42,6 +44,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withTimeoutOrNull
 
 
+/** ドロワーのセル状態に応じたスケール値（押下=凹み / 長押し成立=浮き上がり / ドラッグ中=元セル控えめ） */
+internal fun drawerCellScale(pressed: Boolean, longPressed: Boolean, draggingOut: Boolean): Float = when {
+    draggingOut -> 0.92f
+    longPressed -> 1.14f
+    pressed -> 0.88f
+    else -> 1f
+}
+
 @Composable
 fun LauncherGrid(
     entries: List<GridItem>,
@@ -70,7 +80,10 @@ fun LauncherGrid(
     var overKey by remember { mutableStateOf<String?>(null) }
     val currentEntries by rememberUpdatedState(entries)
     val haptic = LocalHapticFeedback.current
-    // ドロワーからホームへドラッグ中のゴースト
+    // ドロワーからホームへドラッグ中のゴースト・押下/長押し視覚フィードバック状態
+    var pressedKey by remember { mutableStateOf<String?>(null) }
+    var longPressedKey by remember { mutableStateOf<String?>(null) }
+    var draggingOutKey by remember { mutableStateOf<String?>(null) }
     var dragOutApp by remember { mutableStateOf<AppEntry?>(null) }
     var dragOutFolder by remember { mutableStateOf<AppFolder?>(null) }
     var dragOutPos by remember { mutableStateOf(Offset.Zero) }
@@ -192,6 +205,22 @@ fun LauncherGrid(
                 val dragAppLatest by rememberUpdatedState(dragAppItem)
                 val dragFolderLatest by rememberUpdatedState(dragFolderItem)
                 if (dragOutEnabled && dragAppItem != null && !selectable) {
+                    val isPressed = pressedKey == key
+                    val isLongPressed = longPressedKey == key
+                    val isDraggingOut = draggingOutKey == key
+                    val cellScale by animateFloatAsState(
+                        targetValue = drawerCellScale(isPressed, isLongPressed, isDraggingOut),
+                        animationSpec = spring(
+                            stiffness = if (isLongPressed) 700f else 1200f,
+                            dampingRatio = if (isLongPressed) 0.55f else 0.78f
+                        ),
+                        label = "drawerAppScale"
+                    )
+                    val cellAlpha by animateFloatAsState(
+                        targetValue = if (isDraggingOut) 0.30f else 1f,
+                        label = "drawerAppAlpha"
+                    )
+                    val cellShape = RoundedCornerShape(16.dp)
                     androidx.compose.runtime.DisposableEffect(key) {
                         onDispose { boundsMap.remove(key) }
                     }
@@ -199,66 +228,108 @@ fun LauncherGrid(
                         Modifier.fillMaxWidth()
                             .animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))
                             .onGloballyPositioned { boundsMap[key] = it.boundsInRoot() }
+                            .graphicsLayer {
+                                scaleX = cellScale
+                                scaleY = cellScale
+                                alpha = cellAlpha
+                            }
+                            .then(
+                                when {
+                                    isLongPressed && !isDraggingOut -> Modifier
+                                        .background(Color(0xFF3FB8C9).copy(alpha = 0.18f), cellShape)
+                                        .border(1.5.dp, Color(0xFF3FB8C9).copy(alpha = 0.85f), cellShape)
+                                    isPressed && !isDraggingOut -> Modifier
+                                        .background(Color.White.copy(alpha = 0.10f), cellShape)
+                                    else -> Modifier
+                                }
+                            )
                             .pointerInput(key, dragOutEnabled) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     val startOrigin = boundsMap[key]?.topLeft ?: Offset.Zero
+                                    pressedKey = key
                                     // 0=長押し成立（タイムアウトで抜けたらこれ） / 1=タップ / -1=スクロール等
                                     var outcome = 0
-                                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                        while (true) {
-                                            val ev = awaitPointerEvent()
-                                            val c = ev.changes.firstOrNull { it.id == down.id }
-                                            if (c == null) { outcome = -1; return@withTimeoutOrNull }
-                                            if (!c.pressed) { outcome = 1; return@withTimeoutOrNull }
-                                            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                                                outcome = -1
-                                                return@withTimeoutOrNull
+                                    try {
+                                        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                            while (true) {
+                                                val ev = awaitPointerEvent()
+                                                val c = ev.changes.firstOrNull { it.id == down.id }
+                                                if (c == null) { outcome = -1; return@withTimeoutOrNull }
+                                                if (!c.pressed) { outcome = 1; return@withTimeoutOrNull }
+                                                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                                    outcome = -1
+                                                    return@withTimeoutOrNull
+                                                }
                                             }
+                                            @Suppress("UNREACHABLE_CODE")
+                                            Unit
                                         }
-                                        @Suppress("UNREACHABLE_CODE")
-                                        Unit
-                                    }
-                                    val curApp = dragAppLatest ?: dragAppItem
-                                    when (outcome) {
-                                        1 -> onAppClickLatest(curApp)
-                                        0 -> {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            dragOutApp = curApp
-                                            dragOutPos = startOrigin + down.position
-                                            var moved = false
-                                            var completed = false
-                                            try {
-                                                while (true) {
-                                                    val ev = awaitPointerEvent()
-                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                    c.consume()
-                                                    dragOutPos = startOrigin + c.position
-                                                    if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
-                                                    if (moved && onDragOutStateLatest != null) {
-                                                        dragOutExternal = true
-                                                        onDragOutStateLatest?.invoke(DrawerDragGhost(app = curApp, pos = dragOutPos))
+                                        val curApp = dragAppLatest ?: dragAppItem
+                                        when (outcome) {
+                                            1 -> onAppClickLatest(curApp)
+                                            0 -> {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                longPressedKey = key
+                                                dragOutPos = startOrigin + down.position
+                                                var moved = false
+                                                var completed = false
+                                                try {
+                                                    while (true) {
+                                                        val ev = awaitPointerEvent()
+                                                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                        c.consume()
+                                                        dragOutPos = startOrigin + c.position
+                                                        if (!moved && (c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                                            moved = true
+                                                            draggingOutKey = key
+                                                            dragOutApp = curApp
+                                                        }
+                                                        if (moved && onDragOutStateLatest != null) {
+                                                            dragOutExternal = true
+                                                            onDragOutStateLatest?.invoke(DrawerDragGhost(app = curApp, pos = dragOutPos))
+                                                        }
+                                                        if (!c.pressed) break
                                                     }
-                                                    if (!c.pressed) break
+                                                    completed = true
+                                                } finally {
+                                                    if (dragOutApp == curApp) dragOutApp = null
+                                                    if (dragOutExternal) {
+                                                        dragOutExternal = false
+                                                        onDragOutStateLatest?.invoke(null)
+                                                    }
                                                 }
-                                                completed = true
-                                            } finally {
-                                                if (dragOutApp == curApp) dragOutApp = null
-                                                if (dragOutExternal) {
-                                                    dragOutExternal = false
-                                                    onDragOutStateLatest?.invoke(null)
+                                                if (completed) {
+                                                    if (moved) onAppDragOutLatest?.invoke(curApp, dragOutPos) else onAppLongPressLatest(curApp)
                                                 }
                                             }
-                                            if (completed) {
-                                                if (moved) onAppDragOutLatest?.invoke(curApp, dragOutPos) else onAppLongPressLatest(curApp)
-                                            }
+                                            else -> {}
                                         }
-                                        else -> {}
+                                    } finally {
+                                        if (pressedKey == key) pressedKey = null
+                                        if (longPressedKey == key) longPressedKey = null
+                                        if (draggingOutKey == key) draggingOutKey = null
                                     }
                                 }
                             }
                     ) { cell() }
                 } else if (dragOutEnabled && dragFolderItem != null && onFolderDragOut != null && !selectable) {
+                    val isPressed = pressedKey == key
+                    val isLongPressed = longPressedKey == key
+                    val isDraggingOut = draggingOutKey == key
+                    val cellScale by animateFloatAsState(
+                        targetValue = drawerCellScale(isPressed, isLongPressed, isDraggingOut),
+                        animationSpec = spring(
+                            stiffness = if (isLongPressed) 700f else 1200f,
+                            dampingRatio = if (isLongPressed) 0.55f else 0.78f
+                        ),
+                        label = "drawerFolderScale"
+                    )
+                    val cellAlpha by animateFloatAsState(
+                        targetValue = if (isDraggingOut) 0.30f else 1f,
+                        label = "drawerFolderAlpha"
+                    )
+                    val cellShape = RoundedCornerShape(16.dp)
                     androidx.compose.runtime.DisposableEffect(key) {
                         onDispose { boundsMap.remove(key) }
                     }
@@ -266,61 +337,87 @@ fun LauncherGrid(
                         Modifier.fillMaxWidth()
                             .animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))
                             .onGloballyPositioned { boundsMap[key] = it.boundsInRoot() }
+                            .graphicsLayer {
+                                scaleX = cellScale
+                                scaleY = cellScale
+                                alpha = cellAlpha
+                            }
+                            .then(
+                                when {
+                                    isLongPressed && !isDraggingOut -> Modifier
+                                        .background(Color(0xFF3FB8C9).copy(alpha = 0.18f), cellShape)
+                                        .border(1.5.dp, Color(0xFF3FB8C9).copy(alpha = 0.85f), cellShape)
+                                    isPressed && !isDraggingOut -> Modifier
+                                        .background(Color.White.copy(alpha = 0.10f), cellShape)
+                                    else -> Modifier
+                                }
+                            )
                             .pointerInput(key, dragOutEnabled) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     val startOrigin = boundsMap[key]?.topLeft ?: Offset.Zero
+                                    pressedKey = key
                                     // 0=長押し成立（タイムアウトで抜けたらこれ） / 1=タップ / -1=スクロール等
                                     var outcome = 0
-                                    withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                        while (true) {
-                                            val ev = awaitPointerEvent()
-                                            val c = ev.changes.firstOrNull { it.id == down.id }
-                                            if (c == null) { outcome = -1; return@withTimeoutOrNull }
-                                            if (!c.pressed) { outcome = 1; return@withTimeoutOrNull }
-                                            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                                                outcome = -1
-                                                return@withTimeoutOrNull
+                                    try {
+                                        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                            while (true) {
+                                                val ev = awaitPointerEvent()
+                                                val c = ev.changes.firstOrNull { it.id == down.id }
+                                                if (c == null) { outcome = -1; return@withTimeoutOrNull }
+                                                if (!c.pressed) { outcome = 1; return@withTimeoutOrNull }
+                                                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                                    outcome = -1
+                                                    return@withTimeoutOrNull
+                                                }
                                             }
+                                            @Suppress("UNREACHABLE_CODE")
+                                            Unit
                                         }
-                                        @Suppress("UNREACHABLE_CODE")
-                                        Unit
-                                    }
-                                    val curFolder = dragFolderLatest ?: dragFolderItem
-                                    when (outcome) {
-                                        1 -> onFolderClickLatest(dragFolderScope, curFolder)
-                                        0 -> {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            dragOutFolder = curFolder
-                                            dragOutPos = startOrigin + down.position
-                                            var moved = false
-                                            var completed = false
-                                            try {
-                                                while (true) {
-                                                    val ev = awaitPointerEvent()
-                                                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                    c.consume()
-                                                    dragOutPos = startOrigin + c.position
-                                                    if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
-                                                    if (moved && onDragOutStateLatest != null) {
-                                                        dragOutExternal = true
-                                                        onDragOutStateLatest?.invoke(DrawerDragGhost(folder = curFolder, pos = dragOutPos))
+                                        val curFolder = dragFolderLatest ?: dragFolderItem
+                                        when (outcome) {
+                                            1 -> onFolderClickLatest(dragFolderScope, curFolder)
+                                            0 -> {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                longPressedKey = key
+                                                dragOutPos = startOrigin + down.position
+                                                var moved = false
+                                                var completed = false
+                                                try {
+                                                    while (true) {
+                                                        val ev = awaitPointerEvent()
+                                                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                        c.consume()
+                                                        dragOutPos = startOrigin + c.position
+                                                        if (!moved && (c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                                            moved = true
+                                                            draggingOutKey = key
+                                                            dragOutFolder = curFolder
+                                                        }
+                                                        if (moved && onDragOutStateLatest != null) {
+                                                            dragOutExternal = true
+                                                            onDragOutStateLatest?.invoke(DrawerDragGhost(folder = curFolder, pos = dragOutPos))
+                                                        }
+                                                        if (!c.pressed) break
                                                     }
-                                                    if (!c.pressed) break
+                                                    completed = true
+                                                } finally {
+                                                    if (dragOutFolder == curFolder) dragOutFolder = null
+                                                    if (dragOutExternal) {
+                                                        dragOutExternal = false
+                                                        onDragOutStateLatest?.invoke(null)
+                                                    }
                                                 }
-                                                completed = true
-                                            } finally {
-                                                if (dragOutFolder == curFolder) dragOutFolder = null
-                                                if (dragOutExternal) {
-                                                    dragOutExternal = false
-                                                    onDragOutStateLatest?.invoke(null)
+                                                if (completed) {
+                                                    if (moved) onFolderDragOutLatest?.invoke(curFolder, dragOutPos) else onFolderClickLatest(dragFolderScope, curFolder)
                                                 }
                                             }
-                                            if (completed) {
-                                                if (moved) onFolderDragOutLatest?.invoke(curFolder, dragOutPos) else onFolderClickLatest(dragFolderScope, curFolder)
-                                            }
+                                            else -> {}
                                         }
-                                        else -> {}
+                                    } finally {
+                                        if (pressedKey == key) pressedKey = null
+                                        if (longPressedKey == key) longPressedKey = null
+                                        if (draggingOutKey == key) draggingOutKey = null
                                     }
                                 }
                             }
@@ -339,11 +436,11 @@ fun LauncherGrid(
                 .offset {
                     IntOffset(
                         (dragOutPos.x - gridOrigin.x - 32.dp.toPx()).toInt(),
-                        (dragOutPos.y - gridOrigin.y - 32.dp.toPx()).toInt()
+                        (dragOutPos.y - gridOrigin.y - 44.dp.toPx()).toInt()
                     )
                 }
                 .size(64.dp)
-                .graphicsLayer { alpha = 0.9f; scaleX = 1.1f; scaleY = 1.1f },
+                .graphicsLayer { alpha = 0.92f; scaleX = 1.18f; scaleY = 1.18f },
             contentAlignment = Alignment.Center
         ) {
             Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(52.dp))

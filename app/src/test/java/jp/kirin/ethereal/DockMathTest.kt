@@ -108,4 +108,12 @@ class DockMathTest {
         assertEquals(7..13, pageIndicatorWindow(20, 10, maxDots = 7))
         assertEquals(13..19, pageIndicatorWindow(20, 19, maxDots = 7))
     }
+
+    @Test
+    fun drawerCellScale_distinguishesIdlePressedLongPressedAndDragging() {
+        assertEquals(1f, drawerCellScale(pressed = false, longPressed = false, draggingOut = false), 0.001f)
+        assertTrue(drawerCellScale(pressed = true, longPressed = false, draggingOut = false) < 1f)
+        assertTrue(drawerCellScale(pressed = true, longPressed = true, draggingOut = false) > 1f)
+        assertTrue(drawerCellScale(pressed = true, longPressed = true, draggingOut = true) < 1f)
+    }
 }
