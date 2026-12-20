@@ -373,3 +373,87 @@ internal fun fmtUnits(v: Float): String {
 
 /** 移動/リサイズのUndo情報（対象ウィジェットと元の配置） */
 internal data class GridUndo(val items: List<Pair<Int, WidgetGrid>>, val label: String)
+
+internal const val EDGE_PAGE_TURN_ZONE_DP = 36f
+internal const val EDGE_PAGE_TURN_HOLD_MS = 420L
+
+/** 画面端ドラッグによるページ送り状態（開始時端ガード＋ホールド時間を管理） */
+internal data class EdgePageTurnState(
+    val armed: Boolean,
+    val holdDir: Int = 0,
+    val holdStartMs: Long = 0L,
+    val addedPage: Boolean = false
+)
+
+internal data class EdgePageTurnStep(
+    val next: EdgePageTurnState,
+    val pageDelta: Int = 0,
+    val shouldAddPage: Boolean = false
+)
+
+/** ドラッグ開始位置がすでに端ゾーン内なら未武装(armed=false)で開始し、即座の誤ページ送りを防ぐ */
+internal fun initialEdgePageTurnState(
+    startFingerX: Float,
+    rootLeft: Float,
+    rootWidth: Float,
+    edgePx: Float
+): EdgePageTurnState {
+    if (rootWidth <= edgePx * 2f) return EdgePageTurnState(armed = false)
+    val inCenter = startFingerX > rootLeft + edgePx && startFingerX < rootLeft + rootWidth - edgePx
+    return EdgePageTurnState(armed = inCenter)
+}
+
+/** ドラッグ中の指X座標と時刻から、ページ送りの発火と次状態を計算する純粋関数 */
+internal fun stepEdgePageTurn(
+    state: EdgePageTurnState,
+    fingerX: Float,
+    rootLeft: Float,
+    rootWidth: Float,
+    edgePx: Float,
+    nowMs: Long,
+    shownPage: Int,
+    pageCount: Int,
+    maxPages: Int,
+    holdMs: Long = EDGE_PAGE_TURN_HOLD_MS
+): EdgePageTurnStep {
+    if (rootWidth <= edgePx * 2f) return EdgePageTurnStep(state)
+    val leftX = rootLeft + edgePx
+    val rightX = rootLeft + rootWidth - edgePx
+    val dir = when {
+        fingerX > rightX -> 1
+        fingerX < leftX -> -1
+        else -> 0
+    }
+    if (dir == 0) {
+        return EdgePageTurnStep(state.copy(armed = true, holdDir = 0, holdStartMs = 0L))
+    }
+    if (!state.armed) {
+        return EdgePageTurnStep(state.copy(holdDir = 0, holdStartMs = 0L))
+    }
+    if (state.holdDir != dir) {
+        return EdgePageTurnStep(state.copy(holdDir = dir, holdStartMs = nowMs))
+    }
+    if (nowMs - state.holdStartMs < holdMs) {
+        return EdgePageTurnStep(state)
+    }
+    if (dir > 0 && shownPage < pageCount - 1) {
+        return EdgePageTurnStep(
+            next = state.copy(armed = false, holdDir = 0, holdStartMs = 0L),
+            pageDelta = 1
+        )
+    }
+    if (dir > 0 && shownPage >= pageCount - 1 && !state.addedPage && pageCount < maxPages) {
+        return EdgePageTurnStep(
+            next = state.copy(armed = false, holdDir = 0, holdStartMs = 0L, addedPage = true),
+            pageDelta = 1,
+            shouldAddPage = true
+        )
+    }
+    if (dir < 0 && shownPage > 0) {
+        return EdgePageTurnStep(
+            next = state.copy(armed = false, holdDir = 0, holdStartMs = 0L),
+            pageDelta = -1
+        )
+    }
+    return EdgePageTurnStep(state)
+}

@@ -284,4 +284,36 @@ class HomeGridMathTest {
         assertEquals(98f, homeCellHeightDp(62), 0.01f)
         assertEquals(108f, homeCellHeightDp(72), 0.01f)
     }
+
+    @Test
+    fun edgePageTurn_ignoresDragStartedAtEdgeAndRequiresHold() {
+        val edgePx = 54f
+        val rootW = 1000f
+        // 右端からドラッグ開始 → 未武装(armed=false)なので長時間いても勝手に飛ばない・新規ページ追加もされない
+        var st = initialEdgePageTurnState(startFingerX = 980f, rootLeft = 0f, rootWidth = rootW, edgePx = edgePx)
+        assertFalse(st.armed)
+        val stayAtEdge = stepEdgePageTurn(st, fingerX = 990f, rootLeft = 0f, rootWidth = rootW, edgePx = edgePx, nowMs = 1000L, shownPage = 1, pageCount = 2, maxPages = 99)
+        assertEquals(0, stayAtEdge.pageDelta)
+        assertFalse(stayAtEdge.shouldAddPage)
+
+        // 中央へ一度戻ると再武装
+        st = stepEdgePageTurn(stayAtEdge.next, fingerX = 500f, rootLeft = 0f, rootWidth = rootW, edgePx = edgePx, nowMs = 1100L, shownPage = 1, pageCount = 2, maxPages = 99).next
+        assertTrue(st.armed)
+
+        // 右端に入った直後(0ms)や 300ms 経過ではまだ飛ばない
+        val enter = stepEdgePageTurn(st, fingerX = 980f, rootLeft = 0f, rootWidth = rootW, edgePx = edgePx, nowMs = 1200L, shownPage = 0, pageCount = 2, maxPages = 99)
+        assertEquals(0, enter.pageDelta)
+        val tooSoon = stepEdgePageTurn(enter.next, fingerX = 980f, rootLeft = 0f, rootWidth = rootW, edgePx = edgePx, nowMs = 1500L, shownPage = 0, pageCount = 2, maxPages = 99)
+        assertEquals(0, tooSoon.pageDelta)
+
+        // 420ms 以上ホールドで1ページだけ送られ、直後に未武装に戻る
+        val fire = stepEdgePageTurn(tooSoon.next, fingerX = 980f, rootLeft = 0f, rootWidth = rootW, edgePx = edgePx, nowMs = 1700L, shownPage = 0, pageCount = 2, maxPages = 99)
+        assertEquals(1, fire.pageDelta)
+        assertFalse(fire.next.armed)
+
+        // そのまま端に居続けても連続暴発しない
+        val noRepeat = stepEdgePageTurn(fire.next, fingerX = 980f, rootLeft = 0f, rootWidth = rootW, edgePx = edgePx, nowMs = 3000L, shownPage = 1, pageCount = 2, maxPages = 99)
+        assertEquals(0, noRepeat.pageDelta)
+        assertFalse(noRepeat.shouldAddPage)
+    }
 }

@@ -210,9 +210,16 @@ internal fun HomeGridItemLayer(
                             var shownPage = if (pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceAtLeast(0) else 0
                             var lastAnimatedPage = shownPage
                             var pageShift = 0
-                            // 1回のドラッグでページ追加は1枚まで（端で長押ししても増え続けない）
-                            var addedPage = false
-                            var edgeArmed = true
+                            val edgePx = EDGE_PAGE_TURN_ZONE_DP * density
+                            val initOrigin = rootOriginState.value
+                            val initSize = rootSizeState.value
+                            // 端の列から掴んだ直後に勝手にページが飛ばないよう、開始位置で武装状態を初期化
+                            var edgeTurnState = initialEdgePageTurnState(
+                                startFingerX = startRootX,
+                                rootLeft = initOrigin.x,
+                                rootWidth = initSize.width.toFloat(),
+                                edgePx = edgePx
+                            )
                             var lastFingerX = startRootX
                             var lastFingerY = startRootY
                             while (true) {
@@ -239,25 +246,26 @@ internal fun HomeGridItemLayer(
                                     onDockHoverState.value(dockHit)
                                     overDockNow = dockHit
                                 }
-                                val edge = 80f * density
                                 val rOrigin = rootOriginState.value
                                 val rSize = rootSizeState.value
-                                val rightX = rOrigin.x + rSize.width - edge
-                                val leftX = rOrigin.x + edge
-                                // 端に1回入るごとに1ページだけ送る（端をなぞり続けても連続で飛ばないように）
-                                if (fingerX > rightX && shownPage < pageCountState.value - 1) {
-                                    if (edgeArmed) { edgeArmed = false; shownPage++; pageShift++ }
-                                } else if (fingerX > rightX && shownPage >= pageCountState.value - 1) {
-                                    // 最終ページの端: 新ページを追加（1ドラッグ1枚まで。追加済みなら連続で増やさない）
-                                    if (!addedPage && pageCountState.value < maxPages) {
-                                        addedPage = true
-                                        addPageState.value()
-                                        shownPage++; pageShift++
-                                    }
-                                } else if (fingerX < leftX && shownPage > 0) {
-                                    if (edgeArmed) { edgeArmed = false; shownPage--; pageShift-- }
-                                } else if (fingerX < rightX && fingerX > leftX) {
-                                    edgeArmed = true
+                                val turnStep = stepEdgePageTurn(
+                                    state = edgeTurnState,
+                                    fingerX = fingerX,
+                                    rootLeft = rOrigin.x,
+                                    rootWidth = rSize.width.toFloat(),
+                                    edgePx = edgePx,
+                                    nowMs = c.uptimeMillis,
+                                    shownPage = shownPage,
+                                    pageCount = pageCountState.value,
+                                    maxPages = maxPages
+                                )
+                                edgeTurnState = turnStep.next
+                                if (turnStep.shouldAddPage) {
+                                    addPageState.value()
+                                }
+                                if (turnStep.pageDelta != 0) {
+                                    shownPage += turnStep.pageDelta
+                                    pageShift += turnStep.pageDelta
                                 }
                                 if (pageWpx > 0f && shownPage != lastAnimatedPage) {
                                     lastAnimatedPage = shownPage
