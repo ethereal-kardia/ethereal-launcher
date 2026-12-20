@@ -160,6 +160,18 @@ internal fun LauncherDialogs(
             onOpenSettings = { homeMenuOpen = false; settingsOpen = true },
             onAddWidget = { homeMenuOpen = false; pickerOpen = true },
             onAddFolder = { homeMenuOpen = false; pickAppsForFolder = "home" },
+            onAddDrawerIcon = {
+                val key = AppRepository.DRAWER_ACTION_KEY
+                if (key in favKeys) {
+                    android.widget.Toast.makeText(activity, "「アプリ一覧」はすでにホームにあるよ", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    Favorites.setFavorite(activity, key, true)
+                    HomeLayoutStore.clearBoth(activity, "app:$key")
+                    favTick++
+                    android.widget.Toast.makeText(activity, "「アプリ一覧」をホームに追加した", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                homeMenuOpen = false
+            },
             onSelectDockApps = { homeMenuOpen = false; dockPickerOpen = true },
             onManageHidden = { homeMenuOpen = false; hiddenDialogOpen = true },
             onResetIconLayout = {

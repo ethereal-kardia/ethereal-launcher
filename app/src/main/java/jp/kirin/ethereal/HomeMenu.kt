@@ -23,6 +23,7 @@ fun HomeMenu(
     onOpenSettings: () -> Unit,
     onAddWidget: () -> Unit,
     onAddFolder: () -> Unit,
+    onAddDrawerIcon: () -> Unit = {},
     onSelectDockApps: () -> Unit,
     onManageHidden: () -> Unit,
     onResetIconLayout: () -> Unit = {},
@@ -98,6 +99,14 @@ fun HomeMenu(
                 ) {
                     Icon(Icons.Default.CreateNewFolder, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
                     Text("ホームにフォルダを作成", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                }
+
+                Row(
+                    Modifier.fillMaxWidth().clickable(onClick = onAddDrawerIcon).padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Apps, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
+                    Text("アプリ一覧アイコンをホームに追加", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
                 }
                 
                 Row(
