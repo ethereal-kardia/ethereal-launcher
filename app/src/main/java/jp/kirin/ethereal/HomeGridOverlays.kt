@@ -128,6 +128,58 @@ internal fun HomeGridPageIndicator(
     }
 }
 
+/** 縦ページ用の右端縦インジケータ（タップで該当縦ページへジャンプ。10枚以上はウィンドウ＋数値表示） */
+@Composable
+internal fun HomeGridVerticalPageIndicator(
+    pageCount: Int,
+    currentPage: Int,
+    showPageLabel: Boolean = false,
+    onSelectPage: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (pageCount <= 1) return
+    val compact = pageCount > 9
+    val visiblePages = pageIndicatorWindow(pageCount, currentPage, maxDots = if (compact) 7 else pageCount)
+    val labelVisible = showPageLabel || compact
+    androidx.compose.foundation.layout.Column(
+        modifier
+            .background(Color.Black.copy(alpha = if (labelVisible) 0.50f else 0.28f), CircleShape)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        for (i in visiblePages) {
+            val dotSize by animateDpAsState(
+                targetValue = if (i == currentPage) 8.dp else 6.dp,
+                label = "vPageDotSize"
+            )
+            val dotColor by animateColorAsState(
+                targetValue = Color.White.copy(alpha = if (i == currentPage) 0.9f else 0.35f),
+                label = "vPageDotColor"
+            )
+            Box(
+                Modifier
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onSelectPage(i) }
+                    .padding(4.dp)
+                    .size(dotSize)
+                    .background(dotColor, CircleShape)
+            )
+        }
+        if (labelVisible) {
+            Text(
+                "${currentPage + 1}/$pageCount",
+                color = Color(0xFF7FE3EE),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+    }
+}
+
 /**
  * ホームグリッド下部オーバーレイ群:
  * ロック解除バー / アイコンドラッグゴミ箱ターゲット / ウィジェット編集ツールバー / 移動リサイズUndo / 削除Undo。

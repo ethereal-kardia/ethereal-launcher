@@ -188,11 +188,12 @@ internal fun LauncherDialogs(
                 confirmResetLayout = true
             },
             homePages = settings.homePages,
+            homeVerticalPages = settings.homeVerticalPages,
             maxHomePages = SettingsStore.MAX_HOME_PAGES,
             onAddHomePage = {
                 if (settings.homePages < SettingsStore.MAX_HOME_PAGES) {
                     settings.updateHomePages(settings.homePages + 1)
-                    android.widget.Toast.makeText(activity, "ページを追加した (${settings.homePages}/${SettingsStore.MAX_HOME_PAGES})", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(activity, "横ページを追加した (${settings.homePages}/${SettingsStore.MAX_HOME_PAGES})", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 homeMenuOpen = false
             },
@@ -202,8 +203,22 @@ internal fun LauncherDialogs(
                         android.widget.Toast.makeText(activity, "最後のページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
                     } else {
                         settings.updateHomePages(settings.homePages - 1)
-                        android.widget.Toast.makeText(activity, "最後のページを削除した (${settings.homePages})", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(activity, "最後の横ページを削除した (${settings.homePages})", android.widget.Toast.LENGTH_SHORT).show()
                     }
+                }
+                homeMenuOpen = false
+            },
+            onAddVerticalPage = {
+                if (settings.homeVerticalPages < SettingsStore.MAX_HOME_PAGES) {
+                    settings.updateHomeVerticalPages(settings.homeVerticalPages + 1)
+                    android.widget.Toast.makeText(activity, "縦ページを追加した (${settings.homeVerticalPages}/${SettingsStore.MAX_HOME_PAGES})", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                homeMenuOpen = false
+            },
+            onRemoveVerticalPage = {
+                if (settings.homeVerticalPages > 1) {
+                    settings.updateHomeVerticalPages(settings.homeVerticalPages - 1)
+                    android.widget.Toast.makeText(activity, "最後の縦ページを削除した (${settings.homeVerticalPages})", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 homeMenuOpen = false
             },
@@ -283,6 +298,7 @@ internal fun LauncherDialogs(
             widgetPadding = settings.widgetPadding,
             subgridStep = settings.subgridStep,
             homePages = settings.homePages,
+            homeVerticalPages = settings.homeVerticalPages,
             dockRows = settings.dockRows,
             dockSlots = settings.dockSlots,
             dockThickness = settings.dockThickness,
@@ -299,6 +315,7 @@ internal fun LauncherDialogs(
                     settings.updateHomePages(it)
                 }
             },
+            onHomeVerticalPagesChange = { settings.updateHomeVerticalPages(it) },
             onDockRowsChange = { settings.updateDockRows(it) },
             onDockSlotsChange = { settings.updateDockSlots(it) },
             onDockThicknessReset = { settings.resetDockThickness() },

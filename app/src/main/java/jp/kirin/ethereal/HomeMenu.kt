@@ -28,9 +28,12 @@ fun HomeMenu(
     onManageHidden: () -> Unit,
     onResetIconLayout: () -> Unit = {},
     homePages: Int = 2,
-    maxHomePages: Int = 5,
+    homeVerticalPages: Int = 1,
+    maxHomePages: Int = 99,
     onAddHomePage: () -> Unit = {},
     onRemoveHomePage: () -> Unit = {},
+    onAddVerticalPage: () -> Unit = {},
+    onRemoveVerticalPage: () -> Unit = {},
     updateVersion: String? = null,
     updateBusy: Boolean = false,
     updateMsg: String? = null,
@@ -145,7 +148,30 @@ fun HomeMenu(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
-                        Text("最後のページを削除 ($homePages)", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                        Text("最後の横ページを削除 ($homePages)", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable(enabled = homeVerticalPages < maxHomePages, onClick = onAddVerticalPage)
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = if (homeVerticalPages < maxHomePages) Color(0xFF3FB8C9) else Color.White.copy(alpha = 0.3f), modifier = Modifier.size(22.dp))
+                    Text(
+                        if (homeVerticalPages < maxHomePages) "縦ページを追加 ($homeVerticalPages/$maxHomePages)" else "縦ページを追加 ($homeVerticalPages/$maxHomePages 上限)",
+                        color = if (homeVerticalPages < maxHomePages) Color.White else Color.White.copy(alpha = 0.4f),
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(start = 16.dp).weight(1f)
+                    )
+                }
+                if (homeVerticalPages > 1) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = onRemoveVerticalPage).padding(horizontal = 24.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
+                        Text("最後の縦ページを削除 ($homeVerticalPages)", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
                     }
                 }
                 Row(

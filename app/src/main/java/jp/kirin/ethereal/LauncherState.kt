@@ -50,6 +50,8 @@ class LauncherSettingsState(
         private set
     var homePages by mutableIntStateOf(SettingsStore.homePages(ctx, landscape))
         private set
+    var homeVerticalPages by mutableIntStateOf(SettingsStore.homeVerticalPages(ctx, landscape))
+        private set
     var dockRows by mutableIntStateOf(SettingsStore.dockRows(ctx, landscape))
         private set
     var dockSlots by mutableIntStateOf(SettingsStore.dockSlots(ctx, landscape))
@@ -89,6 +91,7 @@ class LauncherSettingsState(
         gridRows = SettingsStore.gridRows(ctx, landscape)
         searchVisible = SettingsStore.searchVisible(ctx, landscape)
         homePages = SettingsStore.homePages(ctx, landscape)
+        homeVerticalPages = SettingsStore.homeVerticalPages(ctx, landscape)
         dockRows = SettingsStore.dockRows(ctx, landscape)
         dockSlots = SettingsStore.dockSlots(ctx, landscape)
         dockThickness = SettingsStore.dockThickness(ctx, landscape)
@@ -117,6 +120,7 @@ class LauncherSettingsState(
     fun updateSubgridStep(v: Int) { subgridStep = v; SettingsStore.setSubgridStep(ctx, v, landscape) }
     fun updateSearchVisible(v: Boolean) { searchVisible = v; SettingsStore.setSearchVisible(ctx, v, landscape) }
     fun updateHomePages(v: Int) { homePages = v; SettingsStore.setHomePages(ctx, v, landscape) }
+    fun updateHomeVerticalPages(v: Int) { homeVerticalPages = v; SettingsStore.setHomeVerticalPages(ctx, v, landscape) }
 
     fun updateDockRows(v: Int) {
         dockRows = v

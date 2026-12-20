@@ -22,6 +22,7 @@ object SettingsStore {
     const val MIN_HOME_PAGES = 1
     const val MAX_HOME_PAGES = 99
     const val DEFAULT_HOME_PAGES = 2
+    const val DEFAULT_HOME_VERTICAL_PAGES = 1
     const val DOCK_BOTTOM = 0
     const val DOCK_TOP = 1
     const val DOCK_LEFT = 2
@@ -62,6 +63,7 @@ object SettingsStore {
     private const val KEY_DISMISSED_UPDATE = "dismissed_update_version"
     private const val KEY_ICON_SCALE = "icon_scale"
     private const val KEY_HOME_PAGES = "home_pages"
+    private const val KEY_HOME_VERTICAL_PAGES = "home_vertical_pages"
     private const val KEY_DOCK_ROWS = "dock_rows"
     private const val KEY_DOCK_SLOTS = "dock_slots"
     private const val KEY_DOCK_THICKNESS = "dock_thickness"
@@ -229,6 +231,21 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putInt(orientedKey(KEY_HOME_PAGES, landscape), n.coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES))
+            .apply()
+    }
+
+    /** ホームの縦ページ数（1..99、既定1、縦横独立） */
+    fun homeVerticalPages(ctx: Context, landscape: Boolean = false): Int {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_HOME_VERTICAL_PAGES, landscape)
+        val raw = if (p.contains(key)) p.safeInt(key, DEFAULT_HOME_VERTICAL_PAGES) else p.safeInt(KEY_HOME_VERTICAL_PAGES, DEFAULT_HOME_VERTICAL_PAGES)
+        return raw.coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES)
+    }
+
+    fun setHomeVerticalPages(ctx: Context, n: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putInt(orientedKey(KEY_HOME_VERTICAL_PAGES, landscape), n.coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES))
             .apply()
     }
 

@@ -44,5 +44,6 @@ class SettingsStoreTest {
     @Test
     fun maxHomePages_isExpandedBeyondFive() {
         assertEquals(99, SettingsStore.MAX_HOME_PAGES)
+        assertEquals(1, SettingsStore.DEFAULT_HOME_VERTICAL_PAGES)
     }
 }

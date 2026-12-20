@@ -256,6 +256,7 @@ fun EtherealApp(
             columns = settings.columns,
             rows = settings.gridRows,
             pages = settings.homePages,
+            verticalPages = settings.homeVerticalPages,
             landscape = landscape,
             dockSlots = dockSlots,
             dockRows = settings.dockRows,

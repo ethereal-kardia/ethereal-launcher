@@ -91,6 +91,7 @@ internal fun HomeGridEffects(
     scale: Int,
     widgetPadding: Int,
     currentPage: Int,
+    vPageCount: Int = 1,
     viewportHpx: Float,
     pendingNewWidget: Int?,
     scrollState: ScrollState,
@@ -184,7 +185,16 @@ internal fun HomeGridEffects(
         }
         prevPageCount = pageCount
     }
-    // 横ページはスナップ（遅延なし・スプリング吸着）。縦は連続スクロール
+    var prevVPageCount by remember { mutableStateOf(vPageCount) }
+    // 縦ページ追加直後は新しい縦ページへスライドして見せる
+    LaunchedEffect(vPageCount, viewportHpx) {
+        if (vPageCount > prevVPageCount && viewportHpx > 0f) {
+            kotlinx.coroutines.delay(80)
+            scrollState.animateScrollTo(((vPageCount - 1) * viewportHpx).toInt().coerceIn(0, scrollState.maxValue))
+        }
+        prevVPageCount = vPageCount
+    }
+    // 横ページはスナップ（遅延なし・スプリング吸着）
     // hScroll.value を監視すると dispatchRawDelta / animateScrollTo 中に自己キャンセルループするため isScrollInProgress のみ監視
     LaunchedEffect(pageCount, pageWpx) {
         if (pageCount > 1 && pageWpx > 0f) {
@@ -195,6 +205,27 @@ internal fun HomeGridEffects(
                         val target = (p * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue)
                         if (hScroll.value != target) {
                             hScroll.animateScrollTo(
+                                target,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        }
+                    }
+                }
+        }
+    }
+    // 縦ページが2枚以上のときは縦方向も1画面単位でスプリング吸着（1枚なら従来の連続スクロール）
+    LaunchedEffect(vPageCount, viewportHpx) {
+        if (vPageCount > 1 && viewportHpx > 0f) {
+            snapshotFlow { scrollState.isScrollInProgress }
+                .collectLatest { scrolling ->
+                    if (!scrolling) {
+                        val vp = (scrollState.value / viewportHpx).roundToInt().coerceIn(0, vPageCount - 1)
+                        val target = (vp * viewportHpx).roundToInt().coerceIn(0, scrollState.maxValue)
+                        if (scrollState.value != target) {
+                            scrollState.animateScrollTo(
                                 target,
                                 animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioNoBouncy,

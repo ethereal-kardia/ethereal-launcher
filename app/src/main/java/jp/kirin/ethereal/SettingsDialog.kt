@@ -44,6 +44,7 @@ fun SettingsDialog(
     widgetPadding: Int,
     subgridStep: Int,
     homePages: Int = SettingsStore.DEFAULT_HOME_PAGES,
+    homeVerticalPages: Int = SettingsStore.DEFAULT_HOME_VERTICAL_PAGES,
     dockRows: Int = SettingsStore.DEFAULT_DOCK_ROWS,
     dockSlots: Int = SettingsStore.DEFAULT_DOCK_SLOTS,
     dockThickness: Int = 0,
@@ -66,6 +67,7 @@ fun SettingsDialog(
     onDoubleTapLockChange: (Boolean) -> Unit = {},
     onNavBarVisibleChange: (Boolean) -> Unit = {},
     onHomePagesChange: (Int) -> Unit = {},
+    onHomeVerticalPagesChange: (Int) -> Unit = {},
     onDockRowsChange: (Int) -> Unit = {},
     onDockSlotsChange: (Int) -> Unit = {},
     onDockThicknessReset: () -> Unit = {},
@@ -168,6 +170,7 @@ fun SettingsDialog(
                                 StepperRow("列数", "$columns", columns > SettingsStore.MIN_COLUMNS, columns < SettingsStore.MAX_COLUMNS, { onColumnsChange(columns - 1) }, { onColumnsChange(columns + 1) })
                                 StepperRow("行数", "$gridRows", gridRows > SettingsStore.MIN_ROWS, gridRows < SettingsStore.MAX_ROWS, { onGridRowsChange(gridRows - 1) }, { onGridRowsChange(gridRows + 1) })
                                 StepperRow("横ページ数", "$homePages", homePages > SettingsStore.MIN_HOME_PAGES, homePages < SettingsStore.MAX_HOME_PAGES, { onHomePagesChange(homePages - 1) }, { onHomePagesChange(homePages + 1) })
+                                StepperRow("縦ページ数", "$homeVerticalPages", homeVerticalPages > SettingsStore.MIN_HOME_PAGES, homeVerticalPages < SettingsStore.MAX_HOME_PAGES, { onHomeVerticalPagesChange(homeVerticalPages - 1) }, { onHomeVerticalPagesChange(homeVerticalPages + 1) })
                                 ToggleRow("時計を表示", checked = clockVisible, onCheckedChange = onClockVisibleChange)
                                 ToggleRow("検索バーを表示", checked = searchVisible, onCheckedChange = onSearchVisibleChange)
                                 ToggleRow("アプリ名を表示", checked = homeLabelsVisible, onCheckedChange = onHomeLabelsVisibleChange)

@@ -89,6 +89,7 @@ fun HomeGrid(
     onRemoveHomeFolder: (String, Long) -> Unit = { _, _ -> },
     onRemoveHomeShortcut: (String) -> Unit = {},
     pages: Int = 1,
+    verticalPages: Int = 1,
     landscape: Boolean = false,
     scrollStateIn: ScrollState? = null,
     modifier: Modifier = Modifier
@@ -230,10 +231,10 @@ fun HomeGrid(
         val placements = layoutRes.placements
         val maxRow = layoutRes.maxRow
         val totalRows = (maxRow + 1).coerceAtLeast(1)
+        val vPageCount = verticalPages.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES)
         val indicatorHdp = if (pageCount > 1) 28f else 0f
         val gridAreaHdp = (maxHeight.value - indicatorHdp).coerceAtLeast(1f)
-        // 画面より短くてもキャンバスを最小ビューポート高まで広げる（余白タップで編集解除できるように）
-        val canvasHeight = (maxOf(cellHdp * totalRows + 8f, gridAreaHdp)).dp
+        val canvasHeight = maxOf(cellHdp * totalRows + 8f, gridAreaHdp * vPageCount).dp
 
         latestRects.clear()
         latestRects.putAll(effective)
@@ -246,6 +247,11 @@ fun HomeGrid(
         fun rectHitsIcon(g: WidgetGrid): Boolean = rectHitsIcons(g, iconCells, sub)
 
         val viewportHpx = gridAreaHdp * density
+        val currentVPage by remember(viewportHpx, vPageCount) {
+            derivedStateOf {
+                if (vPageCount > 1 && viewportHpx > 0f) (scrollState.value / viewportHpx).roundToInt().coerceIn(0, vPageCount - 1) else 0
+            }
+        }
         // 削除ボタン中心（ルート座標系）: 外側Boxの下端から下パディング24dp+半分28dp
         fun overTrash(x: Float, y: Float): Boolean {
             if (rootSize.width == 0) return false
@@ -273,6 +279,7 @@ fun HomeGrid(
             scale = s,
             widgetPadding = widgetPadding,
             currentPage = currentPage,
+            vPageCount = vPageCount,
             viewportHpx = viewportHpx,
             pendingNewWidget = pendingNewWidget,
             scrollState = scrollState,
@@ -297,6 +304,9 @@ fun HomeGrid(
             val pageFling = remember(hScroll, pageWpx, pageCount, density) {
                 PageSnapFlingBehavior(hScroll, pageWpx, pageCount, density)
             }
+            val vPageFling = if (vPageCount > 1) remember(scrollState, viewportHpx, vPageCount, density) {
+                PageSnapFlingBehavior(scrollState, viewportHpx, vPageCount, density)
+            } else null
             Box(
                 Modifier.fillMaxSize().clipToBounds().horizontalScroll(
                     state = hScroll,
@@ -307,7 +317,7 @@ fun HomeGrid(
                 Box(
                     Modifier.width(viewportWdp * pageCount).fillMaxHeight()
                         .onGloballyPositioned { vpOrigin = it.localToRoot(Offset.Zero) }
-                        .verticalScroll(scrollState, enabled = !widgetTouchActive)
+                        .verticalScroll(scrollState, enabled = !widgetTouchActive, flingBehavior = vPageFling)
                         .homeGridCanvasGestures(
                             ctx = ctx,
                             widgetManager = widgetManager,
@@ -415,6 +425,17 @@ fun HomeGrid(
             }
 
             }
+            }
+            if (vPageCount > 1) {
+                HomeGridVerticalPageIndicator(
+                    pageCount = vPageCount,
+                    currentPage = currentVPage,
+                    showPageLabel = dragPositions.isNotEmpty() || draggingWidget != null || pendingDrag,
+                    onSelectPage = { vp ->
+                        dotScope.launch { scrollState.animateScrollTo((vp * viewportHpx).toInt().coerceIn(0, scrollState.maxValue)) }
+                    },
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp)
+                )
             }
             HomeGridActionOverlays(
                 ctx = ctx,
