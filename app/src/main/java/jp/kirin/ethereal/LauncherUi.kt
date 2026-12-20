@@ -80,9 +80,10 @@ fun EtherealApp(
         widgetTickState = widgetTickState,
         widgetConfigureResult = widgetConfigureResult
     )
-    // 非表示アプリ（AppVisibility の保存集合でフィルタ）
+    // 非表示アプリ（AppVisibility の保存集合でフィルタ）とアイコン個別カスタマイズ
     val refreshTickState = remember { mutableIntStateOf(0) }; var refreshTick by refreshTickState
     val hidden = remember(refreshTick) { AppVisibility.hiddenKeys(activity) }
+    val itemCustom = remember(refreshTick) { ItemCustomStore.snapshot(activity) }
     val visibleApps = remember(apps, hidden) { apps.filter { !hidden.contains(it.component.flattenToString()) } }
     val appsByKey = remember(visibleApps) { visibleApps.associateBy { it.component.flattenToString() } }
     val hiddenDialogOpenState = remember { mutableStateOf(false) }; var hiddenDialogOpen by hiddenDialogOpenState
@@ -234,6 +235,7 @@ fun EtherealApp(
             folderNamePending = null; confirmResetLayout = false
         }
     }
+    androidx.compose.runtime.CompositionLocalProvider(LocalItemCustom provides itemCustom) {
     Box(Modifier.fillMaxSize().onGloballyPositioned {
         rootOrigin = it.boundsInRoot().topLeft
         rootWidth = it.size.width.toFloat()
@@ -490,4 +492,5 @@ fun EtherealApp(
         onStartUpdate = startUpdate,
         resumeTick = resumeTick
     )
+    }
 }

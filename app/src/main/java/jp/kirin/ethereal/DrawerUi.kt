@@ -152,12 +152,17 @@ fun DrawerContent(
                 onFocusConsumed()
             }
         }
+        val itemCustom = LocalItemCustom.current
         val tokens = remember(query) { SearchUtil.tokens(query) }
-        // 一致の強い順（先頭一致→区切り直後→部分一致）に並べる
-        val filtered = remember(apps, tokens) {
+        // 一致の強い順（先頭一致→区切り直後→部分一致。カスタム表示名・元名の両方に対応）
+        val filtered = remember(apps, tokens, itemCustom) {
             if (tokens.isEmpty()) apps else apps.filter { app ->
-                SearchUtil.matches(app.label, tokens)
-            }.sortedBy { SearchUtil.rank(it.label, tokens) }
+                val disp = itemCustom.displayName(app.component.flattenToString(), app.label)
+                SearchUtil.matches(disp, tokens) || SearchUtil.matches(app.label, tokens)
+            }.sortedBy { app ->
+                val disp = itemCustom.displayName(app.component.flattenToString(), app.label)
+                minOf(SearchUtil.rank(disp, tokens), SearchUtil.rank(app.label, tokens))
+            }
         }
         val folderMatches = remember(folders, tokens) {
             if (tokens.isEmpty()) emptyList() else folders.filter { SearchUtil.matches(it.name, tokens) }
@@ -175,7 +180,7 @@ fun DrawerContent(
         }
         // ドロワーの並び順（保存済みの順序を優先、新規はデフォルト順のまま後ろに付く）
         var orderTick by remember { mutableIntStateOf(0) }
-        val orderedEntries = remember(entries, tokens, orderTick, orderReloadTick, sortAlpha) {
+        val orderedEntries = remember(entries, tokens, orderTick, orderReloadTick, sortAlpha, itemCustom) {
             orderDrawerItems(
                 items = entries,
                 hasQuery = tokens.isNotEmpty(),
@@ -184,7 +189,7 @@ fun DrawerContent(
                 keyOf = ::gridItemKey,
                 labelOf = {
                     when (it) {
-                        is GridItem.AppItem -> it.app.label
+                        is GridItem.AppItem -> itemCustom.displayName(it.app.component.flattenToString(), it.app.label)
                         is GridItem.FolderItem -> it.folder.name
                         is GridItem.ShortcutItem -> it.shortcut.label
                     }

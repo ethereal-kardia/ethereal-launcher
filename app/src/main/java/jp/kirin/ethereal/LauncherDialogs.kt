@@ -127,6 +127,7 @@ internal fun LauncherDialogs(
                 dockTick++
                 selected = null
             },
+            onCustomChanged = { refreshTick++ },
             scopeLabel = if (sel.scope == "home") "ホーム" else "ドロワー"
         )
     }

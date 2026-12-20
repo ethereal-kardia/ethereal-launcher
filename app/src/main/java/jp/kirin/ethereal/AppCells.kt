@@ -29,20 +29,29 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dock
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -108,15 +117,19 @@ fun AppCell(
             clickModifier.padding(vertical = padV).graphicsLayer { scaleX = pressScale; scaleY = pressScale },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val custom = LocalItemCustom.current
+            val appKey = app.component.flattenToString()
+            val displayLabel = custom.displayName(appKey, app.label)
+            val effectiveShowLabel = custom.isLabelVisible(appKey, showLabel)
             val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 128) }.getOrNull() }
             if (bmp != null) {
-                Image(bitmap = bmp, contentDescription = app.label, modifier = Modifier.size(iconDp.dp))
+                Image(bitmap = bmp, contentDescription = displayLabel, modifier = Modifier.size(iconDp.dp))
             } else {
-                Icon(Icons.Default.Apps, contentDescription = app.label, tint = Color.White, modifier = Modifier.size(iconDp.dp))
+                Icon(Icons.Default.Apps, contentDescription = displayLabel, tint = Color.White, modifier = Modifier.size(iconDp.dp))
             }
-            if (showLabel) {
+            if (effectiveShowLabel) {
                 Text(
-                    app.label,
+                    displayLabel,
                     color = Color.White,
                     fontSize = labelSp.sp,
                     maxLines = 1,
@@ -236,9 +249,16 @@ fun AppDialog(
     onMoveFolder: () -> Unit,
     inDock: Boolean = false,
     onToggleDock: () -> Unit = {},
+    onCustomChanged: () -> Unit = {},
     scopeLabel: String
 ) {
     val accent = Color(0xFF3FB8C9)
+    val custom = LocalItemCustom.current
+    val appKey = app.component.flattenToString()
+    val displayLabel = custom.displayName(appKey, app.label)
+    var editingCustom by remember(appKey) { mutableStateOf(false) }
+    var nameInput by remember(appKey, displayLabel) { mutableStateOf(custom.customLabel(appKey) ?: "") }
+    var modeInput by remember(appKey) { mutableIntStateOf(custom.labelMode(appKey)) }
     ScrimDialog(onDismiss = onDismiss) {
         Box(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(20.dp),
@@ -268,15 +288,75 @@ fun AppDialog(
                             modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
                         )
                     }
-                    Text(
-                        app.label,
-                        color = Color.White,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 14.dp).weight(1f)
-                    )
+                    Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                        Text(
+                            displayLabel,
+                            color = Color.White,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (displayLabel != app.label) {
+                            Text(
+                                app.label,
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (editingCustom) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("表示名（空欄で元の名前に戻す）", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = nameInput,
+                            onValueChange = { nameInput = it },
+                            placeholder = { Text(app.label, color = Color.White.copy(alpha = 0.45f)) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = accent,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+                                cursorColor = accent
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("ラベル表示（このアイコン個別）", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                ItemCustomStore.LABEL_DEFAULT to "既定",
+                                ItemCustomStore.LABEL_SHOW to "表示",
+                                ItemCustomStore.LABEL_HIDE to "非表示"
+                            ).forEach { (m, text) ->
+                                val sel = modeInput == m
+                                OutlinedButton(
+                                    onClick = { modeInput = m },
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (sel) accent.copy(alpha = 0.25f) else Color.Transparent,
+                                        contentColor = if (sel) Color(0xFF7FE3EE) else Color.White.copy(alpha = 0.8f)
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(text, fontSize = 13.sp, maxLines = 1) }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { editingCustom = false }) { Text("戻る", color = Color.White.copy(alpha = 0.7f)) }
+                            Button(
+                                onClick = {
+                                    ItemCustomStore.setCustomLabel(ctx, appKey, nameInput)
+                                    ItemCustomStore.setLabelMode(ctx, appKey, modeInput)
+                                    onCustomChanged()
+                                    onDismiss()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF0B1A1E))
+                            ) { Text("保存", fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
+                    return@Column
                 }
                 val shortcuts by produceState(initialValue = emptyList<AppShortcut>(), app.component.packageName) {
                     value = withContext(Dispatchers.IO) {
@@ -316,6 +396,7 @@ fun AppDialog(
                     }
                     HorizontalDivider(color = Color.White.copy(alpha = 0.07f), modifier = Modifier.padding(vertical = 4.dp))
                 }
+                AppDialogRow(Icons.Default.Edit, "表示名・ラベル設定", accent) { editingCustom = true }
                 AppDialogRow(Icons.Default.Home, if (isFavorite) "ホームから外す" else "ホームに追加", accent) { onToggleFavorite(); onDismiss() }
                 AppDialogRow(Icons.Default.Dock, if (inDock) "ドックから外す" else "ドックに追加", accent) { onToggleDock(); onDismiss() }
                 AppDialogRow(Icons.AutoMirrored.Filled.DriveFileMove, "${scopeLabel}のフォルダへ移動", accent) { onMoveFolder(); onDismiss() }

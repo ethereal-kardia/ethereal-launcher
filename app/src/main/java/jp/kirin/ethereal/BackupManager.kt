@@ -16,7 +16,8 @@ object BackupManager {
         "ethereal_favorites",
         "ethereal_dock",
         "hidden_apps",
-        "ethereal_drawer_order"
+        "ethereal_drawer_order",
+        ItemCustomStore.PREFS
     )
 
     private fun prefs(ctx: Context, name: String) =
