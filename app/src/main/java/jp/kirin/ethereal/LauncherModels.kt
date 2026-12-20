@@ -5,11 +5,21 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.ui.geometry.Offset
 
-/** 通知シェードを下ろす（スワイプダウンで通知。EXPAND_STATUS_BAR権限が必要） */
+/** 通知パネルを下ろす（アクセシビリティ優先、未有効時は EXPAND_STATUS_BAR リフレクションにフォールバック） */
 fun expandNotificationPanel(ctx: Context) {
+    if (ScreenLockService.openNotifications()) return
     runCatching {
         val svc = ctx.getSystemService("statusbar")
         svc?.javaClass?.getMethod("expandNotificationsPanel")?.invoke(svc)
+    }
+}
+
+/** クイック設定（コントロールセンター）を開く（アクセシビリティ優先、未有効時は StatusBarManager リフレクションにフォールバック） */
+fun expandQuickSettingsPanel(ctx: Context) {
+    if (ScreenLockService.openQuickSettings()) return
+    runCatching {
+        val svc = ctx.getSystemService("statusbar")
+        svc?.javaClass?.getMethod("expandSettingsPanel")?.invoke(svc)
     }
 }
 

@@ -46,5 +46,11 @@ class ScreenLockService : AccessibilityService() {
 
         /** 最近使ったアプリ（履歴）を開く。サービス未設定なら false */
         fun recents(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_RECENTS) ?: false
+
+        /** 通知パネル（通知シェード）を開く。サービス未設定なら false */
+        fun openNotifications(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) ?: false
+
+        /** クイック設定（コントロールセンター）を開く。サービス未設定なら false */
+        fun openQuickSettings(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS) ?: false
     }
 }

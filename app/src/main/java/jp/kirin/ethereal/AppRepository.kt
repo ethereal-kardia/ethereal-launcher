@@ -29,12 +29,18 @@ data class AppEntry(
 )
 
 object AppRepository {
-    /** ホーム・ドック・ドロワーで通常アプリと同じように配置できる「アプリ一覧」仮想アイコン */
+    /** ホーム・ドック・ドロワーで通常アプリと同じように配置できる仮想アクションアイコン */
     val DRAWER_ACTION_COMPONENT: ComponentName = ComponentName("jp.kirin.ethereal", "action.Drawer")
     val DRAWER_ACTION_KEY: String = DRAWER_ACTION_COMPONENT.flattenToString()
+    val NOTIFICATIONS_ACTION_COMPONENT: ComponentName = ComponentName("jp.kirin.ethereal", "action.Notifications")
+    val QUICK_SETTINGS_ACTION_COMPONENT: ComponentName = ComponentName("jp.kirin.ethereal", "action.QuickSettings")
 
     fun isDrawerAction(entry: AppEntry): Boolean = entry.component == DRAWER_ACTION_COMPONENT
     fun isDrawerActionKey(key: String): Boolean = key == DRAWER_ACTION_KEY
+    fun isNotificationsAction(entry: AppEntry): Boolean = entry.component == NOTIFICATIONS_ACTION_COMPONENT
+    fun isQuickSettingsAction(entry: AppEntry): Boolean = entry.component == QUICK_SETTINGS_ACTION_COMPONENT
+    fun isVirtualAction(entry: AppEntry): Boolean =
+        isDrawerAction(entry) || isNotificationsAction(entry) || isQuickSettingsAction(entry)
 
     private val drawerActionDrawable: Drawable by lazy {
         object : Drawable() {
@@ -77,6 +83,75 @@ object AppRepository {
         }
     }
 
+    private fun makeCircleActionDrawable(drawSymbol: (Canvas, Float, Float, Float, Paint) -> Unit): Drawable =
+        object : Drawable() {
+            private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(215, 28, 36, 44)
+                style = Paint.Style.FILL
+            }
+            private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(120, 255, 255, 255)
+                style = Paint.Style.STROKE
+            }
+            private val fgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                style = Paint.Style.FILL
+                strokeCap = Paint.Cap.ROUND
+            }
+            override fun draw(canvas: Canvas) {
+                val b = bounds
+                val w = b.width().toFloat().coerceAtLeast(1f)
+                val h = b.height().toFloat().coerceAtLeast(1f)
+                val cx = b.exactCenterX()
+                val cy = b.exactCenterY()
+                val r = minOf(w, h) * 0.46f
+                canvas.drawCircle(cx, cy, r, bgPaint)
+                ringPaint.strokeWidth = r * 0.06f
+                canvas.drawCircle(cx, cy, r - ringPaint.strokeWidth * 0.5f, ringPaint)
+                drawSymbol(canvas, cx, cy, r, fgPaint)
+            }
+            override fun setAlpha(alpha: Int) { bgPaint.alpha = alpha; fgPaint.alpha = alpha }
+            override fun setColorFilter(colorFilter: ColorFilter?) { fgPaint.colorFilter = colorFilter }
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+            override fun getIntrinsicWidth(): Int = 128
+            override fun getIntrinsicHeight(): Int = 128
+        }
+
+    /** 通知パネル（ベル型）仮想アイコン */
+    private val notificationsActionDrawable: Drawable by lazy {
+        makeCircleActionDrawable { canvas, cx, cy, r, paint ->
+            paint.style = Paint.Style.FILL
+            // ベル上部の丸み
+            canvas.drawCircle(cx, cy - r * 0.14f, r * 0.28f, paint)
+            // ベル胴体
+            canvas.drawRect(cx - r * 0.28f, cy - r * 0.14f, cx + r * 0.28f, cy + r * 0.24f, paint)
+            // ベル下縁
+            canvas.drawRoundRect(
+                cx - r * 0.40f, cy + r * 0.16f, cx + r * 0.40f, cy + r * 0.30f,
+                r * 0.08f, r * 0.08f, paint
+            )
+            // ベル下の舌
+            canvas.drawCircle(cx, cy + r * 0.38f, r * 0.10f, paint)
+        }
+    }
+
+    /** クイック設定（2段トグルスライダー型）仮想アイコン */
+    private val quickSettingsActionDrawable: Drawable by lazy {
+        makeCircleActionDrawable { canvas, cx, cy, r, paint ->
+            val halfW = r * 0.40f
+            val y1 = cy - r * 0.20f
+            val y2 = cy + r * 0.20f
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = r * 0.10f
+            canvas.drawLine(cx - halfW, y1, cx + halfW, y1, paint)
+            canvas.drawLine(cx - halfW, y2, cx + halfW, y2, paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(cx - r * 0.16f, y1, r * 0.14f, paint)
+            canvas.drawCircle(cx + r * 0.16f, y2, r * 0.14f, paint)
+        }
+    }
+
     /** 前回の結果。onResume ごとにアイコンを再デコード＆全リスト再コンポーズしないよう使い回す */
     private var cached: List<AppEntry> = emptyList()
 
@@ -101,6 +176,10 @@ object AppRepository {
 
         val drawerEntry = old[DRAWER_ACTION_COMPONENT]
             ?: AppEntry("アプリ一覧", DRAWER_ACTION_COMPONENT, drawerActionDrawable)
+        val notifEntry = old[NOTIFICATIONS_ACTION_COMPONENT]
+            ?: AppEntry("通知パネル", NOTIFICATIONS_ACTION_COMPONENT, notificationsActionDrawable)
+        val qsEntry = old[QUICK_SETTINGS_ACTION_COMPONENT]
+            ?: AppEntry("クイック設定", QUICK_SETTINGS_ACTION_COMPONENT, quickSettingsActionDrawable)
 
         // Sort all launchable apps (including self-app) by label
         val appEntries = (resolveInfos
@@ -111,7 +190,7 @@ object AppRepository {
                 // 同じアプリなら前回の AppEntry（Drawable インスタンス）を使い回して再デコードを防ぐ
                 if (prev != null && prev.label == label) prev
                 else AppEntry(label, component, ri.loadIcon(pm))
-            } + drawerEntry)
+            } + drawerEntry + notifEntry + qsEntry)
             .sortedWith(compareBy(Collator.getInstance(Locale.JAPAN)) { it.label })
 
         cached = appEntries
@@ -146,6 +225,14 @@ object AppRepository {
     /** アプリを起動。sourceView/sourceBounds があればアイコン位置からのスケール展開トランジションを適用する */
     fun launch(context: Context, entry: AppEntry, sourceView: View? = null, sourceBounds: Rect? = null) {
         if (isDrawerAction(entry)) return
+        if (isNotificationsAction(entry)) {
+            expandNotificationPanel(context)
+            return
+        }
+        if (isQuickSettingsAction(entry)) {
+            expandQuickSettingsPanel(context)
+            return
+        }
         RecentStore.record(context, entry.component.flattenToString())
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
@@ -188,7 +275,7 @@ object AppRepository {
 
     /** ACTION_APPLICATION_DETAILS_SETTINGS + Uri.fromParts("package", packageName, null) でアプリ情報画面へ */
     fun openAppInfo(context: Context, entry: AppEntry) {
-        if (isDrawerAction(entry)) return
+        if (isVirtualAction(entry)) return
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = android.net.Uri.fromParts("package", entry.component.packageName, null)
         }
@@ -201,7 +288,7 @@ object AppRepository {
 
     /** Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)) でアンインストール確認ダイアログ */
     fun uninstall(context: Context, entry: AppEntry) {
-        if (isDrawerAction(entry)) return
+        if (isVirtualAction(entry)) return
         val intent = Intent(Intent.ACTION_DELETE).apply {
             data = android.net.Uri.fromParts("package", entry.component.packageName, null)
         }
