@@ -96,14 +96,7 @@ fun HomeGrid(
     val s = scale.coerceIn(SettingsStore.MIN_ICON_SCALE, SettingsStore.MAX_ICON_SCALE)
     val idx = (s - SettingsStore.MIN_ICON_SCALE).coerceIn(0, 6)
     val iconDp = listOf(22, 28, 36, 44, 52, 62, 72)[idx]
-    val extraH = when {
-        !labelsVisible && iconDp <= 28 -> 8
-        !labelsVisible -> 16
-        iconDp <= 22 -> 18
-        iconDp <= 28 -> 22
-        else -> 36
-    }
-    val cellHdp = (iconDp + extraH).toFloat()
+    val cellHdp = homeCellHeightDp(iconDp)
     val density = LocalDensity.current.density
 
     // pointerInput はページ数変化で再起動させないため、最新値を State 経由で読む

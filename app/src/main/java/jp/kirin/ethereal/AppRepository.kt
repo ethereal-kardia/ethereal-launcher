@@ -92,7 +92,7 @@ object AppRepository {
         return bmp
     }
 
-    /** MAIN/LAUNCHER な全アプリを取得。自アプリ(jp.kirin.ethereal)は除外。label を Collator(Locale.JAPAN) で昇順ソート */
+    /** MAIN/LAUNCHER な全アプリを取得（自アプリも含む）。label を Collator(Locale.JAPAN) で昇順ソート */
     fun load(context: Context): List<AppEntry> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -102,9 +102,8 @@ object AppRepository {
         val drawerEntry = old[DRAWER_ACTION_COMPONENT]
             ?: AppEntry("アプリ一覧", DRAWER_ACTION_COMPONENT, drawerActionDrawable)
 
-        // Filter out self-app and sort by label
+        // Sort all launchable apps (including self-app) by label
         val appEntries = (resolveInfos
-            .filter { it.activityInfo.packageName != context.packageName }
             .map { ri ->
                 val label = ri.loadLabel(pm).toString()
                 val component = ComponentName(ri.activityInfo.packageName, ri.activityInfo.name)

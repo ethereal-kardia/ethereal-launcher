@@ -272,4 +272,16 @@ class HomeGridMathTest {
         assertEquals(2, computeSnapTargetPage(5000f, pageWpx, pageCount = 3, scrollVelocityPxPerSec = velThreshold + 80f, density = density))
         assertEquals(0, computeSnapTargetPage(-500f, pageWpx, pageCount = 3, scrollVelocityPxPerSec = -(velThreshold + 80f), density = density))
     }
+
+    @Test
+    fun homeCellHeightDp_isStableAcrossIconSizes() {
+        // ラベル表示 ON/OFF に依存せず、各アイコンサイズに対して一定のセル高さを返す
+        assertEquals(40f, homeCellHeightDp(22), 0.01f)
+        assertEquals(50f, homeCellHeightDp(28), 0.01f)
+        assertEquals(72f, homeCellHeightDp(36), 0.01f)
+        assertEquals(80f, homeCellHeightDp(44), 0.01f)
+        assertEquals(88f, homeCellHeightDp(52), 0.01f)
+        assertEquals(98f, homeCellHeightDp(62), 0.01f)
+        assertEquals(108f, homeCellHeightDp(72), 0.01f)
+    }
 }

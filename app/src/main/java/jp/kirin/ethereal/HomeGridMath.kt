@@ -13,6 +13,20 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
+ * ホームグリッド 1 セルの高さ(dp)。
+ * アイコンラベル表示の ON/OFF でグリッドサイズやウィジェット高さが変化しないよう、
+ * 常にラベル表示時と同じ高さを返す。
+ */
+internal fun homeCellHeightDp(iconDp: Int): Float {
+    val extraH = when {
+        iconDp <= 22 -> 18
+        iconDp <= 28 -> 22
+        else -> 36
+    }
+    return (iconDp + extraH).toFloat()
+}
+
+/**
  * ホームグリッドの座標・サブグリッド変換メトリクス。
  * ページ毎の左右8dp余白を含めた dp/px ⇔ サブカラム/セル列 の変換を一元管理する。
  */
