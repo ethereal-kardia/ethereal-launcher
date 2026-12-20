@@ -453,11 +453,11 @@ fun LauncherGrid(
                 .offset {
                     IntOffset(
                         (dragOutPos.x - gridOrigin.x - 32.dp.toPx()).toInt(),
-                        (dragOutPos.y - gridOrigin.y - 32.dp.toPx()).toInt()
+                        (dragOutPos.y - gridOrigin.y - 44.dp.toPx()).toInt()
                     )
                 }
                 .size(64.dp)
-                .graphicsLayer(alpha = 0.9f, scaleX = 1.1f, scaleY = 1.1f),
+                .graphicsLayer(alpha = 0.92f, scaleX = 1.18f, scaleY = 1.18f),
             contentAlignment = Alignment.Center
         ) {
             FolderCell(folder, appsByKey, onOpen = {}, showLabel = false, scale = scale, interactive = false)

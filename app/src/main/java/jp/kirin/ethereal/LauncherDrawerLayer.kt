@@ -111,30 +111,39 @@ internal fun LauncherDrawerLayer(
 ) {
     val density = LocalDensity.current.density
     val haptic = LocalHapticFeedback.current
-    var edgeArmed by remember { mutableStateOf(true) }
+    var edgeArmed by remember { mutableStateOf(false) }
+    var edgeInitialized by remember { mutableStateOf(false) }
     var addedPage by remember { mutableStateOf(false) }
-    LaunchedEffect(drawerDragGhost?.pos?.x, drawerDragGhost?.pos?.y, drawerDragGhost != null) {
-        val ghost = drawerDragGhost
-        if (ghost == null) {
-            edgeArmed = true
+    val edgeDir = drawerDragGhost?.let { ghost ->
+        if (dockBounds?.contains(ghost.pos) == true) 0
+        else computeEdgeSlideDirection(ghost.pos.x, rootOrigin.x, rootWidth, EDGE_PAGE_TURN_ZONE_DP * density)
+    } ?: 0
+    LaunchedEffect(drawerDragGhost != null, edgeDir) {
+        if (drawerDragGhost == null) {
+            edgeArmed = false
+            edgeInitialized = false
             addedPage = false
             return@LaunchedEffect
         }
-        // ドック上に指があるときはドック直配置を優先し、ページ送りを抑止する
-        if (dockBounds?.contains(ghost.pos) == true) return@LaunchedEffect
-        val dir = computeEdgeSlideDirection(ghost.pos.x, rootOrigin.x, rootWidth, 44f * density)
-        if (dir == 0) {
+        // ドラッグ開始時にすでに端ゾーン内にある場合は未武装で開始し、中央へ出てから武装する
+        if (!edgeInitialized) {
+            edgeInitialized = true
+            edgeArmed = edgeDir == 0
+        }
+        if (edgeDir == 0) {
             edgeArmed = true
             return@LaunchedEffect
         }
         if (!edgeArmed) return@LaunchedEffect
+        // 端ゾーンで一定時間ホールドしたときだけ1ページ送り（誤爆防止）
+        kotlinx.coroutines.delay(EDGE_PAGE_TURN_HOLD_MS)
         val cur = HomeOverviewBus.snapshot?.currentPage ?: 0
         val pageCount = settings.homePages
-        if (dir < 0 && cur > 0) {
+        if (edgeDir < 0 && cur > 0) {
             HomeOverviewBus.jumpRequest = cur - 1
             edgeArmed = false
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        } else if (dir > 0) {
+        } else if (edgeDir > 0) {
             if (cur < pageCount - 1) {
                 HomeOverviewBus.jumpRequest = cur + 1
                 edgeArmed = false
