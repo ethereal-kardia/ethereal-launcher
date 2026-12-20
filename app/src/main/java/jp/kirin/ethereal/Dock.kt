@@ -99,6 +99,52 @@ internal fun dockSlotAtPoint(
     return r * cols + c
 }
 
+/** ドックの背景色設定（色プリセット + 濃さ）と編集中状態から描画色を算出する */
+internal fun resolveDockBackgroundColor(
+    bgColor: Int,
+    bgAlpha: Int,
+    resizing: Boolean,
+    highlight: Boolean
+): Color {
+    val safeColor = SettingsStore.sanitizeDockBgColor(bgColor)
+    if (safeColor == SettingsStore.DOCK_BG_NONE) {
+        return when {
+            highlight -> Color.White.copy(alpha = 0.22f)
+            resizing -> Color.White.copy(alpha = 0.16f)
+            else -> Color.Transparent
+        }
+    }
+    val base = when (safeColor) {
+        SettingsStore.DOCK_BG_BLACK -> Color.Black
+        SettingsStore.DOCK_BG_NAVY -> Color(0xFF12171C)
+        SettingsStore.DOCK_BG_TEAL -> Color(0xFF1A3A40)
+        else -> Color.White
+    }
+    val baseAlpha = when (SettingsStore.sanitizeDockBgAlpha(bgAlpha)) {
+        SettingsStore.DOCK_ALPHA_MEDIUM -> 0.40f
+        SettingsStore.DOCK_ALPHA_DARK -> 0.68f
+        SettingsStore.DOCK_ALPHA_SOLID -> 0.95f
+        else -> 0.16f
+    }
+    val alpha = when {
+        highlight -> maxOf(baseAlpha, 0.30f)
+        resizing -> maxOf(baseAlpha, 0.26f)
+        else -> baseAlpha
+    }
+    return base.copy(alpha = alpha)
+}
+
+/** ドックの太さ変更ハンドルの色（白の濃い背景では暗色、透明背景では控えめに） */
+internal fun resolveDockHandleColor(bgColor: Int, bgAlpha: Int, resizing: Boolean): Color {
+    val safeColor = SettingsStore.sanitizeDockBgColor(bgColor)
+    val safeAlpha = SettingsStore.sanitizeDockBgAlpha(bgAlpha)
+    return when {
+        safeColor == SettingsStore.DOCK_BG_NONE && !resizing -> Color.White.copy(alpha = 0.22f)
+        safeColor == SettingsStore.DOCK_BG_WHITE && safeAlpha >= SettingsStore.DOCK_ALPHA_DARK -> Color.Black.copy(alpha = 0.35f)
+        else -> Color.White.copy(alpha = 0.55f)
+    }
+}
+
 /**
  * ホームのドック。指定した辺に固定スロットでアプリを並べる（自動整列なし）。
  * 長押し→そのままドラッグで空きスロット移動・入れ替え、余白/内側エッジドラッグで太さ変更。
@@ -125,7 +171,9 @@ fun HomeDock(
     // アイコンを長押しして動かさず離したときのメニュー表示
     onLongPressApp: (AppEntry) -> Unit = {},
     onBoundsChange: (Rect?) -> Unit = {},
-    highlight: Boolean = false
+    highlight: Boolean = false,
+    bgColor: Int = SettingsStore.DOCK_BG_WHITE,
+    bgAlpha: Int = SettingsStore.DOCK_ALPHA_LIGHT
 ) {
     val s = scale.coerceIn(SettingsStore.MIN_ICON_SCALE, SettingsStore.MAX_ICON_SCALE)
     val iconDp = listOf(22, 28, 36, 44, 52, 62, 72)[s - SettingsStore.MIN_ICON_SCALE]
@@ -189,7 +237,7 @@ fun HomeDock(
                 if (horizontal) Modifier.fillMaxWidth().height(effectiveThickness.dp)
                 else Modifier.fillMaxHeight().width(effectiveThickness.dp)
             )
-            .background(Color.White.copy(alpha = if (resizing) 0.26f else if (highlight) 0.30f else 0.16f), shape)
+            .background(resolveDockBackgroundColor(bgColor, bgAlpha, resizing, highlight), shape)
             .then(if (resizing || highlight) Modifier.border(2.dp, Color(0xFF7FE3EE), shape) else Modifier)
             .onGloballyPositioned {
                 dockRoot = it.localToRoot(Offset.Zero)
@@ -446,7 +494,7 @@ fun HomeDock(
                         if (horizontal) Modifier.width(32.dp).height(3.dp)
                         else Modifier.width(3.dp).height(32.dp)
                     )
-                    .background(Color.White.copy(alpha = 0.55f), RoundedCornerShape(2.dp))
+                    .background(resolveDockHandleColor(bgColor, bgAlpha, resizing), RoundedCornerShape(2.dp))
             )
         }
     }

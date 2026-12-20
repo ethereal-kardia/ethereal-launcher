@@ -2,6 +2,7 @@ package jp.kirin.ethereal
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -89,5 +90,22 @@ class DockMathTest {
         assertEquals(1, dockSlotAtPoint(Offset(150f, 100f), vBounds, horizontal = false, rows = 2, slotsPerRow = 5))
         assertEquals(8, dockSlotAtPoint(Offset(50f, 900f), vBounds, horizontal = false, rows = 2, slotsPerRow = 5))
         assertEquals(9, dockSlotAtPoint(Offset(150f, 900f), vBounds, horizontal = false, rows = 2, slotsPerRow = 5))
+    }
+
+    @Test
+    fun resolveDockBackgroundColor_handlesPresetsTransparentAndHighlight() {
+        assertEquals(Color.Transparent, resolveDockBackgroundColor(SettingsStore.DOCK_BG_NONE, SettingsStore.DOCK_ALPHA_SOLID, resizing = false, highlight = false))
+        assertTrue(resolveDockBackgroundColor(SettingsStore.DOCK_BG_NONE, SettingsStore.DOCK_ALPHA_LIGHT, resizing = false, highlight = true).alpha > 0f)
+        val blackDark = resolveDockBackgroundColor(SettingsStore.DOCK_BG_BLACK, SettingsStore.DOCK_ALPHA_DARK, resizing = false, highlight = false)
+        assertEquals(0f, blackDark.red, 0.001f)
+        assertEquals(0.68f, blackDark.alpha, 0.01f)
+    }
+
+    @Test
+    fun pageIndicatorWindow_clampsWindowForManyPages() {
+        assertEquals(0..4, pageIndicatorWindow(5, 2, maxDots = 7))
+        assertEquals(0..6, pageIndicatorWindow(20, 0, maxDots = 7))
+        assertEquals(7..13, pageIndicatorWindow(20, 10, maxDots = 7))
+        assertEquals(13..19, pageIndicatorWindow(20, 19, maxDots = 7))
     }
 }

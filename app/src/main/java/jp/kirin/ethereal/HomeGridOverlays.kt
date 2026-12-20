@@ -66,7 +66,17 @@ internal fun BoxScope.HomeGridGuideLines(metrics: HomeGridMetrics) {
     }
 }
 
-/** 複数ページ時のページインジケータ（タップで該当ページへジャンプ） */
+/** 多ページ時にページインジケータへ表示するドット範囲を返す（最大 maxDots 個） */
+internal fun pageIndicatorWindow(pageCount: Int, currentPage: Int, maxDots: Int = 7): IntRange {
+    if (pageCount <= 0) return IntRange.EMPTY
+    val safeCur = currentPage.coerceIn(0, pageCount - 1)
+    if (pageCount <= maxDots) return 0 until pageCount
+    val half = maxDots / 2
+    val start = (safeCur - half).coerceIn(0, pageCount - maxDots)
+    return start until (start + maxDots)
+}
+
+/** 複数ページ時のページインジケータ（タップで該当ページへジャンプ。10枚以上はウィンドウ＋数値表示） */
 @Composable
 internal fun HomeGridPageIndicator(
     pageCount: Int,
@@ -76,14 +86,17 @@ internal fun HomeGridPageIndicator(
     modifier: Modifier = Modifier
 ) {
     if (pageCount <= 1) return
+    val compact = pageCount > 9
+    val visiblePages = pageIndicatorWindow(pageCount, currentPage, maxDots = if (compact) 7 else pageCount)
+    val labelVisible = showPageLabel || compact
     Row(
         modifier
-            .background(Color.Black.copy(alpha = if (showPageLabel) 0.50f else 0.28f), CircleShape)
+            .background(Color.Black.copy(alpha = if (labelVisible) 0.50f else 0.28f), CircleShape)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        repeat(pageCount) { i ->
+        for (i in visiblePages) {
             val dotSize by animateDpAsState(
                 targetValue = if (i == currentPage) 8.dp else 6.dp,
                 label = "pageDotSize"
@@ -103,7 +116,7 @@ internal fun HomeGridPageIndicator(
                     .background(dotColor, CircleShape)
             )
         }
-        if (showPageLabel) {
+        if (labelVisible) {
             Text(
                 "${currentPage + 1} / $pageCount",
                 color = Color(0xFF7FE3EE),

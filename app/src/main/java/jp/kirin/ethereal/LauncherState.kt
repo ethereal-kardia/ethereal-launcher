@@ -62,6 +62,12 @@ class LauncherSettingsState(
         private set
     var dockScrollWith by mutableStateOf(SettingsStore.dockScrollWithContent(ctx))
         private set
+    var dockLabelsVisible by mutableStateOf(SettingsStore.dockLabelsVisible(ctx, landscape))
+        private set
+    var dockBgColor by mutableIntStateOf(SettingsStore.dockBgColor(ctx, landscape))
+        private set
+    var dockBgAlpha by mutableIntStateOf(SettingsStore.dockBgAlpha(ctx, landscape))
+        private set
     var systemBarStyle by mutableIntStateOf(SettingsStore.systemBarStyle(ctx))
         private set
 
@@ -89,6 +95,9 @@ class LauncherSettingsState(
         dockPosPortrait = SettingsStore.dockPosPortrait(ctx)
         dockPosLandscape = SettingsStore.dockPosLandscape(ctx)
         dockScrollWith = SettingsStore.dockScrollWithContent(ctx)
+        dockLabelsVisible = SettingsStore.dockLabelsVisible(ctx, landscape)
+        dockBgColor = SettingsStore.dockBgColor(ctx, landscape)
+        dockBgAlpha = SettingsStore.dockBgAlpha(ctx, landscape)
         systemBarStyle = SettingsStore.systemBarStyle(ctx)
     }
 
@@ -130,6 +139,9 @@ class LauncherSettingsState(
     fun updateDockPosPortrait(v: Int) { dockPosPortrait = v; SettingsStore.setDockPosPortrait(ctx, v) }
     fun updateDockPosLandscape(v: Int) { dockPosLandscape = v; SettingsStore.setDockPosLandscape(ctx, v) }
     fun updateDockScrollWith(v: Boolean) { dockScrollWith = v; SettingsStore.setDockScrollWithContent(ctx, v) }
+    fun updateDockLabelsVisible(v: Boolean) { dockLabelsVisible = v; SettingsStore.setDockLabelsVisible(ctx, v, landscape) }
+    fun updateDockBgColor(v: Int) { dockBgColor = SettingsStore.sanitizeDockBgColor(v); SettingsStore.setDockBgColor(ctx, v, landscape) }
+    fun updateDockBgAlpha(v: Int) { dockBgAlpha = SettingsStore.sanitizeDockBgAlpha(v); SettingsStore.setDockBgAlpha(ctx, v, landscape) }
     fun updateSystemBarStyle(v: Int) { systemBarStyle = SettingsStore.sanitizeSystemBarStyle(v); SettingsStore.setSystemBarStyle(ctx, v) }
 }
 

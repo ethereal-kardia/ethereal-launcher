@@ -288,6 +288,9 @@ internal fun LauncherDialogs(
             dockPosPortrait = settings.dockPosPortrait,
             dockPosLandscape = settings.dockPosLandscape,
             dockScrollWith = settings.dockScrollWith,
+            dockLabelsVisible = settings.dockLabelsVisible,
+            dockBgColor = settings.dockBgColor,
+            dockBgAlpha = settings.dockBgAlpha,
             onHomePagesChange = {
                 if (it < settings.homePages && lastPageHasItems()) {
                     android.widget.Toast.makeText(activity, "最後のページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
@@ -301,6 +304,9 @@ internal fun LauncherDialogs(
             onDockPosPortraitChange = { settings.updateDockPosPortrait(it) },
             onDockPosLandscapeChange = { settings.updateDockPosLandscape(it) },
             onDockScrollWithChange = { settings.updateDockScrollWith(it) },
+            onDockLabelsVisibleChange = { settings.updateDockLabelsVisible(it) },
+            onDockBgColorChange = { settings.updateDockBgColor(it) },
+            onDockBgAlphaChange = { settings.updateDockBgAlpha(it) },
             drawerSwipeEnabled = settings.drawerSwipeEnabled,
             onDrawerSwipeEnabledChange = { on ->
                 settings.updateDrawerSwipeEnabled(on)

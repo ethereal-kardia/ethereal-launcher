@@ -20,7 +20,7 @@ object SettingsStore {
     const val DEFAULT_WIDGET_PADDING = 0
     const val DEFAULT_SUBGRID_STEP = 2
     const val MIN_HOME_PAGES = 1
-    const val MAX_HOME_PAGES = 5
+    const val MAX_HOME_PAGES = 99
     const val DEFAULT_HOME_PAGES = 2
     const val DOCK_BOTTOM = 0
     const val DOCK_TOP = 1
@@ -36,6 +36,15 @@ object SettingsStore {
     const val MIN_DOCK_THICKNESS = 56
     const val MAX_DOCK_THICKNESS = 420
     const val DEFAULT_DOCK_THICKNESS = 0 // 0 = 段数から自動
+    const val DOCK_BG_WHITE = 0
+    const val DOCK_BG_BLACK = 1
+    const val DOCK_BG_NAVY = 2
+    const val DOCK_BG_TEAL = 3
+    const val DOCK_BG_NONE = 4
+    const val DOCK_ALPHA_LIGHT = 0
+    const val DOCK_ALPHA_MEDIUM = 1
+    const val DOCK_ALPHA_DARK = 2
+    const val DOCK_ALPHA_SOLID = 3
     const val SYSTEM_BAR_LIGHT_ICONS = 0 // 白アイコン（暗い壁紙向け・既定）
     const val SYSTEM_BAR_DARK_ICONS = 1  // 黒アイコン（明るい壁紙向け）
     const val SYSTEM_BAR_AUTO = 2        // システムテーマ追従
@@ -59,6 +68,9 @@ object SettingsStore {
     private const val KEY_DOCK_POS_PORTRAIT = "dock_pos_portrait"
     private const val KEY_DOCK_POS_LANDSCAPE = "dock_pos_landscape"
     private const val KEY_DOCK_SCROLL_WITH = "dock_scroll_with_content"
+    private const val KEY_DOCK_LABELS_VISIBLE = "dock_labels_visible"
+    private const val KEY_DOCK_BG_COLOR = "dock_bg_color"
+    private const val KEY_DOCK_BG_ALPHA = "dock_bg_alpha"
     private const val KEY_DOUBLE_TAP_LOCK = "double_tap_lock"
     private const val KEY_NAV_BAR_VISIBLE = "nav_bar_visible"
     private const val KEY_DRAWER_SWIPE = "drawer_swipe"
@@ -461,6 +473,54 @@ object SettingsStore {
         val key = if (landscape) KEY_DRAWER_BTN_POS_LANDSCAPE else KEY_DRAWER_BTN_POS
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit().putString(key, serializeNormalizedPos(xFrac, yFrac)).apply()
+    }
+
+    /** ドックのアプリ名表示（縦横独立。未設定時はホームのアプリ名表示を継承） */
+    fun dockLabelsVisible(ctx: Context, landscape: Boolean = false): Boolean {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_DOCK_LABELS_VISIBLE, landscape)
+        return when {
+            p.contains(key) -> p.safeBool(key, true)
+            p.contains(KEY_DOCK_LABELS_VISIBLE) -> p.safeBool(KEY_DOCK_LABELS_VISIBLE, true)
+            else -> homeLabelsVisible(ctx, landscape)
+        }
+    }
+
+    fun setDockLabelsVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit().putBoolean(orientedKey(KEY_DOCK_LABELS_VISIBLE, landscape), visible).apply()
+    }
+
+    internal fun sanitizeDockBgColor(v: Int): Int =
+        if (v in DOCK_BG_WHITE..DOCK_BG_NONE) v else DOCK_BG_WHITE
+
+    internal fun sanitizeDockBgAlpha(v: Int): Int =
+        if (v in DOCK_ALPHA_LIGHT..DOCK_ALPHA_SOLID) v else DOCK_ALPHA_LIGHT
+
+    /** ドックの背景色（0=白, 1=黒, 2=濃紺, 3=シアン, 4=透明。縦横独立） */
+    fun dockBgColor(ctx: Context, landscape: Boolean = false): Int {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_DOCK_BG_COLOR, landscape)
+        val raw = if (p.contains(key)) p.safeInt(key, DOCK_BG_WHITE) else p.safeInt(KEY_DOCK_BG_COLOR, DOCK_BG_WHITE)
+        return sanitizeDockBgColor(raw)
+    }
+
+    fun setDockBgColor(ctx: Context, color: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit().putInt(orientedKey(KEY_DOCK_BG_COLOR, landscape), sanitizeDockBgColor(color)).apply()
+    }
+
+    /** ドック背景の濃さ（0=薄め, 1=中, 2=濃め, 3=不透明。縦横独立） */
+    fun dockBgAlpha(ctx: Context, landscape: Boolean = false): Int {
+        val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        val key = orientedKey(KEY_DOCK_BG_ALPHA, landscape)
+        val raw = if (p.contains(key)) p.safeInt(key, DOCK_ALPHA_LIGHT) else p.safeInt(KEY_DOCK_BG_ALPHA, DOCK_ALPHA_LIGHT)
+        return sanitizeDockBgAlpha(raw)
+    }
+
+    fun setDockBgAlpha(ctx: Context, alpha: Int, landscape: Boolean = false) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit().putInt(orientedKey(KEY_DOCK_BG_ALPHA, landscape), sanitizeDockBgAlpha(alpha)).apply()
     }
 
     /** アプリアイコン型の「アプリ一覧」を初回のみホームへ自動配置したかどうか */

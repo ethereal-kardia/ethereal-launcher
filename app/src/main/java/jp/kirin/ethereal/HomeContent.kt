@@ -89,6 +89,9 @@ fun HomeContent(
     dockPosPortrait: Int = SettingsStore.DOCK_BOTTOM,
     dockPosLandscape: Int = SettingsStore.DOCK_LEFT,
     dockScrollWith: Boolean = false,
+    dockLabelsVisible: Boolean = true,
+    dockBgColor: Int = SettingsStore.DOCK_BG_WHITE,
+    dockBgAlpha: Int = SettingsStore.DOCK_ALPHA_LIGHT,
     onDockThicknessPreview: (Int) -> Unit = {},
     onDockThicknessCommit: () -> Unit = {},
     onDockSlotsChange: (List<String?>) -> Unit = {},
@@ -135,7 +138,7 @@ fun HomeContent(
     val dockPos = if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) dockPosLandscape else dockPosPortrait
     val dockIconDp = listOf(22, 28, 36, 44, 52, 62, 72)[(iconScale + 2).coerceIn(0, 6)]
     val dockHorizontal = dockIsHorizontal(dockPos)
-    val dockAutoThick = dockAutoThicknessDp(dockHorizontal, dockRows, dockIconDp, labelsVisible)
+    val dockAutoThick = dockAutoThicknessDp(dockHorizontal, dockRows, dockIconDp, dockLabelsVisible)
     val dockEffThick = if (dockThickness > 0) dockThickness else dockAutoThick
     val dockInsetDp = dockEffThick + 12
     val homeScroll = rememberScrollState()
@@ -393,7 +396,7 @@ fun HomeContent(
         rows = dockRows,
         slotsPerRow = dockSlotsPerRow,
         thicknessCustom = dockThickness,
-        labelsVisible = labelsVisible,
+        labelsVisible = dockLabelsVisible,
         scale = iconScale,
         scrollOffsetProvider = { if (dockScrollWith) homeScroll.value else 0 },
         onThicknessPreview = onDockThicknessPreview,
@@ -412,6 +415,8 @@ fun HomeContent(
             }
         },
         highlight = dockHover || externalDockHover,
+        bgColor = dockBgColor,
+        bgAlpha = dockBgAlpha,
         onLaunch = { if (AppRepository.isDrawerAction(it)) onOpenDrawer() else AppRepository.launch(ctx, it) },
         onOpenDrawer = swipeOpenDrawer,
         onDrawerPull = swipeDrawerPull,

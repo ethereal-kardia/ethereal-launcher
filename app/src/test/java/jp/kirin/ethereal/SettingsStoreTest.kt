@@ -29,4 +29,20 @@ class SettingsStoreTest {
         assertEquals(SettingsStore.SYSTEM_BAR_LIGHT_ICONS, SettingsStore.sanitizeSystemBarStyle(-1))
         assertEquals(SettingsStore.SYSTEM_BAR_LIGHT_ICONS, SettingsStore.sanitizeSystemBarStyle(99))
     }
+
+    @Test
+    fun sanitizeDockBgColorAndAlpha_acceptValidAndFallback() {
+        assertEquals(SettingsStore.DOCK_BG_WHITE, SettingsStore.sanitizeDockBgColor(-1))
+        assertEquals(SettingsStore.DOCK_BG_NONE, SettingsStore.sanitizeDockBgColor(SettingsStore.DOCK_BG_NONE))
+        assertEquals(SettingsStore.DOCK_BG_WHITE, SettingsStore.sanitizeDockBgColor(99))
+
+        assertEquals(SettingsStore.DOCK_ALPHA_LIGHT, SettingsStore.sanitizeDockBgAlpha(-1))
+        assertEquals(SettingsStore.DOCK_ALPHA_SOLID, SettingsStore.sanitizeDockBgAlpha(SettingsStore.DOCK_ALPHA_SOLID))
+        assertEquals(SettingsStore.DOCK_ALPHA_LIGHT, SettingsStore.sanitizeDockBgAlpha(99))
+    }
+
+    @Test
+    fun maxHomePages_isExpandedBeyondFive() {
+        assertEquals(99, SettingsStore.MAX_HOME_PAGES)
+    }
 }

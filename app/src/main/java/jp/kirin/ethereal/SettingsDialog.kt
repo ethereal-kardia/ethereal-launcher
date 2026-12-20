@@ -50,6 +50,9 @@ fun SettingsDialog(
     dockPosPortrait: Int = SettingsStore.DOCK_BOTTOM,
     dockPosLandscape: Int = SettingsStore.DOCK_LEFT,
     dockScrollWith: Boolean = false,
+    dockLabelsVisible: Boolean = homeLabelsVisible,
+    dockBgColor: Int = SettingsStore.DOCK_BG_WHITE,
+    dockBgAlpha: Int = SettingsStore.DOCK_ALPHA_LIGHT,
     doubleTapLock: Boolean = false,
     navBarVisible: Boolean = false,
     systemBarStyle: Int = SettingsStore.SYSTEM_BAR_LIGHT_ICONS,
@@ -69,6 +72,9 @@ fun SettingsDialog(
     onDockPosPortraitChange: (Int) -> Unit = {},
     onDockPosLandscapeChange: (Int) -> Unit = {},
     onDockScrollWithChange: (Boolean) -> Unit = {},
+    onDockLabelsVisibleChange: (Boolean) -> Unit = {},
+    onDockBgColorChange: (Int) -> Unit = {},
+    onDockBgAlphaChange: (Int) -> Unit = {},
     onColumnsChange: (Int) -> Unit,
     onGridRowsChange: (Int) -> Unit,
     onDrawerColumnsChange: (Int) -> Unit,
@@ -214,6 +220,11 @@ fun SettingsDialog(
                                     }
                                 }
                                 RowDivider()
+                                ToggleRow("アプリ名を表示", checked = dockLabelsVisible, onCheckedChange = onDockLabelsVisibleChange)
+                                ChoiceField("背景色", listOf("白","黒","濃紺","シアン","透明"), selected = SettingsStore.sanitizeDockBgColor(dockBgColor)) { onDockBgColorChange(it) }
+                                if (SettingsStore.sanitizeDockBgColor(dockBgColor) != SettingsStore.DOCK_BG_NONE) {
+                                    ChoiceField("背景の濃さ", listOf("薄め","中","濃め","不透明"), selected = SettingsStore.sanitizeDockBgAlpha(dockBgAlpha)) { onDockBgAlphaChange(it) }
+                                }
                                 ChoiceField("縦画面の位置", listOf("下","上","左","右"), selected = dockPosPortrait) { onDockPosPortraitChange(it) }
                                 ChoiceField("横画面の位置", listOf("下","上","左","右"), selected = dockPosLandscape) { onDockPosLandscapeChange(it) }
                                 ChoiceField("スクロール", listOf("固定","ドックごと追従"), selected = if (dockScrollWith) 1 else 0) { onDockScrollWithChange(it == 1) }
