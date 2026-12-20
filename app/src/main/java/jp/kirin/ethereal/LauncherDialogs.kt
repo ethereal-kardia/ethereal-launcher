@@ -308,6 +308,18 @@ internal fun LauncherDialogs(
                     }
                 }
             },
+            navBarVisible = settings.navBarVisible,
+            onNavBarVisibleChange = { on ->
+                settings.updateNavBarVisible(on)
+                if (on && !ScreenLockService.isEnabled()) {
+                    android.widget.Toast.makeText(activity, "設定 > ユーザー補助 で「Ethereal 画面ロック」を有効にして", android.widget.Toast.LENGTH_LONG).show()
+                    runCatching {
+                        activity.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        )
+                    }
+                }
+            },
             onSearchVisibleChange = { settings.updateSearchVisible(it) },
             onHomeLabelsVisibleChange = { settings.updateHomeLabelsVisible(it) },
             onDrawerLabelsVisibleChange = { settings.updateDrawerLabelsVisible(it) },

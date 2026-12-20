@@ -324,6 +324,7 @@ fun EtherealApp(
             },
             clockVisible = settings.clockVisible,
             searchVisible = settings.searchVisible,
+            navBarVisible = settings.navBarVisible,
             labelsVisible = settings.homeLabelsVisible,
             iconScale = settings.iconScale,
             widgetPadding = settings.widgetPadding,

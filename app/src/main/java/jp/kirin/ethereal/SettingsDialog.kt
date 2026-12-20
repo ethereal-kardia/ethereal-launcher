@@ -51,6 +51,7 @@ fun SettingsDialog(
     dockPosLandscape: Int = SettingsStore.DOCK_LEFT,
     dockScrollWith: Boolean = false,
     doubleTapLock: Boolean = false,
+    navBarVisible: Boolean = false,
     systemBarStyle: Int = SettingsStore.SYSTEM_BAR_LIGHT_ICONS,
     onSystemBarStyleChange: (Int) -> Unit = {},
     drawerSwipeEnabled: Boolean = true,
@@ -60,6 +61,7 @@ fun SettingsDialog(
     drawerRecent: Boolean = true,
     onDrawerRecentChange: (Boolean) -> Unit = {},
     onDoubleTapLockChange: (Boolean) -> Unit = {},
+    onNavBarVisibleChange: (Boolean) -> Unit = {},
     onHomePagesChange: (Int) -> Unit = {},
     onDockRowsChange: (Int) -> Unit = {},
     onDockSlotsChange: (Int) -> Unit = {},
@@ -139,6 +141,12 @@ fun SettingsDialog(
                                 ToggleRow("アプリ名を表示", checked = homeLabelsVisible, onCheckedChange = onHomeLabelsVisibleChange)
                                 val lockReady = ScreenLockService.isEnabled()
                                 ToggleRow("ダブルタップで画面をオフ", sub = if (lockReady) "サービス稼働中（ユーザー補助ON）" else "ユーザー補助で「Ethereal 画面ロック」を有効にして", checked = doubleTapLock, onCheckedChange = onDoubleTapLockChange)
+                                ToggleRow(
+                                    "ナビゲーションボタンを表示",
+                                    sub = if (lockReady) "戻る・ホーム・履歴（ジェスチャー操作端末向け）" else "ユーザー補助で「Ethereal 画面ロック」を有効にして",
+                                    checked = navBarVisible,
+                                    onCheckedChange = onNavBarVisibleChange
+                                )
                                 ChoiceField("ステータスバーの文字色", listOf("白", "黒", "自動"), selected = systemBarStyle) { onSystemBarStyleChange(it) }
                             }
                         }

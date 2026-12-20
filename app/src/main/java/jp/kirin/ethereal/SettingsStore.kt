@@ -60,6 +60,7 @@ object SettingsStore {
     private const val KEY_DOCK_POS_LANDSCAPE = "dock_pos_landscape"
     private const val KEY_DOCK_SCROLL_WITH = "dock_scroll_with_content"
     private const val KEY_DOUBLE_TAP_LOCK = "double_tap_lock"
+    private const val KEY_NAV_BAR_VISIBLE = "nav_bar_visible"
     private const val KEY_DRAWER_SWIPE = "drawer_swipe"
     private const val KEY_DRAWER_SORT_ALPHA = "drawer_sort_alpha"
     private const val KEY_DRAWER_RECENT = "drawer_recent"
@@ -278,6 +279,19 @@ object SettingsStore {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_DOUBLE_TAP_LOCK, on)
+            .apply()
+    }
+
+    /** ジェスチャー操作端末向けのナビゲーションボタン（戻る/ホーム/履歴）を表示する */
+    fun navBarVisible(ctx: Context): Boolean {
+        return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .safeBool(KEY_NAV_BAR_VISIBLE, false)
+    }
+
+    fun setNavBarVisible(ctx: Context, visible: Boolean) {
+        ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_NAV_BAR_VISIBLE, visible)
             .apply()
     }
 

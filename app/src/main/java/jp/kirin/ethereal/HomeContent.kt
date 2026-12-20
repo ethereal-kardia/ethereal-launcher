@@ -100,6 +100,7 @@ fun HomeContent(
     homeDrop: HomeDropRequest? = null,
     clockVisible: Boolean,
     searchVisible: Boolean,
+    navBarVisible: Boolean = false,
     labelsVisible: Boolean,
     iconScale: Int,
     widgetPadding: Int,
@@ -153,10 +154,10 @@ fun HomeContent(
         Modifier.fillMaxSize().statusBarsPadding()
             .then(
                 when (dockPos) {
-                    SettingsStore.DOCK_BOTTOM -> Modifier.padding(bottom = dockInsetDp.dp)
-                    SettingsStore.DOCK_TOP -> Modifier.padding(top = dockInsetDp.dp)
-                    SettingsStore.DOCK_LEFT -> Modifier.padding(start = dockInsetDp.dp)
-                    else -> Modifier.padding(end = dockInsetDp.dp)
+                    SettingsStore.DOCK_BOTTOM -> Modifier.padding(bottom = (dockInsetDp + if (navBarVisible) 52 else 0).dp)
+                    SettingsStore.DOCK_TOP -> Modifier.padding(top = dockInsetDp.dp, bottom = if (navBarVisible) 56.dp else 0.dp)
+                    SettingsStore.DOCK_LEFT -> Modifier.padding(start = dockInsetDp.dp, bottom = if (navBarVisible) 56.dp else 0.dp)
+                    else -> Modifier.padding(end = dockInsetDp.dp, bottom = if (navBarVisible) 56.dp else 0.dp)
                 }
             )
             .graphicsLayer {
@@ -419,6 +420,17 @@ fun HomeContent(
             .then(dockEdgePadding)
             .padding(8.dp)
     )
+    if (navBarVisible) {
+        val navBottomPad = if (dockPos == SettingsStore.DOCK_BOTTOM) (dockInsetDp + 8).dp else 8.dp
+        HomeNavigationBar(
+            ctx = ctx,
+            onHomeFallback = { HomeOverviewBus.jumpRequest = 0 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = navBottomPad)
+        )
+    }
     }
 }
 

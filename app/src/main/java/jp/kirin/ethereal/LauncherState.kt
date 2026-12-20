@@ -26,6 +26,8 @@ class LauncherSettingsState(
         private set
     var doubleTapLock by mutableStateOf(SettingsStore.doubleTapLock(ctx))
         private set
+    var navBarVisible by mutableStateOf(SettingsStore.navBarVisible(ctx))
+        private set
     var drawerSwipeEnabled by mutableStateOf(SettingsStore.drawerSwipeEnabled(ctx))
         private set
     var drawerSortAlpha by mutableStateOf(SettingsStore.drawerSortAlpha(ctx))
@@ -69,6 +71,7 @@ class LauncherSettingsState(
         drawerColumns = SettingsStore.drawerColumns(ctx, landscape)
         clockVisible = SettingsStore.clockVisible(ctx, landscape)
         doubleTapLock = SettingsStore.doubleTapLock(ctx)
+        navBarVisible = SettingsStore.navBarVisible(ctx)
         drawerSwipeEnabled = SettingsStore.drawerSwipeEnabled(ctx)
         drawerSortAlpha = SettingsStore.drawerSortAlpha(ctx)
         drawerRecent = SettingsStore.drawerRecentVisible(ctx)
@@ -94,6 +97,7 @@ class LauncherSettingsState(
     fun updateDrawerColumns(v: Int) { drawerColumns = v; SettingsStore.setDrawerColumns(ctx, v, landscape) }
     fun updateClockVisible(v: Boolean) { clockVisible = v; SettingsStore.setClockVisible(ctx, v, landscape) }
     fun updateDoubleTapLock(v: Boolean) { doubleTapLock = v; SettingsStore.setDoubleTapLock(ctx, v) }
+    fun updateNavBarVisible(v: Boolean) { navBarVisible = v; SettingsStore.setNavBarVisible(ctx, v) }
     fun updateDrawerSwipeEnabled(v: Boolean) { drawerSwipeEnabled = v; SettingsStore.setDrawerSwipeEnabled(ctx, v) }
     fun updateDrawerSortAlpha(v: Boolean) { drawerSortAlpha = v; SettingsStore.setDrawerSortAlpha(ctx, v) }
     fun updateDrawerRecent(v: Boolean) { drawerRecent = v; SettingsStore.setDrawerRecentVisible(ctx, v) }

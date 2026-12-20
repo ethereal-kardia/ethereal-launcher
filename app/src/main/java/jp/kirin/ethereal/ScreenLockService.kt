@@ -37,5 +37,14 @@ class ScreenLockService : AccessibilityService() {
 
         /** 画面をオフにする。サービス未設定なら false */
         fun lock(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) ?: false
+
+        /** 戻る操作を実行する。サービス未設定なら false */
+        fun back(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_BACK) ?: false
+
+        /** ホーム操作を実行する。サービス未設定なら false */
+        fun home(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
+
+        /** 最近使ったアプリ（履歴）を開く。サービス未設定なら false */
+        fun recents(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_RECENTS) ?: false
     }
 }
