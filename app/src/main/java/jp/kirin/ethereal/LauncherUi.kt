@@ -484,6 +484,7 @@ fun EtherealApp(
         onStartBind = startBind,
         onBackup = launchBackup,
         onRestore = launchRestore,
-        onStartUpdate = startUpdate
+        onStartUpdate = startUpdate,
+        resumeTick = resumeTick
     )
 }

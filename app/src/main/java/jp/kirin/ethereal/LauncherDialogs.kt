@@ -8,6 +8,8 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +68,8 @@ internal fun LauncherDialogs(
     onStartBind: (AppWidgetProviderInfo) -> Unit,
     onBackup: () -> Unit,
     onRestore: () -> Unit,
-    onStartUpdate: () -> Unit
+    onStartUpdate: () -> Unit,
+    resumeTick: Int = 0
 ) {
     var selected by dState.selectedState
     var hiddenDialogOpen by dState.hiddenDialogOpenState
@@ -87,6 +90,11 @@ internal fun LauncherDialogs(
     var updateMsg by dState.updateMsgState
     var updateCheckBusy by dState.updateCheckBusyState
     var updateCheckMsg by dState.updateCheckMsgState
+    var permDismissTick by remember { mutableIntStateOf(0) }
+    val missingPermissions = remember(resumeTick, permDismissTick) { PermissionChecker.checkMissing(activity) }
+    val promptPermission = remember(missingPermissions, permDismissTick) {
+        PermissionChecker.firstPromptTarget(activity, missingPermissions)
+    }
 
     selected?.let { sel ->
         val app = sel.app
@@ -368,10 +376,34 @@ internal fun LauncherDialogs(
                 }
             },
             onUpdate = onStartUpdate,
+            missingPermissions = missingPermissions,
+            onOpenPermissionSetting = { perm -> PermissionChecker.openSetting(activity, perm) },
             landscape = settings.landscape,
             currentVersion = currentVersion(),
             onDismiss = { settingsOpen = false }
         )
+    }
+
+    // 不足権限の初回案内ダイアログ（設定画面や他ダイアログが開いていないときだけ表示）
+    if (promptPermission != null && !settingsOpen && !homeMenuOpen && !pickerOpen && !hiddenDialogOpen && selected == null) {
+        DarkDialog(
+            title = promptPermission.title,
+            onDismiss = {
+                PermissionChecker.dismiss(activity, promptPermission)
+                permDismissTick++
+            },
+            buttons = {
+                DialogTextButton("あとで", onClick = {
+                    PermissionChecker.dismiss(activity, promptPermission)
+                    permDismissTick++
+                })
+                DialogPrimaryButton(promptPermission.actionLabel) {
+                    PermissionChecker.openSetting(activity, promptPermission)
+                }
+            }
+        ) {
+            Text(promptPermission.message, color = DDim, fontSize = 14.sp)
+        }
     }
 
     // ウィジェットピッカー（プレビュー付き）

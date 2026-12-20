@@ -88,6 +88,8 @@ fun SettingsDialog(
     updateStatusMsg: String? = null,
     onCheckUpdate: () -> Unit = {},
     onUpdate: () -> Unit = {},
+    missingPermissions: List<MissingPermission> = emptyList(),
+    onOpenPermissionSetting: (MissingPermission) -> Unit = {},
     landscape: Boolean = false,
     currentVersion: String = "",
     onDismiss: () -> Unit
@@ -129,6 +131,30 @@ fun SettingsDialog(
                     Column(
                         Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp)
                     ) {
+                        // 不足している権限の警告カード（許可済みなら非表示）
+                        if (missingPermissions.isNotEmpty()) {
+                            Section("権限の案内") {
+                                SettingCard {
+                                    missingPermissions.forEachIndexed { i, perm ->
+                                        if (i > 0) HorizontalDivider(color = SDivider)
+                                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                            Text(perm.title, color = Color(0xFFFFB74D), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(perm.message, color = SDim, fontSize = 12.sp, lineHeight = 16.sp)
+                                            Spacer(Modifier.height(8.dp))
+                                            Button(
+                                                onClick = { onOpenPermissionSetting(perm) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = SAccent, contentColor = SOnAccent),
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(perm.actionLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         // ホーム
                         Section("ホーム") {
                             Text("列数・行数・ページ数・アイコン大きさ・ドック・配置は縦向きと横向きで完全に別々に保存される", color = SDim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
