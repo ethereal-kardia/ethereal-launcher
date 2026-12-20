@@ -1,10 +1,7 @@
 package jp.kirin.ethereal
 
-import android.content.Context
 import android.content.Intent
-import android.content.pm.LauncherApps
 import android.os.Bundle
-import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -30,7 +27,6 @@ class MainActivity : ComponentActivity() {
     private var widgetConfigureResultSerial = 0
     private var widgetConfigureResultState by mutableStateOf<Pair<Int, Int>?>(null)
     private var reconfiguringWidgetId = -1
-    private var pendingPinRequest by mutableStateOf<LauncherApps.PinItemRequest?>(null)
     private var shortcutTickState by mutableIntStateOf(0)
     private lateinit var widgetManager: WidgetHostManager
 
@@ -54,21 +50,11 @@ class MainActivity : ComponentActivity() {
         return started
     }
 
-    private fun handlePinShortcutIntent(intent: Intent?) {
-        if (intent?.action != LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT) return
-        val la = getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return
-        val req = runCatching { la.getPinItemRequest(intent) }.getOrNull() ?: return
-        if (req.requestType == LauncherApps.PinItemRequest.REQUEST_TYPE_SHORTCUT && req.isValid) {
-            pendingPinRequest = req
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         widgetManager = WidgetHostManager(this)
         widgetManager.restore()
         applySystemBarStyle(SettingsStore.systemBarStyle(this))
-        handlePinShortcutIntent(intent)
         setContent {
             EtherealApp(
                 apps = appsState.value,
@@ -84,19 +70,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             )
-            pendingPinRequest?.let { req ->
-                PinShortcutConfirmDialog(
-                    request = req,
-                    ctx = this,
-                    onAccept = { sc ->
-                        PinnedShortcutStore.add(this, sc)
-                        shortcutTickState++
-                        pendingPinRequest = null
-                        Toast.makeText(this, "「${sc.label}」をホームに追加した", Toast.LENGTH_SHORT).show()
-                    },
-                    onDismiss = { pendingPinRequest = null }
-                )
-            }
         }
     }
 
@@ -140,6 +113,7 @@ class MainActivity : ComponentActivity() {
             runCatching { widgetManager.retryPendingRestore() }
         }
         resumeTickState++
+        shortcutTickState++
         // アプリ一覧の取得は重いのでIOスレッドで行い、完了後にCompose状態へ反映
         lifecycleScope.launch {
             val list = withContext(Dispatchers.IO) { AppRepository.load(this@MainActivity) }
@@ -149,7 +123,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handlePinShortcutIntent(intent)
         homeResetState++
     }
 }

@@ -14,6 +14,8 @@
         tools:ignore="ProtectedPermissions" />
     <!-- ホームのスワイプダウンで通知シェードを下ろすため -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <!-- レガシー方式のショートカット追加ブロードキャスト受信 -->
+    <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
 
     <!-- Android 11+ のパッケージ可視性: ウィジェット提供元を列挙するため -->
     <queries>
@@ -52,11 +54,29 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+
+        <!-- ブラウザ等からのショートカット追加確認専用（MainActivity を CLEAR_TASK で破壊しない） -->
+        <activity
+            android:name=".PinShortcutActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Ethereal.PinDialog">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- レガシー INSTALL_SHORTCUT ブロードキャスト対応 -->
+        <receiver
+            android:name=".LegacyShortcutReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.launcher.action.INSTALL_SHORTCUT" />
+            </intent-filter>
+        </receiver>
 
         <!-- ダウンロードした更新APKをインストーラへ渡すためのFileProvider -->
         <provider

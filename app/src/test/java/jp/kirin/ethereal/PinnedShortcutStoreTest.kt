@@ -70,4 +70,14 @@ class PinnedShortcutStoreTest {
         )
         assertEquals("pkg\tid\tA", serialized)
     }
+
+    @Test
+    fun serializeItems_roundTripPreservesLegacyIntentUri() {
+        val items = listOf(
+            PinnedShortcut("com.microsoft.emmx", "pin-1", "Edge"),
+            PinnedShortcut("legacy", "abc123", "Example", "intent://example.com#Intent;scheme=https;action=android.intent.action.VIEW;end")
+        )
+        val serialized = PinnedShortcutStore.serializeItems(items)
+        assertEquals(items, PinnedShortcutStore.parseItems(serialized))
+    }
 }

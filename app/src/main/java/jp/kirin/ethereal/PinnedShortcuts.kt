@@ -1,9 +1,14 @@
 package jp.kirin.ethereal
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.LauncherApps
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Process
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -31,12 +36,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import java.io.File
+import java.security.MessageDigest
 
 /** Edge/Chrome 等からホームへピン留めされたショートカット */
 data class PinnedShortcut(
     val packageName: String,
     val shortcutId: String,
-    val label: String
+    val label: String,
+    val intentUri: String = ""
 ) {
     val key: String get() = "$packageName/$shortcutId"
 }
@@ -58,7 +66,8 @@ object PinnedShortcutStore {
                 val id = parts[1].trim()
                 if (pkg.isEmpty() || id.isEmpty()) return@mapNotNull null
                 val label = parts.getOrNull(2)?.trim().orEmpty().ifEmpty { id }
-                PinnedShortcut(pkg, id, label)
+                val intentUri = parts.getOrNull(3)?.trim().orEmpty()
+                PinnedShortcut(pkg, id, label, intentUri)
             }
             .distinctBy { it.key }
             .toList()
@@ -66,7 +75,11 @@ object PinnedShortcutStore {
 
     internal fun serializeItems(items: List<PinnedShortcut>): String =
         items.distinctBy { it.key }.joinToString("\n") { item ->
-            "${cleanField(item.packageName)}\t${cleanField(item.shortcutId)}\t${cleanField(item.label).ifEmpty { cleanField(item.shortcutId) }}"
+            val pkg = cleanField(item.packageName)
+            val id = cleanField(item.shortcutId)
+            val label = cleanField(item.label).ifEmpty { id }
+            val uri = cleanField(item.intentUri)
+            if (uri.isEmpty()) "$pkg\t$id\t$label" else "$pkg\t$id\t$label\t$uri"
         }
 
     fun list(ctx: Context): List<PinnedShortcut> {
@@ -86,12 +99,30 @@ object PinnedShortcutStore {
         save(ctx, cur + item)
     }
 
+    private fun iconFile(ctx: Context, key: String): File {
+        val dir = File(ctx.filesDir, "shortcut_icons").apply { mkdirs() }
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(Charsets.UTF_8))
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+        return File(dir, "$hash.png")
+    }
+
+    fun saveIcon(ctx: Context, key: String, bitmap: Bitmap) {
+        runCatching {
+            iconFile(ctx, key).outputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+            }
+        }
+    }
+
     fun remove(ctx: Context, key: String) {
         val cur = list(ctx)
         val removed = cur.firstOrNull { it.key == key }
         val next = cur.filterNot { it.key == key }
         save(ctx, next)
-        if (removed != null) {
+        runCatching { iconFile(ctx, key).delete() }
+        if (removed != null && removed.intentUri.isEmpty()) {
             // システム側のピン留め状態も残存ID一覧で同期解除する
             runCatching {
                 val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return@runCatching
@@ -103,6 +134,10 @@ object PinnedShortcutStore {
     }
 
     fun resolveIcon(ctx: Context, item: PinnedShortcut): Drawable? = runCatching {
+        val f = iconFile(ctx, item.key)
+        if (f.exists()) {
+            BitmapFactory.decodeFile(f.absolutePath)?.let { return@runCatching BitmapDrawable(ctx.resources, it) }
+        }
         val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
         if (la != null && la.hasShortcutHostPermission()) {
             val q = LauncherApps.ShortcutQuery()
@@ -121,8 +156,19 @@ object PinnedShortcutStore {
         ctx.packageManager.getApplicationIcon(item.packageName)
     }.getOrNull()
 
-    fun launch(ctx: Context, item: PinnedShortcut): Boolean =
-        ShortcutsHelper.launch(ctx, item.packageName, item.shortcutId)
+    fun launch(ctx: Context, item: PinnedShortcut): Boolean {
+        if (item.intentUri.isNotEmpty()) {
+            val ok = runCatching {
+                val intent = Intent.parseUri(item.intentUri, Intent.URI_INTENT_SCHEME)
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (!ok) Toast.makeText(ctx, "ショートカットを開けなかった", Toast.LENGTH_SHORT).show()
+            return ok
+        }
+        return ShortcutsHelper.launch(ctx, item.packageName, item.shortcutId)
+    }
 }
 
 @Composable
@@ -202,6 +248,7 @@ fun PinShortcutConfirmDialog(
                 if (ok && info != null) {
                     onAccept(PinnedShortcut(info.`package`, info.id, label))
                 } else {
+                    Toast.makeText(ctx, "ショートカットを追加できなかった", Toast.LENGTH_SHORT).show()
                     onDismiss()
                 }
             }
