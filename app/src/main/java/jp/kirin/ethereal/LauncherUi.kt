@@ -3,12 +3,6 @@ package jp.kirin.ethereal
 import android.content.Context
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -24,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -140,41 +133,18 @@ fun EtherealApp(
     // 設定のバックアップ/復元（SAF・I/Oはバックグラウンドで実行）
     var backupMsg by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(settingsOpen) { if (!settingsOpen) backupMsg = null }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching {
-                        activity.contentResolver.openOutputStream(uri)?.use { it.write(BackupManager.export(activity).toByteArray()) } != null
-                    }.getOrDefault(false)
-                }
-                backupMsg = if (ok) "バックアップを保存した" else "バックアップ失敗"
-            }
+    val (launchBackup, launchRestore) = rememberBackupLaunchers(
+        activity = activity,
+        scope = scope,
+        onBackupMsg = { backupMsg = it },
+        onRestored = {
+            settings.reload()
+            refreshTick++
+            favTick++
+            folderTick++
+            dockTick++
         }
-    }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    val data = runCatching {
-                        activity.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    }.getOrNull()
-                    data != null && BackupManager.importJson(activity, data)
-                }
-                if (ok) {
-                    // 画面状態を読み直す
-                    settings.reload()
-                    refreshTick++
-                    favTick++
-                    folderTick++
-                    dockTick++
-                    backupMsg = "復元した"
-                } else {
-                    backupMsg = "復元失敗"
-                }
-            }
-        }
-    }
+    )
 
     val homeFolderKeys = remember(homeFolders) { homeFolders.flatMap { it.keys }.toSet() }
     val homeApps = remember(visibleApps, favKeys, homeFolderKeys) {
@@ -416,92 +386,53 @@ fun EtherealApp(
                 folderTick++
             }
         )
-        // 下スワイプ中の指追従（Nova風インタラクティブ開き）のため、開閉は進捗値で自前制御
-        val drawerVisible = drawerOpen || drawerPull > 0.001f || drawerDragGhost != null
-        val drawerProgress by animateFloatAsState(
-            targetValue = when {
-                drawerDragGhost != null -> 0f
-                drawerOpen -> 1f
-                else -> drawerPull
-            },
-            animationSpec = when {
-                drawerDragGhost != null -> tween(100)
-                drawerOpen -> tween(170)
-                drawerPull > 0f -> tween(0)
-                else -> tween(120)
-            },
-            label = "drawerProgress"
-        )
-        if (drawerVisible || drawerProgress > 0.001f) {
-            // 下のホームへタップが抜けないようにクリックを飲む
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                alpha = drawerProgress
-                translationY = if (drawerDragGhost != null) 0f else (1f - drawerProgress) * size.height / 14f
-            }.clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {}
-            )) {
-                val closeDrawerReset = { drawerOpen = false; drawerPull = 0f; drawerDragGhost = null; drawerFocusSearch = false; query = ""; drawerEdit = false; editSelected = emptySet() }
-                DrawerContent(
-            apps = visibleApps,
-            folders = drawerFolders,
-            sortAlpha = settings.drawerSortAlpha,
-            orderReloadTick = refreshTick,
-            showRecent = settings.drawerRecent,
+        val closeDrawerReset = {
+            drawerOpen = false; drawerPull = 0f; drawerDragGhost = null; drawerFocusSearch = false
+            query = ""; drawerEdit = false; editSelected = emptySet()
+        }
+        LauncherDrawerLayer(
+            activity = activity,
+            apps = apps,
+            visibleApps = visibleApps,
+            drawerFolders = drawerFolders,
             appsByKey = appsByKey,
+            hidden = hidden,
+            recentApps = recentApps,
+            settings = settings,
+            refreshTick = refreshTick,
+            drawerOpen = drawerOpen,
+            drawerPull = drawerPull,
+            drawerDragGhost = drawerDragGhost,
+            rootOrigin = rootOrigin,
+            drawerFocusSearch = drawerFocusSearch,
             query = query,
+            drawerEdit = drawerEdit,
+            editSelected = editSelected,
             onQueryChange = { query = it },
             onClose = {
-                drawerOpen = false
-                drawerFocusSearch = false
-                query = ""
-                drawerEdit = false
-                editSelected = emptySet()
+                drawerOpen = false; drawerFocusSearch = false; query = ""
+                drawerEdit = false; editSelected = emptySet()
             },
             onLongPress = { selected = SelectedApp(it, "drawer") },
-            ctx = activity,
-            hiddenCount = apps.count { hidden.contains(it.component.flattenToString()) },
             onManageHidden = { hiddenDialogOpen = true },
             onOpenSettings = { settingsOpen = true },
-            columns = settings.drawerColumns,
-            labelsVisible = settings.drawerLabelsVisible,
-            recentApps = recentApps,
-            iconScale = settings.iconScale,
-            editMode = drawerEdit,
-            editSelected = editSelected,
-            onToggleEdit = {
-                drawerEdit = !drawerEdit
-                editSelected = emptySet()
-            },
-            onToggleSelect = { key ->
-                editSelected = if (editSelected.contains(key)) editSelected - key else editSelected + key
-            },
-            onCreateFolderClick = {
-                if (editSelected.isNotEmpty()) folderNamePending = "drawer" to editSelected.toList()
-            },
-            onHideApps = { keys ->
-                AppVisibility.setHiddenAll(activity, keys, true)
-                refreshTick++
-                editSelected = emptySet()
-            },
+            onToggleEdit = { drawerEdit = !drawerEdit; editSelected = emptySet() },
+            onToggleSelect = { key -> editSelected = if (editSelected.contains(key)) editSelected - key else editSelected + key },
+            onCreateFolderClick = { if (editSelected.isNotEmpty()) folderNamePending = "drawer" to editSelected.toList() },
+            onHideApps = { keys -> AppVisibility.setHiddenAll(activity, keys, true); refreshTick++; editSelected = emptySet() },
             onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id },
-            focusSearch = drawerFocusSearch,
             onFocusConsumed = { drawerFocusSearch = false },
             onAppDragToHome = { app, pos ->
                 val key = app.component.flattenToString()
                 val b = dockBounds
                 if (b != null && b.contains(pos)) {
-                    // Direct drop from drawer to dock → place into the target slot as-is (no auto-align)
                     val slotIdx = dockSlotAtPoint(pos, b, dockIsHorizontal(activeDockPos), settings.dockRows, settings.dockSlots)
                     DockStore.placeAt(activity, key, slotIdx, totalDockSlots)
                     dockTick++
                     closeDrawerReset()
                 } else {
-                    // Long-press drag from drawer to home (Nova-style: lands exactly where you release)
                     Favorites.setFavorite(activity, key, true)
                     FolderStore.removeKeyFromAll(activity, "home", key)
-                    // Clear the saved position so it gets placed at the released spot
                     HomeLayoutStore.clearBoth(activity, "app:$key")
                     homeDropSerial += 1
                     homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
@@ -518,17 +449,7 @@ fun EtherealApp(
                 closeDrawerReset()
             },
             onDragOutState = { drawerDragGhost = it }
-                )
-            }
-        }
-        drawerDragGhost?.let { ghost ->
-            DrawerDragGhostOverlay(
-                ghost = ghost,
-                rootOrigin = rootOrigin,
-                appsByKey = appsByKey,
-                iconScale = settings.iconScale
-            )
-        }
+        )
     }
 
     LauncherDialogs(
@@ -549,8 +470,8 @@ fun EtherealApp(
         currentVersion = ::currentVersion,
         onReloadApps = onReloadApps,
         onStartBind = startBind,
-        onBackup = { exportLauncher.launch("ethereal-backup.json") },
-        onRestore = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+        onBackup = launchBackup,
+        onRestore = launchRestore,
         onStartUpdate = startUpdate
     )
 }
