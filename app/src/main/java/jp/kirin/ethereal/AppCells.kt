@@ -154,7 +154,7 @@ fun FolderCell(
     val compact = iconDp <= 32
     val labelSp = LABEL_SP_STEPS[idx]
     val folderBoxDp = if (compact) iconDp + 6 else iconDp + 12
-    val miniDp = (folderBoxDp * 0.38f).toInt().coerceIn(8, 20)
+    val miniDp = folderMiniIconDp(folderBoxDp, compact)
     val padV = if (compact) 1.dp else 4.dp
     val labelTopPad = if (compact) 1.dp else 4.dp
     val members = remember(folder.keys, appsByKey) { folder.keys.mapNotNull { appsByKey[it] }.take(4) }
@@ -177,12 +177,13 @@ fun FolderCell(
             if (members.isEmpty()) {
                 Icon(Icons.Default.Folder, contentDescription = null, tint = Color.White, modifier = Modifier.size((iconDp * 0.7f).dp))
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp)) {
+                val gap = if (compact) 2.dp else 3.dp
+                Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         members.take(2).forEach { MiniAppIcon(it, miniDp) }
                     }
                     if (members.size > 2) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                             members.drop(2).forEach { MiniAppIcon(it, miniDp) }
                         }
                     }
@@ -204,9 +205,15 @@ fun FolderCell(
     }
 }
 
+/** フォルダ枠サイズに応じて 2x2 ミニアイコンの 1 辺 dp を算出する（上限 38dp） */
+internal fun folderMiniIconDp(folderBoxDp: Int, compact: Boolean): Int {
+    val margin = if (compact) 8 else 11
+    return ((folderBoxDp - margin) / 2).coerceIn(9, 38)
+}
+
 @Composable
-private fun MiniAppIcon(app: AppEntry, sizeDp: Int = 20) {
-    val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 64) }.getOrNull() }
+private fun MiniAppIcon(app: AppEntry, sizeDp: Int = 24) {
+    val bmp = remember(app.component) { runCatching { AppRepository.iconBitmap(app, 96) }.getOrNull() }
     if (bmp != null) {
         Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(sizeDp.dp))
     } else {
