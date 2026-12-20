@@ -61,7 +61,7 @@
             android:name=".PinShortcutActivity"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:taskAffinity=""
+            android:autoRemoveFromRecents="true"
             android:theme="@style/Theme.Ethereal.PinDialog">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />

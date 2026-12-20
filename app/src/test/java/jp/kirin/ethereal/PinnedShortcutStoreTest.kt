@@ -80,4 +80,32 @@ class PinnedShortcutStoreTest {
         val serialized = PinnedShortcutStore.serializeItems(items)
         assertEquals(items, PinnedShortcutStore.parseItems(serialized))
     }
+
+    @Test
+    fun mergeSystemPinned_addsMissingSystemShortcutsAndPreservesOrder() {
+        val existing = listOf(PinnedShortcut("com.android.chrome", "c1", "Chrome"))
+        val system = listOf(
+            PinnedShortcut("com.android.chrome", "c1", "Chrome Updated"),
+            PinnedShortcut("com.microsoft.emmx", "e1", "Edge Site")
+        )
+        val merged = PinnedShortcutStore.mergeSystemPinned(existing, system, emptySet())
+        assertEquals(
+            listOf(
+                PinnedShortcut("com.android.chrome", "c1", "Chrome"),
+                PinnedShortcut("com.microsoft.emmx", "e1", "Edge Site")
+            ),
+            merged
+        )
+    }
+
+    @Test
+    fun mergeSystemPinned_skipsDismissedShortcuts() {
+        val existing = emptyList<PinnedShortcut>()
+        val system = listOf(
+            PinnedShortcut("com.microsoft.emmx", "e1", "Deleted"),
+            PinnedShortcut("com.microsoft.emmx", "e2", "Keep")
+        )
+        val merged = PinnedShortcutStore.mergeSystemPinned(existing, system, setOf("com.microsoft.emmx/e1"))
+        assertEquals(listOf(PinnedShortcut("com.microsoft.emmx", "e2", "Keep")), merged)
+    }
 }

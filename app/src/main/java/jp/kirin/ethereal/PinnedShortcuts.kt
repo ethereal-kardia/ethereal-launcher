@@ -52,8 +52,19 @@ data class PinnedShortcut(
 object PinnedShortcutStore {
     private const val PREFS = "ethereal_pinned_shortcuts"
     private const val KEY_ITEMS = "items"
+    private const val KEY_DISMISSED = "dismissed"
 
     private fun cleanField(s: String): String = s.replace("\t", " ").replace("\n", " ").replace("\r", " ").trim()
+
+    internal fun mergeSystemPinned(
+        existing: List<PinnedShortcut>,
+        systemPinned: List<PinnedShortcut>,
+        dismissed: Set<String>
+    ): List<PinnedShortcut> {
+        val existingKeys = existing.mapTo(HashSet()) { it.key }
+        val added = systemPinned.filter { it.key !in existingKeys && it.key !in dismissed }.distinctBy { it.key }
+        return if (added.isEmpty()) existing else existing + added
+    }
 
     internal fun parseItems(raw: String): List<PinnedShortcut> {
         if (raw.isBlank()) return emptyList()
@@ -94,10 +105,42 @@ object PinnedShortcutStore {
             .edit().putString(KEY_ITEMS, serializeItems(items)).apply()
     }
 
+    private fun dismissedKeys(ctx: Context): Set<String> = runCatching {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet(KEY_DISMISSED, emptySet())
+            ?.toSet()
+            ?: emptySet()
+    }.getOrDefault(emptySet())
+
+    private fun saveDismissed(ctx: Context, keys: Set<String>) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putStringSet(KEY_DISMISSED, keys.toSet()).apply()
+    }
+
     fun add(ctx: Context, item: PinnedShortcut) {
         val cur = list(ctx).filterNot { it.key == item.key }
         save(ctx, cur + item)
+        val dismissed = dismissedKeys(ctx)
+        if (item.key in dismissed) saveDismissed(ctx, dismissed - item.key)
     }
+
+    /** OS 側の FLAG_MATCH_PINNED と同期し、未登録かつ未削除のショートカットを自動取り込みする */
+    fun syncFromSystem(ctx: Context): Boolean = runCatching {
+        val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return@runCatching false
+        if (!la.hasShortcutHostPermission()) return@runCatching false
+        val q = LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+        val infos = la.getShortcuts(q, Process.myUserHandle()).orEmpty()
+        val sysItems = infos.mapNotNull { info ->
+            if (!info.isPinned || !info.isEnabled) return@mapNotNull null
+            val label = (info.shortLabel ?: info.longLabel ?: info.id).toString().trim().ifEmpty { info.id }
+            PinnedShortcut(info.`package`, info.id, label)
+        }
+        val existing = list(ctx)
+        val merged = mergeSystemPinned(existing, sysItems, dismissedKeys(ctx))
+        if (merged.size == existing.size) return@runCatching false
+        save(ctx, merged)
+        true
+    }.getOrDefault(false)
 
     private fun iconFile(ctx: Context, key: String): File {
         val dir = File(ctx.filesDir, "shortcut_icons").apply { mkdirs() }
@@ -121,6 +164,7 @@ object PinnedShortcutStore {
         val removed = cur.firstOrNull { it.key == key }
         val next = cur.filterNot { it.key == key }
         save(ctx, next)
+        saveDismissed(ctx, dismissedKeys(ctx) + key)
         runCatching { iconFile(ctx, key).delete() }
         if (removed != null && removed.intentUri.isEmpty()) {
             // システム側のピン留め状態も残存ID一覧で同期解除する
@@ -246,7 +290,13 @@ fun PinShortcutConfirmDialog(
             DialogPrimaryButton("追加") {
                 val ok = runCatching { request.accept() }.getOrDefault(false)
                 if (ok && info != null) {
-                    onAccept(PinnedShortcut(info.`package`, info.id, label))
+                    val sc = PinnedShortcut(info.`package`, info.id, label)
+                    runCatching {
+                        val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+                        val d = la?.getShortcutIconDrawable(info, ctx.resources.displayMetrics.densityDpi)
+                        if (d != null) PinnedShortcutStore.saveIcon(ctx, sc.key, d.toBitmap(128, 128))
+                    }
+                    onAccept(sc)
                 } else {
                     Toast.makeText(ctx, "ショートカットを追加できなかった", Toast.LENGTH_SHORT).show()
                     onDismiss()

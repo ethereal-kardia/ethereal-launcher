@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
         if (widgetManager.hasPendingRestore()) {
             runCatching { widgetManager.retryPendingRestore() }
         }
+        PinnedShortcutStore.syncFromSystem(this)
         resumeTickState++
         shortcutTickState++
         // アプリ一覧の取得は重いのでIOスレッドで行い、完了後にCompose状態へ反映
