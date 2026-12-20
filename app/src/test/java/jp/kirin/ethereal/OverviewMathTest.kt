@@ -27,4 +27,13 @@ class OverviewMathTest {
         assertEquals(8, computeOverviewRows(rowsMin = 5, itemMaxRow = 3, widgets = widgets, sub = 4))
         assertEquals(6, computeOverviewRows(rowsMin = 5, itemMaxRow = 5, widgets = emptyList(), sub = 4))
     }
+
+    @Test
+    fun overviewInitialScrollIndex_keepsCurrentPageVisibleWithLeadingContext() {
+        assertEquals(0, overviewInitialScrollIndex(0, 1))
+        assertEquals(0, overviewInitialScrollIndex(0, 20))
+        assertEquals(0, overviewInitialScrollIndex(1, 20))
+        assertEquals(9, overviewInitialScrollIndex(10, 20))
+        assertEquals(18, overviewInitialScrollIndex(99, 20))
+    }
 }

@@ -4,18 +4,19 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,14 +77,23 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
     val sub = snap.sub.coerceAtLeast(1)
     val totalSubCols = cols * sub
     val totalSubRows = rows * sub
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+    val widgetsByPage = remember(snap.widgets, totalSubCols) { snap.widgets.groupBy { it.col / totalSubCols } }
+    val itemsByPage = remember(snap.items, cols) { snap.items.groupBy { it.col / cols } }
+    val initialIdx = overviewInitialScrollIndex(snap.currentPage, snap.pageCount)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIdx)
+    LaunchedEffect(snap.currentPage, snap.pageCount) {
+        listState.scrollToItem(overviewInitialScrollIndex(snap.currentPage, snap.pageCount))
+    }
+    LazyRow(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        for (p in 0 until snap.pageCount) {
+        items(snap.pageCount, key = { it }) { p ->
             val sel = p == snap.currentPage
-            val pageWidgets = snap.widgets.filter { it.col / totalSubCols == p }
-            val pageItems = snap.items.filter { it.col / cols == p }
+            val pageWidgets = widgetsByPage[p].orEmpty()
+            val pageItems = itemsByPage[p].orEmpty()
             Box(
                 Modifier.size(thumbW.dp, thumbH.dp)
                     .clip(RoundedCornerShape(14.dp))
@@ -118,22 +128,22 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
                     val iw = overviewIconSize(thumbW, thumbH, cols, rows)
                     val x = (c * thumbW / cols + (thumbW / cols - iw) / 2f).dp
                     val y = (r * thumbH / rows + (thumbH / rows - iw) / 2f).dp
-                        if (it.key.startsWith("folder:") || it.key.startsWith("dfolder:") || it.key.startsWith("shortcut:")) {
+                    if (it.key.startsWith("folder:") || it.key.startsWith("dfolder:") || it.key.startsWith("shortcut:")) {
+                        Box(
+                            Modifier.offset(x, y).size(iw.dp)
+                                .background(Color(0xFF3FB8C9).copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                        )
+                    } else {
+                        val app = appsByKey[it.key.removePrefix("app:")]
+                        if (app != null) {
+                            MiniOverviewIcon(app, Modifier.offset(x, y), iw.dp)
+                        } else {
                             Box(
                                 Modifier.offset(x, y).size(iw.dp)
-                                    .background(Color(0xFF3FB8C9).copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                                    .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
                             )
-                        } else {
-                            val app = appsByKey[it.key.removePrefix("app:")]
-                            if (app != null) {
-                                MiniOverviewIcon(app, Modifier.offset(x, y), iw.dp)
-                            } else {
-                                Box(
-                                    Modifier.offset(x, y).size(iw.dp)
-                                        .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
-                                )
-                            }
                         }
+                    }
                 }
                 Text(
                     "${p + 1}",
@@ -145,6 +155,12 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
             }
         }
     }
+}
+
+/** オーバービューを開いたときに現在ページが見えやすい開始インデックスを返す純粋関数 */
+internal fun overviewInitialScrollIndex(currentPage: Int, pageCount: Int): Int {
+    if (pageCount <= 1) return 0
+    return (currentPage.coerceIn(0, pageCount - 1) - 1).coerceAtLeast(0)
 }
 
 /** 画面の向きに応じたオーバービューサムネイル寸法(dp)を返す純粋関数 */
