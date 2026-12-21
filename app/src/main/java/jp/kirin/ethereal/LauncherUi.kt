@@ -228,11 +228,13 @@ fun EtherealApp(
 
     LaunchedEffect(homeReset) {
         if (homeReset > 0) {
+            val anyOpen = drawerOpen || settingsOpen || homeMenuOpen || pickerOpen || hiddenDialogOpen || dockPickerOpen || openFolderRef != null || selected != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || confirmResetLayout
             drawerOpen = false; drawerDragGhost = null; drawerFocusSearch = false; query = ""; selected = null
             drawerEdit = false; editSelected = emptySet(); settingsOpen = false; homeMenuOpen = false
             pickerOpen = false; hiddenDialogOpen = false; dockPickerOpen = false
             openFolderRef = null; assignTarget = null; pickAppsForFolder = null
             folderNamePending = null; confirmResetLayout = false
+            if (!anyOpen) { HomeOverviewBus.jumpRequest = 0; HomeOverviewBus.verticalJumpRequest = 0 }
         }
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalItemCustom provides itemCustom) {

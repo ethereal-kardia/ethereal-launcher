@@ -265,6 +265,12 @@ internal fun HomeGridEffects(
             hScroll.animateScrollTo((pg * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue))
         }
     }
+    LaunchedEffect(HomeOverviewBus.verticalJumpRequest) {
+        val vp = HomeOverviewBus.verticalJumpRequest ?: return@LaunchedEffect
+        HomeOverviewBus.verticalJumpRequest = null
+        val target = if (vp <= 0) 0 else (vp * viewportHpx).roundToInt().coerceIn(0, scrollState.maxValue)
+        dotScope.launch { scrollState.animateScrollTo(target) }
+    }
     // 新しく追加されたウィジェットまで自動スクロールして見えるようにする
     val knownWidgetIds = remember { widgetViews.map { it.appWidgetId }.toMutableList() }
     LaunchedEffect(widgetViews) {

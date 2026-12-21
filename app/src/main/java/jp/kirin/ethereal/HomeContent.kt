@@ -441,7 +441,7 @@ fun HomeContent(
             ctx = ctx,
             barHeight = navBarHeightDp,
             darkIcons = darkNavIcons,
-            onHomeFallback = { HomeOverviewBus.jumpRequest = 0 },
+            onHomeFallback = { HomeOverviewBus.jumpRequest = 0; HomeOverviewBus.verticalJumpRequest = 0 },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }

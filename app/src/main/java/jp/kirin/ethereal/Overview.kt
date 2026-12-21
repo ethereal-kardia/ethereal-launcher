@@ -68,6 +68,7 @@ internal fun hasItemsInVerticalPageFrom(
 object HomeOverviewBus {
     var snapshot by mutableStateOf<OverviewSnapshot?>(null)
     var jumpRequest by mutableStateOf<Int?>(null)
+    var verticalJumpRequest by mutableStateOf<Int?>(null)
 }
 
 @Composable
