@@ -111,6 +111,10 @@ internal fun rememberWidgetBindStarter(
             widgetToast("先に配置中のウィジェットを置いてください")
             return
         }
+        if (pendingId >= 0) {
+            runCatching { widgetManager.discard(pendingId) }
+            pendingId = -1
+        }
         val id = widgetManager.allocate()
         if (id < 0) {
             widgetToast("このウィジェットは追加できなかった")

@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -107,11 +107,11 @@ internal fun WidgetPickerDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                filtered.forEach { (pkg, appLabel, list) ->
+                filtered.forEachIndexed { gi, (pkg, appLabel, list) ->
                     // 同じラベルのウィジェットが複数パッケージにまたがる場合だけパッケージ名を添える
                     val dupLabels = list.groupingBy { it.second }
                         .eachCount().filterValues { it > 1 }.keys
-                    item(key = "header/$pkg", span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "header/$gi/$pkg", span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             "$appLabel (${list.size})",
                             color = DAccent,
@@ -121,7 +121,7 @@ internal fun WidgetPickerDialog(
                             modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                         )
                     }
-                    items(list, key = { (info, lbl) -> info.provider.flattenToString() + "/" + lbl }) { (info, lbl) ->
+                    itemsIndexed(list, key = { idx, (info, _) -> "${info.provider.flattenToString()}/${info.profile.hashCode()}/$gi/$idx" }) { _, (info, lbl) ->
                         Column(
                             Modifier.fillMaxWidth()
                                 .clickable {
