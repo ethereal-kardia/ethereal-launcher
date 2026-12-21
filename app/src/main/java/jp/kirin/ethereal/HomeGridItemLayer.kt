@@ -311,7 +311,8 @@ internal fun HomeGridItemLayer(
                                 val scrollDeltaY = (scrollState.value - startScrollY).toFloat()
                                 val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
                                 val nc = rawCol.coerceIn(0, columns * pageCountState.value - 1)
-                                val nr = (startPos.second + ((accY + scrollDeltaY) / cellHpx).roundToInt()).coerceAtLeast(0)
+                                val maxRowIdx = if (vPagesNow > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage * vPagesNow - 1 else Int.MAX_VALUE
+                                val nr = (startPos.second + ((accY + scrollDeltaY) / cellHpx).roundToInt()).coerceIn(0, maxRowIdx)
                                 if (abs(accX) > cellWpx * 0.25f || abs(accY + scrollDeltaY) > cellHpx * 0.25f) moved = true
                                 if (nc != startPos.first || nr != startPos.second) moved = true
                                 // グリッドにスナップさせず指に自由に追従（横/縦ページを跨いだ分はオフセットで補正）
@@ -321,7 +322,9 @@ internal fun HomeGridItemLayer(
                             val cur = run {
                                 val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
                                 val c0 = rawCol.coerceIn(0, columns * pageCountState.value - 1)
-                                val r0 = (startPos.second + ((accY + finalScrollDeltaY) / cellHpx).roundToInt()).coerceAtLeast(0)
+                                val vPagesEnd = vPageCountState.value
+                                val maxRowEnd = if (vPagesEnd > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage * vPagesEnd - 1 else Int.MAX_VALUE
+                                val r0 = (startPos.second + ((accY + finalScrollDeltaY) / cellHpx).roundToInt()).coerceIn(0, maxRowEnd)
                                 c0 to r0
                             }
                             dragFree.remove(itemKey)

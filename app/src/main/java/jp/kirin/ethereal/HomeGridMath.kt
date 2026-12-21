@@ -26,10 +26,25 @@ internal fun homeCellHeightDp(iconDp: Int): Float {
     return (iconDp + extraH).toFloat()
 }
 
-/**
- * ホームグリッドの座標・サブグリッド変換メトリクス。
- * ページ毎の左右8dp余白を含めた dp/px ⇔ サブカラム/セル列 の変換を一元管理する。
- */
+internal data class VerticalPageLayout(val rowsPerPage: Int, val cellHdp: Float, val canvasHeightDp: Float)
+
+/** 縦ページ2枚以上時は1縦ページ=viewportHdpをrowsPerPage行で均等割りし、境界はみ出しを防ぐ */
+internal fun computeVerticalPageLayout(
+    vPageCount: Int,
+    viewportHdp: Float,
+    baseCellHdp: Float,
+    rowsMin: Int,
+    totalRows: Int
+): VerticalPageLayout {
+    val vp = viewportHdp.coerceAtLeast(1f)
+    val base = baseCellHdp.coerceAtLeast(1f)
+    if (vPageCount <= 1) {
+        return VerticalPageLayout(rowsMin.coerceAtLeast(1), base, maxOf(base * totalRows.coerceAtLeast(1) + 8f, vp))
+    }
+    val rowsPerPage = maxOf(rowsMin.coerceAtLeast(1), floor(vp / base).toInt().coerceAtLeast(1))
+    return VerticalPageLayout(rowsPerPage, (vp / rowsPerPage).coerceAtLeast(1f), vp * vPageCount)
+}
+
 internal data class HomeGridMetrics(
     val viewportWdp: Float,
     val cellWdp: Float,
@@ -39,7 +54,9 @@ internal data class HomeGridMetrics(
     val totalCols: Int,
     val sub: Int,
     val step: Int,
-    val density: Float
+    val density: Float,
+    val vPageCount: Int = 1,
+    val rowsPerVPage: Int = 0
 ) {
     val cellWpx: Float get() = cellWdp * density
     val cellHpx: Float get() = cellHdp * density
@@ -48,6 +65,7 @@ internal data class HomeGridMetrics(
     val unitWpx: Float get() = cellWpx / sub
     val unitHpx: Float get() = cellHpx / sub
     val perPageUnits: Int get() = columns * sub
+    val perVPageUnits: Int get() = rowsPerVPage * sub
     val pageWpx: Float get() = viewportWdp * density
 
     fun snapUnits(px: Float, unitPx: Float): Int =
@@ -84,12 +102,15 @@ internal data class HomeGridMetrics(
     fun snapColForDrag(startCol: Int, dxPx: Float): Int =
         (xPxToColF(colXpx(startCol) + dxPx) / step).roundToInt() * step
 
-    // ウィジェットドラッグ共通: キャンバス移動量からスナップ候補矩形を計算する（ページ境界跨ぎを防止）
+    // ウィジェットドラッグ共通: キャンバス移動量からスナップ候補矩形を計算する（横・縦ページ境界跨ぎを防止）
     fun computeWidgetDragCandidate(start: WidgetGrid, dxCanvas: Float, dyCanvas: Float, totalColsUnits: Int): WidgetGrid {
         val rawCol = snapColForDrag(start.col, dxCanvas)
             .coerceIn(0, (totalColsUnits - start.spanX).coerceAtLeast(0))
         val nc = clampWidgetColToPage(rawCol, start.spanX, perPageUnits, pageCount)
-        val nr = (start.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
+        val rawRow = (start.row + snapUnits(dyCanvas, unitHpx)).coerceAtLeast(0)
+        val nr = if (vPageCount > 1 && perVPageUnits > 0) {
+            clampWidgetColToPage(rawRow, start.spanY, perVPageUnits, vPageCount)
+        } else rawRow
         return start.copy(col = nc, row = nr)
     }
 }

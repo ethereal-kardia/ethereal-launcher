@@ -97,7 +97,7 @@ fun HomeGrid(
     val s = scale.coerceIn(SettingsStore.MIN_ICON_SCALE, SettingsStore.MAX_ICON_SCALE)
     val idx = (s - SettingsStore.MIN_ICON_SCALE).coerceIn(0, 6)
     val iconDp = listOf(22, 28, 36, 44, 52, 62, 72)[idx]
-    val cellHdp = homeCellHeightDp(iconDp)
+    val baseCellHdp = homeCellHeightDp(iconDp)
     val density = LocalDensity.current.density
 
     // pointerInput はページ数変化で再起動させないため、最新値を State 経由で読む
@@ -109,21 +109,29 @@ fun HomeGrid(
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val pageCount = pages.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES)
+        val vPageCount = verticalPages.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES)
         val totalCols = columns * pageCount
         val viewportWdp = maxWidth
         val cellWdp = max(1f, ((maxWidth - 16.dp) / columns).value)
+        var rootSize by remember { mutableStateOf(IntSize.Zero) }
+        val fallbackVpHdp = (maxHeight.value - if (pageCount > 1) 28f else 0f).coerceAtLeast(1f)
+        val viewportHdp = if (rootSize.height > 0 && density > 0f) rootSize.height / density else fallbackVpHdp
+        val viewportHpx = if (rootSize.height > 0) rootSize.height.toFloat() else fallbackVpHdp * density
+        val vLayoutPre = computeVerticalPageLayout(vPageCount, viewportHdp, baseCellHdp, rowsMin, rowsMin)
         val sub = GRID_SUB
-        val step = subgridStep.coerceIn(1, sub) // スナップ単位（1=1/4セル, 2=1/2セル, 4=1セル）
+        val step = subgridStep.coerceIn(1, sub)
         val metrics = HomeGridMetrics(
             viewportWdp = viewportWdp.value,
             cellWdp = cellWdp,
-            cellHdp = cellHdp,
+            cellHdp = vLayoutPre.cellHdp,
             columns = columns,
             pageCount = pageCount,
             totalCols = totalCols,
             sub = sub,
             step = step,
-            density = density
+            density = density,
+            vPageCount = vPageCount,
+            rowsPerVPage = vLayoutPre.rowsPerPage
         )
         val cellHpx = metrics.cellHpx
         val pageWpx = metrics.pageWpx
@@ -151,7 +159,6 @@ fun HomeGrid(
         var pendingLocal by wState.pendingLocalState
         var lockTick by remember { mutableStateOf(0) }
         var rootOrigin by remember { mutableStateOf(Offset.Zero) }
-        var rootSize by remember { mutableStateOf(IntSize.Zero) }
         var vpOrigin by remember { mutableStateOf(Offset.Zero) }
         val hapticFeedback = LocalHapticFeedback.current
         val emptyTapMemory = remember { LongArray(1) }
@@ -231,14 +238,10 @@ fun HomeGrid(
         val placements = layoutRes.placements
         val maxRow = layoutRes.maxRow
         val totalRows = (maxRow + 1).coerceAtLeast(1)
-        val vPageCount = verticalPages.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES)
-        val indicatorHdp = if (pageCount > 1) 28f else 0f
-        val gridAreaHdp = (maxHeight.value - indicatorHdp).coerceAtLeast(1f)
-        val canvasHeight = maxOf(cellHdp * totalRows + 8f, gridAreaHdp * vPageCount).dp
+        val canvasHeight = computeVerticalPageLayout(vPageCount, viewportHdp, baseCellHdp, rowsMin, totalRows).canvasHeightDp.dp
 
         latestRects.clear()
         latestRects.putAll(effective)
-        // 未配置ウィジェットも「ウィジェット領域」として登録しておく（余白長押しでホームメニューが出るのを防ぐ）
         (pendingNewWidget ?: pendingLocal)?.let { pid -> pendingRect?.let { latestRects[pid] = it } }
         latestItemPositions.clear()
         placements.forEach { (_, k, pos) -> latestItemPositions[k] = pos[0] to pos[1] }
@@ -246,7 +249,6 @@ fun HomeGrid(
         placements.forEach { (_, _, pos) -> iconCells.add(pos[1] * 1000L + pos[0]) }
         fun rectHitsIcon(g: WidgetGrid): Boolean = rectHitsIcons(g, iconCells, sub)
 
-        val viewportHpx = gridAreaHdp * density
         val vPageCountState = rememberUpdatedState(vPageCount)
         val currentVPage by remember(viewportHpx, vPageCount) {
             derivedStateOf {

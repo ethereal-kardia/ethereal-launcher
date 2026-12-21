@@ -328,4 +328,38 @@ class HomeGridMathTest {
         assertFalse(isPointOverTrash(500f, 500f, origin, size, 1.5f))
         assertFalse(isPointOverTrash(500f, 1822f, origin, androidx.compose.ui.unit.IntSize.Zero, 1.5f))
     }
+
+    @Test
+    fun computeVerticalPageLayout_fitsMultiPageWithoutOverflow() {
+        // 1ページ時は従来の連続スクロール維持
+        val single = computeVerticalPageLayout(vPageCount = 1, viewportHdp = 570f, baseCellHdp = 88f, rowsMin = 6, totalRows = 8)
+        assertEquals(88f, single.cellHdp, 0.01f)
+        assertEquals(88f * 8 + 8f, single.canvasHeightDp, 0.01f)
+
+        // 2ページ以上時は viewportHdp を rowsPerPage で均等割りし、総高さは厳密に viewportHdp * vPageCount
+        val multi = computeVerticalPageLayout(vPageCount = 3, viewportHdp = 570f, baseCellHdp = 88f, rowsMin = 6, totalRows = 25)
+        assertEquals(6, multi.rowsPerPage)
+        assertEquals(570f / 6f, multi.cellHdp, 0.01f)
+        assertEquals(570f * 3f, multi.canvasHeightDp, 0.01f)
+        assertEquals(570f, multi.cellHdp * multi.rowsPerPage, 0.01f)
+
+        // rowsMin が大きい場合でも1縦ページ内に収める
+        val dense = computeVerticalPageLayout(vPageCount = 2, viewportHdp = 570f, baseCellHdp = 88f, rowsMin = 8, totalRows = 16)
+        assertEquals(8, dense.rowsPerPage)
+        assertEquals(570f / 8f, dense.cellHdp, 0.01f)
+        assertEquals(1140f, dense.canvasHeightDp, 0.01f)
+
+        // ウィジェット縦ドラッグも縦ページ境界跨ぎ・最終ページ下はみ出しを防止
+        val vm = HomeGridMetrics(
+            viewportWdp = 400f, cellWdp = 96f, cellHdp = 95f,
+            columns = 4, pageCount = 1, totalCols = 4, sub = 4, step = 2, density = 1.5f,
+            vPageCount = 2, rowsPerVPage = 6
+        )
+        // 1縦ページ=24sub、2縦ページ=48sub。spanY=8 を下へ大きく動かしても 40(48-8) を超えない
+        val clampedBottom = vm.computeWidgetDragCandidate(WidgetGrid(0, 0, 4, 8), 0f, 10000f, 16)
+        assertEquals(40, clampedBottom.row)
+        // 境界(24)を跨ぐ row=20..28 はページ端へ吸着し境界を跨がない
+        val across = vm.computeWidgetDragCandidate(WidgetGrid(0, 0, 4, 8), 0f, 20f * vm.unitHpx, 16)
+        assertEquals(across.row / 24, (across.row + across.spanY - 1) / 24)
+    }
 }
