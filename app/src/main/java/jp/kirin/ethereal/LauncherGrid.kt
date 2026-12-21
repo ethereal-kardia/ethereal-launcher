@@ -37,6 +37,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntOffset
@@ -76,6 +77,7 @@ fun LauncherGrid(
     onDragOutState: ((DrawerDragGhost?) -> Unit)? = null
 ) {
     val boundsMap = remember { mutableStateMapOf<String, Rect>() }
+    val coordsMap = remember { mutableStateMapOf<String, LayoutCoordinates>() }
     var dragKey by remember { mutableStateOf<String?>(null) }
     var overKey by remember { mutableStateOf<String?>(null) }
     val currentEntries by rememberUpdatedState(entries)
@@ -222,17 +224,17 @@ fun LauncherGrid(
                     )
                     val cellShape = RoundedCornerShape(16.dp)
                     androidx.compose.runtime.DisposableEffect(key) {
-                        onDispose { boundsMap.remove(key) }
+                        onDispose { boundsMap.remove(key); coordsMap.remove(key) }
                     }
                     Box(
                         Modifier.fillMaxWidth()
                             .animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))
-                            .onGloballyPositioned { boundsMap[key] = it.boundsInRoot() }
                             .graphicsLayer {
                                 scaleX = cellScale
                                 scaleY = cellScale
                                 alpha = cellAlpha
                             }
+                            .onGloballyPositioned { boundsMap[key] = it.boundsInRoot(); coordsMap[key] = it }
                             .then(
                                 when {
                                     isLongPressed && !isDraggingOut -> Modifier
@@ -271,7 +273,7 @@ fun LauncherGrid(
                                             0 -> {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 longPressedKey = key
-                                                dragOutPos = startOrigin + down.position
+                                                dragOutPos = coordsMap[key]?.takeIf { it.isAttached }?.localToRoot(down.position) ?: (startOrigin + down.position)
                                                 var moved = false
                                                 var completed = false
                                                 try {
@@ -279,7 +281,7 @@ fun LauncherGrid(
                                                         val ev = awaitPointerEvent()
                                                         val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                                                         c.consume()
-                                                        dragOutPos = startOrigin + c.position
+                                                        dragOutPos = coordsMap[key]?.takeIf { it.isAttached }?.localToRoot(c.position) ?: (startOrigin + c.position)
                                                         if (!moved && (c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                                                             moved = true
                                                             draggingOutKey = key
@@ -331,17 +333,17 @@ fun LauncherGrid(
                     )
                     val cellShape = RoundedCornerShape(16.dp)
                     androidx.compose.runtime.DisposableEffect(key) {
-                        onDispose { boundsMap.remove(key) }
+                        onDispose { boundsMap.remove(key); coordsMap.remove(key) }
                     }
                     Box(
                         Modifier.fillMaxWidth()
                             .animateItem(placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f))
-                            .onGloballyPositioned { boundsMap[key] = it.boundsInRoot() }
                             .graphicsLayer {
                                 scaleX = cellScale
                                 scaleY = cellScale
                                 alpha = cellAlpha
                             }
+                            .onGloballyPositioned { boundsMap[key] = it.boundsInRoot(); coordsMap[key] = it }
                             .then(
                                 when {
                                     isLongPressed && !isDraggingOut -> Modifier
@@ -380,7 +382,7 @@ fun LauncherGrid(
                                             0 -> {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 longPressedKey = key
-                                                dragOutPos = startOrigin + down.position
+                                                dragOutPos = coordsMap[key]?.takeIf { it.isAttached }?.localToRoot(down.position) ?: (startOrigin + down.position)
                                                 var moved = false
                                                 var completed = false
                                                 try {
@@ -388,7 +390,7 @@ fun LauncherGrid(
                                                         val ev = awaitPointerEvent()
                                                         val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                                                         c.consume()
-                                                        dragOutPos = startOrigin + c.position
+                                                        dragOutPos = coordsMap[key]?.takeIf { it.isAttached }?.localToRoot(c.position) ?: (startOrigin + c.position)
                                                         if (!moved && (c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                                                             moved = true
                                                             draggingOutKey = key
