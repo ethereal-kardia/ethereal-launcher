@@ -175,7 +175,7 @@ fun HomeGrid(
         val dragPositions = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
         // ドラッグ中のピクセル単位の指追従オフセット（離した時にグリッドへスナップ）
         val dragFree = remember { mutableStateMapOf<String, Offset>() }
-        LaunchedEffect(landscape) {
+        LaunchedEffect(landscape, layoutResetTick) {
             dragRects.clear(); dragLastCand.clear(); dragPositions.clear(); dragFree.clear(); wState.dragFreeW.clear()
             wState.draggingWidgetState.value = null; wState.resizingWidgetState.value = null; dragOverTrash = false
         }
