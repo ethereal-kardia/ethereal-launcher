@@ -226,7 +226,7 @@ fun HomeDock(
     var dockRoot by remember { mutableStateOf(Offset.Zero) }
     var dockSize by remember { mutableStateOf(IntSize.Zero) }
     var dockRect by remember { mutableStateOf(Rect.Zero) }
-    val cellPx = (iconDp + 16) * density
+    val cellPxLatest by rememberUpdatedState((iconDp + 16) * density)
     val outMargin = 10f * density
 
     val shape = RoundedCornerShape(24.dp)
@@ -260,7 +260,7 @@ fun HomeDock(
                         else -> down.position.x <= edgePx
                     }
                     val curSlots = slotsLatest
-                    val hitHalf = cellPx * 0.55f
+                    val hitHalf = cellPxLatest * 0.55f
                     val hitSlot = if (onResizeEdge) null else slotBounds.entries.firstOrNull { (idx, b) ->
                         val k = curSlots.getOrNull(idx) ?: return@firstOrNull false
                         if (k !in appsByKeyLatest) return@firstOrNull false
@@ -269,6 +269,8 @@ fun HomeDock(
                     }?.key
                     val hitKey = hitSlot?.let { curSlots.getOrNull(it) }
                     pressedSlot = hitSlot
+                    var pullActive = false
+                    var drawerOpened = false
                     try {
                         val lp = if (onResizeEdge) null else awaitLongPressOrCancellation(down.id)
                         if (lp != null && hitSlot != null && hitKey != null) {
@@ -382,26 +384,22 @@ fun HomeDock(
                                     if (totalY < -8f * density) {
                                         val pr = (-totalY / (screenH * 0.30f)).coerceIn(0f, 1f)
                                         if (kotlin.math.abs(pr - pullLast) > 0.02f) {
-                                            pullLast = pr
-                                            drawerPullCb.value(pr)
+                                            pullLast = pr; pullActive = true; drawerPullCb.value(pr)
                                         }
                                     }
                                 }
                             }
                             if (totalY < -60f * density) {
-                                openDrawerCb.value()
+                                drawerOpened = true; openDrawerCb.value()
                             } else if (pullLast > 0f) {
-                                drawerPullCb.value(0f)
+                                pullActive = false; drawerPullCb.value(0f)
                             } else if (hitKey != null && totalMove < 16f * density) {
                                 appsByKeyLatest[hitKey]?.let(launchCb)
                             }
                         }
                     } finally {
-                        pressedSlot = null
-                        dragFromSlot = null
-                        hoverSlot = null
-                        dragOffset = Offset.Zero
-                        resizing = false
+                        if (pullActive && !drawerOpened) drawerPullCb.value(0f)
+                        pressedSlot = null; dragFromSlot = null; hoverSlot = null; dragOffset = Offset.Zero; resizing = false
                     }
                 }
             }
