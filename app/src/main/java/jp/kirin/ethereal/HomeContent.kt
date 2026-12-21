@@ -20,8 +20,10 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +53,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -105,6 +108,7 @@ fun HomeContent(
     clockVisible: Boolean,
     searchVisible: Boolean,
     navBarVisible: Boolean = false,
+    systemBarStyle: Int = SettingsStore.SYSTEM_BAR_LIGHT_ICONS,
     labelsVisible: Boolean,
     iconScale: Int,
     widgetPadding: Int,
@@ -142,6 +146,10 @@ fun HomeContent(
     val dockAutoThick = dockAutoThicknessDp(dockHorizontal, dockRows, dockIconDp, dockLabelsVisible)
     val dockEffThick = if (dockThickness > 0) dockThickness else dockAutoThick
     val dockInsetDp = dockEffThick + 12
+    val density = LocalDensity.current
+    val sysNavBottomDp = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val navBarHeightDp = maxOf(48.dp, sysNavBottomDp)
+    val extraNavPad = if (navBarVisible) (navBarHeightDp - sysNavBottomDp).coerceAtLeast(0.dp) else 0.dp
     val homeScroll = rememberScrollState()
     val haptic = LocalHapticFeedback.current
     val pinchScope = rememberCoroutineScope()
@@ -158,10 +166,10 @@ fun HomeContent(
         Modifier.fillMaxSize().statusBarsPadding()
             .then(
                 when (dockPos) {
-                    SettingsStore.DOCK_BOTTOM -> Modifier.padding(bottom = (dockInsetDp + if (navBarVisible) 52 else 0).dp)
-                    SettingsStore.DOCK_TOP -> Modifier.padding(top = dockInsetDp.dp, bottom = if (navBarVisible) 56.dp else 0.dp)
-                    SettingsStore.DOCK_LEFT -> Modifier.padding(start = dockInsetDp.dp, bottom = if (navBarVisible) 56.dp else 0.dp)
-                    else -> Modifier.padding(end = dockInsetDp.dp, bottom = if (navBarVisible) 56.dp else 0.dp)
+                    SettingsStore.DOCK_BOTTOM -> Modifier.padding(bottom = dockInsetDp.dp + extraNavPad)
+                    SettingsStore.DOCK_TOP -> Modifier.padding(top = dockInsetDp.dp, bottom = extraNavPad)
+                    SettingsStore.DOCK_LEFT -> Modifier.padding(start = dockInsetDp.dp, bottom = extraNavPad)
+                    else -> Modifier.padding(end = dockInsetDp.dp, bottom = extraNavPad)
                 }
             )
             .graphicsLayer {
@@ -387,9 +395,9 @@ fun HomeContent(
         else -> Alignment.CenterEnd
     }
     val dockEdgePadding = when (dockPos) {
-        SettingsStore.DOCK_BOTTOM -> Modifier.navigationBarsPadding()
+        SettingsStore.DOCK_BOTTOM -> Modifier.navigationBarsPadding().padding(bottom = extraNavPad)
         SettingsStore.DOCK_TOP -> Modifier.statusBarsPadding()
-        else -> Modifier.statusBarsPadding().navigationBarsPadding()
+        else -> Modifier.statusBarsPadding().navigationBarsPadding().padding(bottom = extraNavPad)
     }
     HomeDock(
         slots = dockSlots,
@@ -428,14 +436,13 @@ fun HomeContent(
             .padding(8.dp)
     )
     if (navBarVisible) {
-        val navBottomPad = if (dockPos == SettingsStore.DOCK_BOTTOM) (dockInsetDp + 8).dp else 8.dp
+        val darkNavIcons = SettingsStore.sanitizeSystemBarStyle(systemBarStyle) == SettingsStore.SYSTEM_BAR_DARK_ICONS
         HomeNavigationBar(
             ctx = ctx,
+            barHeight = navBarHeightDp,
+            darkIcons = darkNavIcons,
             onHomeFallback = { HomeOverviewBus.jumpRequest = 0 },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = navBottomPad)
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
     }

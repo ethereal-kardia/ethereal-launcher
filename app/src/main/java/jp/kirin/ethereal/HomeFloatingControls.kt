@@ -2,28 +2,26 @@ package jp.kirin.ethereal
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.CropSquare
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,10 +33,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -46,6 +50,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withTimeoutOrNull
@@ -161,13 +166,17 @@ internal fun MovableDrawerButton(
     }
 }
 
+private enum class NavBarGlyph { BACK, HOME, RECENTS }
+
 /**
- * ジェスチャー操作端末向けの3ボタンナビゲーションバー（戻る・ホーム・履歴）。
+ * Android 標準3ボタンナビゲーションバーと同位置・同寸法（全幅×48dp、3ボタン中心間隔128dp）のナビバー。
  * ScreenLockService の AccessibilityService グローバルアクションを実行する。
  */
 @Composable
 internal fun HomeNavigationBar(
     ctx: Context,
+    barHeight: Dp = 48.dp,
+    darkIcons: Boolean = false,
     onHomeFallback: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -175,58 +184,116 @@ internal fun HomeNavigationBar(
     fun notifyAccessibilityRequired() {
         Toast.makeText(ctx, "設定 > ユーザー補助 で「Ethereal 画面ロック」を有効にして", Toast.LENGTH_SHORT).show()
     }
-    Row(
+    Box(
         modifier = modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xCC12171C))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .fillMaxWidth()
+            .height(barHeight),
+        contentAlignment = Alignment.Center
     ) {
-        NavBarButton(
-            icon = Icons.AutoMirrored.Filled.ArrowBack,
-            description = "ナビ: 戻る",
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (!ScreenLockService.back()) notifyAccessibilityRequired()
-            }
-        )
-        NavBarButton(
-            icon = Icons.Default.Home,
-            description = "ナビ: ホーム",
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onHomeFallback()
-                if (!ScreenLockService.home()) notifyAccessibilityRequired()
-            }
-        )
-        NavBarButton(
-            icon = Icons.Default.CropSquare,
-            description = "ナビ: 履歴",
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (!ScreenLockService.recents()) notifyAccessibilityRequired()
-            }
-        )
+        Row(
+            modifier = Modifier
+                .widthIn(max = 384.dp)
+                .fillMaxWidth()
+                .fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NavBarButton(
+                glyph = NavBarGlyph.BACK,
+                darkIcons = darkIcons,
+                description = "ナビ: 戻る",
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (!ScreenLockService.back()) notifyAccessibilityRequired()
+                }
+            )
+            NavBarButton(
+                glyph = NavBarGlyph.HOME,
+                darkIcons = darkIcons,
+                description = "ナビ: ホーム",
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onHomeFallback()
+                    if (!ScreenLockService.home()) notifyAccessibilityRequired()
+                }
+            )
+            NavBarButton(
+                glyph = NavBarGlyph.RECENTS,
+                darkIcons = darkIcons,
+                description = "ナビ: 履歴",
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (!ScreenLockService.recents()) notifyAccessibilityRequired()
+                }
+            )
+        }
     }
 }
 
 @Composable
 private fun NavBarButton(
-    icon: ImageVector,
+    glyph: NavBarGlyph,
+    darkIcons: Boolean,
     description: String,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val iconColor = if (darkIcons) Color(0xD9000000) else Color.White
+    val shadowColor = if (darkIcons) Color.Transparent else Color(0x38000000)
     Box(
-        Modifier
-            .size(width = 56.dp, height = 36.dp)
-            .clip(RoundedCornerShape(18.dp))
+        modifier = modifier
             .clickable(onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(22.dp))
+        Canvas(Modifier.size(16.dp)) {
+            if (shadowColor != Color.Transparent) {
+                drawNavGlyph(glyph, shadowColor, Offset(0f, 1.dp.toPx()))
+            }
+            drawNavGlyph(glyph, iconColor, Offset.Zero)
+        }
+    }
+}
+
+/** AOSP 3ボタンナビバー実寸準拠の ◀ (14x16dp) / ● (16dp) / ■ (15dp角丸) を描画する */
+private fun DrawScope.drawNavGlyph(glyph: NavBarGlyph, color: Color, offset: Offset) {
+    when (glyph) {
+        NavBarGlyph.BACK -> {
+            val strokePx = 1.5.dp.toPx()
+            val inset = strokePx / 2f
+            val left = 1.dp.toPx() + inset + offset.x
+            val right = size.width - 1.dp.toPx() - inset + offset.x
+            val top = inset + offset.y
+            val bottom = size.height - inset + offset.y
+            val midY = (top + bottom) / 2f
+            val path = Path().apply {
+                moveTo(left, midY)
+                lineTo(right, top)
+                lineTo(right, bottom)
+                close()
+            }
+            drawPath(path, color = color, style = Fill)
+            drawPath(path, color = color, style = Stroke(width = strokePx, join = StrokeJoin.Round))
+        }
+        NavBarGlyph.HOME -> {
+            drawCircle(
+                color = color,
+                radius = size.minDimension / 2f,
+                center = center + offset
+            )
+        }
+        NavBarGlyph.RECENTS -> {
+            val side = 15.dp.toPx()
+            val pad = (size.minDimension - side) / 2f
+            val r = 2.dp.toPx()
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(pad + offset.x, pad + offset.y),
+                size = Size(side, side),
+                cornerRadius = CornerRadius(r, r)
+            )
+        }
     }
 }
