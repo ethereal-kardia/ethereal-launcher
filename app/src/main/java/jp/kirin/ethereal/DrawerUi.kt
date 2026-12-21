@@ -281,7 +281,7 @@ fun DrawerContent(
             ) {
                 items(recentApps, key = { "recent/" + it.component.flattenToString() }) { app ->
                     Box(Modifier.width(72.dp)) {
-                        AppCell(app, onLongPress, onLaunch = { AppRepository.launch(ctx, app, sourceView = hostView); onClose() }, scale = iconScale)
+                        AppCell(app, onLongPress, onLaunch = { AppRepository.launch(ctx, app, sourceView = hostView); onClose() }, showLabel = labelsVisible, scale = iconScale)
                     }
                 }
             }
@@ -294,14 +294,14 @@ fun DrawerContent(
             val gridState = rememberLazyGridState()
             val scope = rememberCoroutineScope()
             // 名前順のときだけ右端に五十音/ABCのインデックスを出す
-            val indexGroups = remember(orderedEntries, tokens, sortAlpha) {
+            val indexGroups = remember(orderedEntries, tokens, sortAlpha, itemCustom) {
                 buildDrawerIndexGroups(
                     ordered = orderedEntries,
                     sortAlpha = sortAlpha,
                     hasQuery = tokens.isNotEmpty(),
                     labelOf = {
                         when (it) {
-                            is GridItem.AppItem -> it.app.label
+                            is GridItem.AppItem -> itemCustom.displayName(it.app.component.flattenToString(), it.app.label)
                             is GridItem.FolderItem -> it.folder.name
                             is GridItem.ShortcutItem -> it.shortcut.label
                         }
