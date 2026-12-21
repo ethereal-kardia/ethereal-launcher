@@ -48,8 +48,21 @@ data class OverviewSnapshot(
     val landscape: Boolean = false,
     val currentPage: Int,
     val items: List<OverviewItem>,
-    val widgets: List<OverviewWidget>
+    val widgets: List<OverviewWidget>,
+    val rowsPerVPage: Int = 0
 )
+
+/** 指定行以降の縦ページにアイコン・フォルダ・ウィジェットが残っているか判定する純粋関数 */
+internal fun hasItemsInVerticalPageFrom(
+    minRow: Int,
+    sub: Int,
+    items: List<OverviewItem>,
+    widgets: List<OverviewWidget>
+): Boolean {
+    if (minRow <= 0 || sub <= 0) return false
+    val minSubRow = minRow * sub
+    return items.any { it.row >= minRow } || widgets.any { it.row + it.spanY > minSubRow }
+}
 
 /** HomeGrid が現在のレイアウトを書き出し、ホームメニュー(オーバービュー)が読む。ページ移動要求も逆流させる */
 object HomeOverviewBus {

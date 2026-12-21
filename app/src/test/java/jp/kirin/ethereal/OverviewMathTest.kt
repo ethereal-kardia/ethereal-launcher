@@ -1,6 +1,7 @@
 package jp.kirin.ethereal
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,5 +44,16 @@ class OverviewMathTest {
         assertEquals(0, overviewInitialScrollIndex(0, 5, hasInsertSlots = true))
         assertEquals(2, overviewInitialScrollIndex(1, 5, hasInsertSlots = true))
         assertEquals(8, overviewInitialScrollIndex(99, 5, hasInsertSlots = true))
+    }
+
+    @Test
+    fun hasItemsInVerticalPageFrom_detectsItemsAndWidgetsOnLastVerticalPage() {
+        val itemsP0 = listOf(OverviewItem("app:a", col = 0, row = 5))
+        val itemsP1 = listOf(OverviewItem("app:b", col = 0, row = 6))
+        val widgetP0 = listOf(OverviewWidget(col = 0, row = 16, spanX = 4, spanY = 8)) // bottom=24 (row 6)
+        val widgetP1 = listOf(OverviewWidget(col = 0, row = 24, spanX = 4, spanY = 4)) // bottom=28 (>24)
+        assertFalse(hasItemsInVerticalPageFrom(minRow = 6, sub = 4, items = itemsP0, widgets = widgetP0))
+        assertTrue(hasItemsInVerticalPageFrom(minRow = 6, sub = 4, items = itemsP1, widgets = emptyList()))
+        assertTrue(hasItemsInVerticalPageFrom(minRow = 6, sub = 4, items = emptyList(), widgets = widgetP1))
     }
 }

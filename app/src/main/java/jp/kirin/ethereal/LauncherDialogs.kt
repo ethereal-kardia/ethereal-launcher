@@ -158,10 +158,25 @@ internal fun LauncherDialogs(
         val snap = HomeOverviewBus.snapshot
         if (snap != null && snap.landscape == settings.landscape) {
             val subCols = snap.columns * snap.sub
-            return snap.items.any { it.col / snap.columns == last } || snap.widgets.any { it.col / subCols >= last }
+            return snap.items.any { it.col / snap.columns >= last } || snap.widgets.any { it.col / subCols >= last }
         }
         val subCols = settings.columns * GRID_SUB
         return widgetManager.views().any { (widgetManager.gridRect(it.appWidgetId, settings.landscape)?.col ?: 0) / subCols >= last }
+    }
+
+    fun lastVerticalPageHasItems(): Boolean {
+        if (settings.homeVerticalPages <= 1) return false
+        val last = settings.homeVerticalPages - 1
+        val snap = HomeOverviewBus.snapshot
+        if (snap != null && snap.landscape == settings.landscape) {
+            val rpp = if (snap.rowsPerVPage > 0) snap.rowsPerVPage else settings.gridRows.coerceAtLeast(1)
+            return hasItemsInVerticalPageFrom(last * rpp, snap.sub, snap.items, snap.widgets)
+        }
+        val minSubRow = last * settings.gridRows.coerceAtLeast(1) * GRID_SUB
+        return widgetManager.views().any {
+            val r = widgetManager.gridRect(it.appWidgetId, settings.landscape)
+            r != null && (r.row + r.spanY) > minSubRow
+        }
     }
 
     if (homeMenuOpen) {
@@ -210,8 +225,12 @@ internal fun LauncherDialogs(
             },
             onRemoveVerticalPage = {
                 if (settings.homeVerticalPages > 1) {
-                    settings.updateHomeVerticalPages(settings.homeVerticalPages - 1)
-                    android.widget.Toast.makeText(activity, "最後の縦ページを削除した", android.widget.Toast.LENGTH_SHORT).show()
+                    if (lastVerticalPageHasItems()) {
+                        android.widget.Toast.makeText(activity, "最後の縦ページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        settings.updateHomeVerticalPages(settings.homeVerticalPages - 1)
+                        android.widget.Toast.makeText(activity, "最後の縦ページを削除した", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
                 homeMenuOpen = false
             },
@@ -331,7 +350,13 @@ internal fun LauncherDialogs(
                     settings.updateHomePages(it)
                 }
             },
-            onHomeVerticalPagesChange = { settings.updateHomeVerticalPages(it) },
+            onHomeVerticalPagesChange = {
+                if (it < settings.homeVerticalPages && lastVerticalPageHasItems()) {
+                    android.widget.Toast.makeText(activity, "最後の縦ページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    settings.updateHomeVerticalPages(it)
+                }
+            },
             onDockRowsChange = { settings.updateDockRows(it) },
             onDockSlotsChange = { settings.updateDockSlots(it) },
             onDockThicknessReset = { settings.resetDockThickness() },

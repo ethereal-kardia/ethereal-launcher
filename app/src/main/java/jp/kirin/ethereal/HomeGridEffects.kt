@@ -243,7 +243,7 @@ internal fun HomeGridEffects(
     // ピンチインのページ俯瞰（オーバービュー）用に現在のレイアウトを書き出す
     val snapshotSig = placements.joinToString(",") { it.second + ":" + it.third[0] + "," + it.third[1] } +
         "|" + effective.values.joinToString(";") { "${it.col},${it.row},${it.spanX},${it.spanY}" } +
-        "|" + landscape + "|" + pageCount + "|" + columns + "|" + rowsMin + "|" + sub
+        "|" + landscape + "|" + pageCount + "|" + columns + "|" + rowsMin + "|" + metrics.rowsPerVPage + "|" + sub
     LaunchedEffect(snapshotSig, currentPage) {
         HomeOverviewBus.snapshot = OverviewSnapshot(
             pageCount = pageCount,
@@ -253,7 +253,8 @@ internal fun HomeGridEffects(
             landscape = landscape,
             currentPage = currentPage,
             items = placements.map { OverviewItem(it.second, it.third[0], it.third[1]) },
-            widgets = effective.values.map { OverviewWidget(it.col, it.row, it.spanX, it.spanY) }
+            widgets = effective.values.map { OverviewWidget(it.col, it.row, it.spanX, it.spanY) },
+            rowsPerVPage = metrics.rowsPerVPage
         )
     }
     // オーバービューでページをタップされたらそのページへスライド
