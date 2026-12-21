@@ -319,20 +319,17 @@ fun EtherealApp(
                 folderTick++
             },
             onAddToDock = { key, pos ->
-                // Drag home icon to dock → remove from home and place in the target slot (no auto-align)
-                Favorites.setFavorite(activity, key, false)
-                FolderStore.removeKeyFromAll(activity, "home", key)
                 val b = dockBounds
-                if (b != null) {
+                val placed = if (b != null) {
                     val slotIdx = dockSlotAtPoint(pos, b, dockIsHorizontal(activeDockPos), settings.dockRows, settings.dockSlots)
                     DockStore.placeAt(activity, key, slotIdx, totalDockSlots)
+                } else { DockStore.setInDock(activity, key, true); true }
+                if (!placed) {
+                    android.widget.Toast.makeText(activity, "ドックがいっぱいです", android.widget.Toast.LENGTH_SHORT).show()
                 } else {
-                    DockStore.setInDock(activity, key, true)
+                    Favorites.setFavorite(activity, key, false); FolderStore.removeKeyFromAll(activity, "home", key)
+                    HomeLayoutStore.clearBoth(activity, "app:$key"); dockTick++; favTick++; folderTick++
                 }
-                HomeLayoutStore.clearBoth(activity, "app:$key")
-                dockTick++
-                favTick++
-                folderTick++
             },
             clockVisible = settings.clockVisible,
             searchVisible = settings.searchVisible,
@@ -448,9 +445,9 @@ fun EtherealApp(
                 val b = dockBounds
                 if (b != null && b.contains(pos)) {
                     val slotIdx = dockSlotAtPoint(pos, b, dockIsHorizontal(activeDockPos), settings.dockRows, settings.dockSlots)
-                    DockStore.placeAt(activity, key, slotIdx, totalDockSlots)
-                    dockTick++
-                    closeDrawerReset()
+                    if (!DockStore.placeAt(activity, key, slotIdx, totalDockSlots)) {
+                        android.widget.Toast.makeText(activity, "ドックがいっぱいです", android.widget.Toast.LENGTH_SHORT).show()
+                    } else { dockTick++; closeDrawerReset() }
                 } else {
                     Favorites.setFavorite(activity, key, true)
                     FolderStore.removeKeyFromAll(activity, "home", key)

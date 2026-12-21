@@ -132,10 +132,14 @@ object DockStore {
             .apply()
     }
 
-    fun placeAt(ctx: Context, key: String, slotIndex: Int, totalSlots: Int) {
+    /** 指定スロットまたは最近傍の空きスロットへ配置する。満杯で配置できなかった場合は false を返す */
+    fun placeAt(ctx: Context, key: String, slotIndex: Int, totalSlots: Int): Boolean {
+        val clean = sanitizeStoreKey(key)?.takeIf { it != EMPTY_SLOT_TOKEN } ?: return false
         val cur = slots(ctx, totalSlots)
-        val next = placeKeyInSlots(cur, key, slotIndex, totalSlots)
+        val next = placeKeyInSlots(cur, clean, slotIndex, totalSlots)
+        if (clean !in next.take(totalSlots.coerceAtLeast(1))) return false
         setSlots(ctx, next)
+        return true
     }
 
     fun moveSlot(ctx: Context, fromSlot: Int, toSlot: Int, totalSlots: Int) {

@@ -73,6 +73,11 @@ class DockMathTest {
         assertTrue(near[2] == "c" || near[4] == "c")
         // 既に存在するキーを別スロットへ移すと元スロットが空きになる
         assertEquals(listOf(null, "a", null, "b", null), placeKeyInSlots(initial, "a", 1, 5))
+        // 満杯のときは元の配置を壊さず新規キーを含まない
+        val full = listOf("a", "b", "c")
+        val fullRes = placeKeyInSlots(full, "d", 1, 3)
+        assertEquals(full, fullRes)
+        assertTrue("d" !in fullRes)
     }
 
     @Test

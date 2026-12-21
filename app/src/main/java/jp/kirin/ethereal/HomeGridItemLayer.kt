@@ -337,9 +337,8 @@ internal fun HomeGridItemLayer(
                                 dragPositions.remove(itemKey)
                                 onLong()
                             } else if (droppedOnDock) {
-                                // ドックの上にドロップ→ホームから外してドックへ追加
+                                // ドック満杯時に座標が消えないよう、ホームからの削除と座標クリアはドック追加成功後に呼び出し側で行う
                                 dragPositions.remove(itemKey)
-                                HomeLayoutStore.clearBoth(ctx, itemKey)
                                 onAddToDockState.value((curItemEnd as GridItem.AppItem).app.component.flattenToString(), Offset(lastFingerX, lastFingerY))
                             } else if (droppedOnTrash) {
                                 // ゴミ箱へドロップ→ホームから外す（Nova風）
