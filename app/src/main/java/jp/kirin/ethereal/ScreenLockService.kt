@@ -18,12 +18,12 @@ class ScreenLockService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        instance = null
+        if (instance === this) instance = null
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        instance = null
+        if (instance === this) instance = null
         super.onDestroy()
     }
 
@@ -35,22 +35,25 @@ class ScreenLockService : AccessibilityService() {
         /** アクセシビリティサービスが有効になっているか */
         fun isEnabled(): Boolean = instance != null
 
+        private fun runGlobalAction(action: Int): Boolean =
+            runCatching { instance?.performGlobalAction(action) ?: false }.getOrDefault(false)
+
         /** 画面をオフにする。サービス未設定なら false */
-        fun lock(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) ?: false
+        fun lock(): Boolean = runGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
 
         /** 戻る操作を実行する。サービス未設定なら false */
-        fun back(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_BACK) ?: false
+        fun back(): Boolean = runGlobalAction(GLOBAL_ACTION_BACK)
 
         /** ホーム操作を実行する。サービス未設定なら false */
-        fun home(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
+        fun home(): Boolean = runGlobalAction(GLOBAL_ACTION_HOME)
 
         /** 最近使ったアプリ（履歴）を開く。サービス未設定なら false */
-        fun recents(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_RECENTS) ?: false
+        fun recents(): Boolean = runGlobalAction(GLOBAL_ACTION_RECENTS)
 
         /** 通知パネル（通知シェード）を開く。サービス未設定なら false */
-        fun openNotifications(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) ?: false
+        fun openNotifications(): Boolean = runGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
 
         /** クイック設定（コントロールセンター）を開く。サービス未設定なら false */
-        fun openQuickSettings(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS) ?: false
+        fun openQuickSettings(): Boolean = runGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
     }
 }

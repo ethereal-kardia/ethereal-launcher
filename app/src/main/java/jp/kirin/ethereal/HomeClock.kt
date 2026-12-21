@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.text.format.DateFormat
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Column
@@ -53,8 +54,10 @@ internal fun HomeClock(
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_SCREEN_ON)
         }
-        runCatching { ctx.registerReceiver(receiver, filter) }
+        runCatching { ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
         onDispose { runCatching { ctx.unregisterReceiver(receiver) } }
     }
     Column(modifier.combinedClickable(onClick = { openClockApp(ctx) }, onLongClick = onHideClock)) {
