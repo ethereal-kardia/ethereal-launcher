@@ -299,6 +299,17 @@ class WidgetHostManager(private val context: Context) {
         prefs.edit().putString(gridKey(id, landscape), "u,${g.col},${g.row},${g.spanX},${g.spanY}").apply()
     }
 
+    /** 指定位置(insertAtPage)に横ページを挿入するため、それ以降のウィジェット列を1ページ分右へシフトする */
+    fun insertHorizontalPage(insertAtPage: Int, columns: Int, landscape: Boolean) {
+        if (columns <= 0 || insertAtPage < 0) return
+        val allIds = (ids + pendingRestoreIds).distinct()
+        allIds.forEach { id ->
+            val g = gridRect(id, landscape) ?: return@forEach
+            val shifted = shiftWidgetColForInsertedPage(g, insertAtPage, columns, GRID_SUB)
+            if (shifted != g) setGridRect(id, shifted, landscape)
+        }
+    }
+
     /** 提供元の最小サイズ(dp) */
     fun infoMinSizeDp(id: Int): Pair<Int, Int> {
         val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return Pair(100, 100)
@@ -397,6 +408,19 @@ class WidgetHostManager(private val context: Context) {
     private fun save() {
         prefs.edit().putString("ids", mergePersistedWidgetIds(ids, pendingRestoreIds)).apply()
     }
+}
+
+/** 横ページ挿入位置(insertAtPage)以降のウィジェット列を1ページ分右へずらす純粋関数 */
+internal fun shiftWidgetColForInsertedPage(
+    g: WidgetGrid,
+    insertAtPage: Int,
+    columns: Int,
+    sub: Int = GRID_SUB
+): WidgetGrid {
+    if (columns <= 0 || sub <= 0 || insertAtPage < 0) return g
+    val pageSubCols = columns * sub
+    val threshold = insertAtPage * pageSubCols
+    return if (g.col >= threshold) g.copy(col = g.col + pageSubCols) else g
 }
 
 /** 復元済みIDと再試行待ちIDを重複なく結合して永続化文字列を作る純粋関数 */

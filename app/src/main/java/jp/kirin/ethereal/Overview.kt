@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,12 +67,36 @@ private fun MiniOverviewIcon(app: AppEntry, modifier: Modifier = Modifier, size:
     }
 }
 
+@Composable
+private fun OverviewInsertSlot(insertAt: Int, thumbH: Float, onClick: () -> Unit) {
+    Box(
+        Modifier.size(30.dp, thumbH.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF1B2329).copy(alpha = 0.65f))
+            .border(1.dp, Color(0xFF3FB8C9).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            Icons.Default.Add,
+            contentDescription = "${insertAt + 1}ページ目に追加",
+            tint = Color(0xFF7FE3EE),
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
 /**
  * ページサムネイルの横並び。アイコン配置とウィジェット矩形を縮小して描き、
- * タップでそのページへ移動する（Nova のピンチインオーバービュー風）。
+ * タップでそのページへ移動、前後・間の「＋」タップで好きな位置に新ページを挿入する。
  */
 @Composable
-fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> Unit) {
+fun HomeOverviewStrip(
+    appsByKey: Map<String, AppEntry>,
+    onSelectPage: (Int) -> Unit,
+    canAddPage: Boolean = false,
+    onInsertPage: ((Int) -> Unit)? = null
+) {
     val snap = HomeOverviewBus.snapshot ?: return
     val (thumbW, thumbH) = overviewThumbSize(snap.landscape)
     val cols = snap.columns.coerceAtLeast(1)
@@ -79,88 +106,106 @@ fun HomeOverviewStrip(appsByKey: Map<String, AppEntry>, onSelectPage: (Int) -> U
     val totalSubRows = rows * sub
     val widgetsByPage = remember(snap.widgets, totalSubCols) { snap.widgets.groupBy { it.col / totalSubCols } }
     val itemsByPage = remember(snap.items, cols) { snap.items.groupBy { it.col / cols } }
-    val initialIdx = overviewInitialScrollIndex(snap.currentPage, snap.pageCount)
+    val showInsert = canAddPage && onInsertPage != null
+    val initialIdx = overviewInitialScrollIndex(snap.currentPage, snap.pageCount, showInsert)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIdx)
-    LaunchedEffect(snap.currentPage, snap.pageCount) {
-        listState.scrollToItem(overviewInitialScrollIndex(snap.currentPage, snap.pageCount))
+    LaunchedEffect(snap.currentPage, snap.pageCount, showInsert) {
+        listState.scrollToItem(overviewInitialScrollIndex(snap.currentPage, snap.pageCount, showInsert))
     }
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(snap.pageCount, key = { it }) { p ->
-            val sel = p == snap.currentPage
-            val pageWidgets = widgetsByPage[p].orEmpty()
-            val pageItems = itemsByPage[p].orEmpty()
-            Box(
-                Modifier.size(thumbW.dp, thumbH.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF1B2329))
-                    .border(1.5.dp, if (sel) Color(0xFF3FB8C9) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                    .clickable { onSelectPage(p) }
-            ) {
-                if (pageWidgets.isEmpty() && pageItems.isEmpty()) {
-                    Text(
-                        "空",
-                        color = Color.White.copy(alpha = 0.25f),
-                        fontSize = 11.sp,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                // ウィジェットは半透明の矩形で表現
-                pageWidgets.forEach { wg ->
-                    val pg = wg.col / totalSubCols
-                    val x = ((wg.col - pg * totalSubCols) * thumbW / totalSubCols).dp
-                    val y = (wg.row * thumbH / totalSubRows).dp
-                    val ww = (wg.spanX * thumbW / totalSubCols).coerceAtLeast(4f).dp
-                    val wh = (wg.spanY * thumbH / totalSubRows).coerceAtLeast(4f).dp
-                    Box(
-                        Modifier.offset(x, y).size(ww, wh)
-                            .background(Color.White.copy(alpha = 0.13f), RoundedCornerShape(4.dp))
-                    )
-                }
-                // アイコンをセル位置どおりに縮小配置
-                pageItems.forEach { it ->
-                    val c = it.col % cols
-                    val r = it.row.coerceIn(0, rows - 1)
-                    val iw = overviewIconSize(thumbW, thumbH, cols, rows)
-                    val x = (c * thumbW / cols + (thumbW / cols - iw) / 2f).dp
-                    val y = (r * thumbH / rows + (thumbH / rows - iw) / 2f).dp
-                    if (it.key.startsWith("folder:") || it.key.startsWith("dfolder:") || it.key.startsWith("shortcut:")) {
-                        Box(
-                            Modifier.offset(x, y).size(iw.dp)
-                                .background(Color(0xFF3FB8C9).copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+        if (showInsert) {
+            item(key = "add_0") {
+                OverviewInsertSlot(insertAt = 0, thumbH = thumbH) { onInsertPage(0) }
+            }
+        }
+        for (p in 0 until snap.pageCount) {
+            item(key = "page_$p") {
+                val sel = p == snap.currentPage
+                val pageWidgets = widgetsByPage[p].orEmpty()
+                val pageItems = itemsByPage[p].orEmpty()
+                Box(
+                    Modifier.size(thumbW.dp, thumbH.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF1B2329))
+                        .border(1.5.dp, if (sel) Color(0xFF3FB8C9) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                        .clickable { onSelectPage(p) }
+                ) {
+                    if (pageWidgets.isEmpty() && pageItems.isEmpty()) {
+                        Text(
+                            "空",
+                            color = Color.White.copy(alpha = 0.25f),
+                            fontSize = 11.sp,
+                            modifier = Modifier.align(Alignment.Center)
                         )
-                    } else {
-                        val app = appsByKey[it.key.removePrefix("app:")]
-                        if (app != null) {
-                            MiniOverviewIcon(app, Modifier.offset(x, y), iw.dp)
-                        } else {
+                    }
+                    // ウィジェットは半透明の矩形で表現
+                    pageWidgets.forEach { wg ->
+                        val pg = wg.col / totalSubCols
+                        val x = ((wg.col - pg * totalSubCols) * thumbW / totalSubCols).dp
+                        val y = (wg.row * thumbH / totalSubRows).dp
+                        val ww = (wg.spanX * thumbW / totalSubCols).coerceAtLeast(4f).dp
+                        val wh = (wg.spanY * thumbH / totalSubRows).coerceAtLeast(4f).dp
+                        Box(
+                            Modifier.offset(x, y).size(ww, wh)
+                                .background(Color.White.copy(alpha = 0.13f), RoundedCornerShape(4.dp))
+                        )
+                    }
+                    // アイコンをセル位置どおりに縮小配置
+                    pageItems.forEach { it ->
+                        val c = it.col % cols
+                        val r = it.row.coerceIn(0, rows - 1)
+                        val iw = overviewIconSize(thumbW, thumbH, cols, rows)
+                        val x = (c * thumbW / cols + (thumbW / cols - iw) / 2f).dp
+                        val y = (r * thumbH / rows + (thumbH / rows - iw) / 2f).dp
+                        if (it.key.startsWith("folder:") || it.key.startsWith("dfolder:") || it.key.startsWith("shortcut:")) {
                             Box(
                                 Modifier.offset(x, y).size(iw.dp)
-                                    .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
+                                    .background(Color(0xFF3FB8C9).copy(alpha = 0.45f), RoundedCornerShape(4.dp))
                             )
+                        } else {
+                            val app = appsByKey[it.key.removePrefix("app:")]
+                            if (app != null) {
+                                MiniOverviewIcon(app, Modifier.offset(x, y), iw.dp)
+                            } else {
+                                Box(
+                                    Modifier.offset(x, y).size(iw.dp)
+                                        .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
+                                )
+                            }
                         }
                     }
+                    Text(
+                        "${p + 1}",
+                        color = if (sel) Color(0xFF7FE3EE) else Color.White.copy(alpha = 0.55f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp)
+                    )
                 }
-                Text(
-                    "${p + 1}",
-                    color = if (sel) Color(0xFF7FE3EE) else Color.White.copy(alpha = 0.55f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp)
-                )
+            }
+            if (showInsert) {
+                item(key = "add_${p + 1}") {
+                    OverviewInsertSlot(insertAt = p + 1, thumbH = thumbH) { onInsertPage(p + 1) }
+                }
             }
         }
     }
 }
 
 /** オーバービューを開いたときに現在ページが見えやすい開始インデックスを返す純粋関数 */
-internal fun overviewInitialScrollIndex(currentPage: Int, pageCount: Int): Int {
+internal fun overviewInitialScrollIndex(currentPage: Int, pageCount: Int, hasInsertSlots: Boolean = false): Int {
     if (pageCount <= 1) return 0
-    return (currentPage.coerceIn(0, pageCount - 1) - 1).coerceAtLeast(0)
+    val clamped = currentPage.coerceIn(0, pageCount - 1)
+    return if (hasInsertSlots) {
+        (clamped * 2).coerceAtLeast(0)
+    } else {
+        (clamped - 1).coerceAtLeast(0)
+    }
 }
 
 /** 画面の向きに応じたオーバービューサムネイル寸法(dp)を返す純粋関数 */

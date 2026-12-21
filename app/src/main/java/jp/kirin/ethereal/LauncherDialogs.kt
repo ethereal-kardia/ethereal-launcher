@@ -190,20 +190,13 @@ internal fun LauncherDialogs(
             homePages = settings.homePages,
             homeVerticalPages = settings.homeVerticalPages,
             maxHomePages = SettingsStore.MAX_HOME_PAGES,
-            onAddHomePage = {
-                if (settings.homePages < SettingsStore.MAX_HOME_PAGES) {
-                    settings.updateHomePages(settings.homePages + 1)
-                    android.widget.Toast.makeText(activity, "横ページを追加した (${settings.homePages}/${SettingsStore.MAX_HOME_PAGES})", android.widget.Toast.LENGTH_SHORT).show()
-                }
-                homeMenuOpen = false
-            },
             onRemoveHomePage = {
                 if (settings.homePages > 1) {
                     if (lastPageHasItems()) {
                         android.widget.Toast.makeText(activity, "最後のページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
                     } else {
                         settings.updateHomePages(settings.homePages - 1)
-                        android.widget.Toast.makeText(activity, "最後の横ページを削除した (${settings.homePages})", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(activity, "最後の横ページを削除した", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
                 homeMenuOpen = false
@@ -211,14 +204,14 @@ internal fun LauncherDialogs(
             onAddVerticalPage = {
                 if (settings.homeVerticalPages < SettingsStore.MAX_HOME_PAGES) {
                     settings.updateHomeVerticalPages(settings.homeVerticalPages + 1)
-                    android.widget.Toast.makeText(activity, "縦ページを追加した (${settings.homeVerticalPages}/${SettingsStore.MAX_HOME_PAGES})", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(activity, "縦ページを追加した", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 homeMenuOpen = false
             },
             onRemoveVerticalPage = {
                 if (settings.homeVerticalPages > 1) {
                     settings.updateHomeVerticalPages(settings.homeVerticalPages - 1)
-                    android.widget.Toast.makeText(activity, "最後の縦ページを削除した (${settings.homeVerticalPages})", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(activity, "最後の縦ページを削除した", android.widget.Toast.LENGTH_SHORT).show()
                 }
                 homeMenuOpen = false
             },
@@ -232,10 +225,33 @@ internal fun LauncherDialogs(
                 updateMsg = null
             },
             overview = {
-                HomeOverviewStrip(appsByKey = appsByKey, onSelectPage = { p ->
-                    homeMenuOpen = false
-                    HomeOverviewBus.jumpRequest = p
-                })
+                HomeOverviewStrip(
+                    appsByKey = appsByKey,
+                    onSelectPage = { p ->
+                        homeMenuOpen = false
+                        HomeOverviewBus.jumpRequest = p
+                    },
+                    canAddPage = settings.homePages < SettingsStore.MAX_HOME_PAGES,
+                    onInsertPage = { insertAt ->
+                        if (settings.homePages < SettingsStore.MAX_HOME_PAGES) {
+                            val clamped = insertAt.coerceIn(0, settings.homePages)
+                            if (clamped < settings.homePages) {
+                                val snapItems = HomeOverviewBus.snapshot
+                                    ?.takeIf { it.landscape == settings.landscape }
+                                    ?.items.orEmpty()
+                                HomeLayoutStore.insertHorizontalPage(
+                                    activity, clamped, settings.columns, settings.landscape, snapItems
+                                )
+                                widgetManager.insertHorizontalPage(clamped, settings.columns, settings.landscape)
+                                favTick++
+                            }
+                            HomeOverviewBus.jumpRequest = clamped
+                            settings.updateHomePages(settings.homePages + 1)
+                            android.widget.Toast.makeText(activity, "${clamped + 1}ページ目を追加した", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        homeMenuOpen = false
+                    }
+                )
             },
             onDismiss = { homeMenuOpen = false }
         )

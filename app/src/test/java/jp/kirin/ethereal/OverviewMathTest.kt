@@ -36,4 +36,12 @@ class OverviewMathTest {
         assertEquals(9, overviewInitialScrollIndex(10, 20))
         assertEquals(18, overviewInitialScrollIndex(99, 20))
     }
+
+    @Test
+    fun overviewInitialScrollIndex_accountsForInsertSlots() {
+        assertEquals(0, overviewInitialScrollIndex(0, 1, hasInsertSlots = true))
+        assertEquals(0, overviewInitialScrollIndex(0, 5, hasInsertSlots = true))
+        assertEquals(2, overviewInitialScrollIndex(1, 5, hasInsertSlots = true))
+        assertEquals(8, overviewInitialScrollIndex(99, 5, hasInsertSlots = true))
+    }
 }

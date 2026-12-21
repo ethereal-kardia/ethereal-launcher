@@ -177,11 +177,14 @@ internal fun HomeGridEffects(
     }
 
     var prevPageCount by remember { mutableStateOf(pageCount) }
-    // ページ追加直後は新しいページへスライドして見せる
+    // ページ追加直後は新しいページ（任意位置挿入時はその位置、末尾追加時は末尾）へスライドして見せる
     LaunchedEffect(pageCount, pageWpx) {
         if (pageCount > prevPageCount && pageWpx > 0f) {
+            val requested = HomeOverviewBus.jumpRequest
+            if (requested != null) HomeOverviewBus.jumpRequest = null
+            val targetPage = (requested ?: (pageCount - 1)).coerceIn(0, pageCount - 1)
             kotlinx.coroutines.delay(80)
-            hScroll.animateScrollTo(((pageCount - 1) * pageWpx).toInt().coerceIn(0, hScroll.maxValue))
+            hScroll.animateScrollTo((targetPage * pageWpx).toInt().coerceIn(0, hScroll.maxValue))
         }
         prevPageCount = pageCount
     }

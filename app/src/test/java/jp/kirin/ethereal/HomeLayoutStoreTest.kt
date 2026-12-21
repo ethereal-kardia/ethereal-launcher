@@ -44,4 +44,21 @@ class HomeLayoutStoreTest {
         assertNull(HomeLayoutStore.parsePosition("1,2,3"))
         assertNull(HomeLayoutStore.parsePosition("a,b"))
     }
+
+    @Test
+    fun shiftColForInsertedPage_shiftsOnlyPagesAtOrAfterInsertPoint() {
+        val columns = 4
+        // 先頭挿入: 全列が1ページ分右へ
+        assertEquals(4, HomeLayoutStore.shiftColForInsertedPage(0, 0, columns))
+        assertEquals(7, HomeLayoutStore.shiftColForInsertedPage(3, 0, columns))
+        assertEquals(8, HomeLayoutStore.shiftColForInsertedPage(4, 0, columns))
+        // 中間挿入: 挿入位置(index 1)以降のみ右へ
+        assertEquals(0, HomeLayoutStore.shiftColForInsertedPage(0, 1, columns))
+        assertEquals(3, HomeLayoutStore.shiftColForInsertedPage(3, 1, columns))
+        assertEquals(8, HomeLayoutStore.shiftColForInsertedPage(4, 1, columns))
+        assertEquals(11, HomeLayoutStore.shiftColForInsertedPage(7, 1, columns))
+        // 末尾挿入: 挿入位置(index 2)以降のみ右へ
+        assertEquals(7, HomeLayoutStore.shiftColForInsertedPage(7, 2, columns))
+        assertEquals(12, HomeLayoutStore.shiftColForInsertedPage(8, 2, columns))
+    }
 }

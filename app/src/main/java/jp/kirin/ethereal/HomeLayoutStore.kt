@@ -55,6 +55,47 @@ object HomeLayoutStore {
         ed.apply()
     }
 
+    /** 横ページ挿入位置(insertAtPage)以降のアイコン列を1ページ分右へずらす純粋関数 */
+    internal fun shiftColForInsertedPage(col: Int, insertAtPage: Int, columns: Int): Int {
+        if (columns <= 0 || insertAtPage < 0) return col
+        val threshold = insertAtPage * columns
+        return if (col >= threshold) col + columns else col
+    }
+
+    /**
+     * 指定位置(insertAtPage)に横ページを挿入するため、該当向きでそれ以降のアイコン列を右へ1ページ分シフトする。
+     * 未保存の自動配置アイコンが新しい空ページへ吸い込まれないよう、currentItems の該当アイテムも確定保存する。
+     */
+    fun insertHorizontalPage(
+        ctx: Context,
+        insertAtPage: Int,
+        columns: Int,
+        landscape: Boolean,
+        currentItems: List<OverviewItem> = emptyList()
+    ) {
+        if (columns <= 0 || insertAtPage < 0) return
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ed = prefs.edit()
+        val shiftedSavedKeys = HashSet<String>()
+        for ((k, v) in prefs.all) {
+            if (!isOrientationKey(k, landscape)) continue
+            val pos = parsePosition(v as? String) ?: continue
+            val newCol = shiftColForInsertedPage(pos.first, insertAtPage, columns)
+            if (newCol != pos.first) {
+                ed.putString(k, "$newCol,${pos.second}")
+            }
+            shiftedSavedKeys.add(k)
+        }
+        val threshold = insertAtPage * columns
+        currentItems.forEach { item ->
+            val pk = prefKey(item.key, landscape)
+            if (pk !in shiftedSavedKeys && item.col >= threshold) {
+                ed.putString(pk, "${item.col + columns},${item.row}")
+            }
+        }
+        ed.apply()
+    }
+
     /** 保存済みのアイコン配置をすべて消して自動整列に戻す */
     fun clearAll(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
