@@ -100,7 +100,6 @@ internal fun HomeGridPendingWidgetLayer(
                         .width((unitWdp * pend.spanX).dp)
                         .height((unitHdp * pend.spanY).dp)
                         .zIndex(20f)
-                        .onGloballyPositioned { pendingCoords = it }
                         .graphicsLayer {
                             scaleX = if (pendingDrag) 1.03f else 1f
                             scaleY = if (pendingDrag) 1.03f else 1f
@@ -138,9 +137,13 @@ internal fun HomeGridPendingWidgetLayer(
                             modifier = Modifier.fillMaxSize()
                         )
                     }
+                    androidx.compose.runtime.DisposableEffect(pendId) {
+                        onDispose { pendingCoords = null }
+                    }
                     // タッチはこのオーバーレイで受ける（ウィジェット本体には触れさせない）
                     Box(
                         Modifier.matchParentSize()
+                            .onGloballyPositioned { pendingCoords = it }
                             .border(
                                 3.dp,
                                 if (pConflict) Color(0xFFFF5252) else Color(0xFF7FE3EE),

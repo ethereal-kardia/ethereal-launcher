@@ -141,15 +141,18 @@ internal fun HomeGridEffects(
     fun placePendingCenter(pid: Int, resetDrag: Boolean = true) {
         val minDp = widgetManager.infoMinSizeDp(pid)
         val sx = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns) * sub
-        val sy = ceil(minDp.second / cellHdp).toInt().coerceIn(1, 8) * sub
+        val maxVRows = if (vPageCount > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage else 8
+        val sy = ceil(minDp.second / cellHdp).toInt().coerceIn(1, maxVRows.coerceAtLeast(1)) * sub
         val perPage = columns * sub
         val pg = if (pageCount > 1 && pageWpx > 0f) {
             (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
         } else 0
         val pageCol0 = pg * perPage
         val c = (pageCol0 + ((perPage - sx) / 2).coerceAtLeast(0)).coerceAtLeast(pageCol0)
-        val r = ((scrollState.value + viewportHpx / 2f) / unitHpx - sy / 2f)
-            .roundToInt().coerceAtLeast(0)
+        val rawR = ((scrollState.value + viewportHpx / 2f) / unitHpx - sy / 2f).roundToInt().coerceAtLeast(0)
+        val r = if (vPageCount > 1 && metrics.perVPageUnits > 0) {
+            clampWidgetColToPage(rawR, sy, metrics.perVPageUnits, vPageCount)
+        } else rawR
         pendingRect = WidgetGrid(c, r, sx, sy)
         if (resetDrag) {
             pendingFree = Offset.Zero
