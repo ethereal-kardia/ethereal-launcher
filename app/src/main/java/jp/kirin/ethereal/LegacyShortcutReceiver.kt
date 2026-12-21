@@ -22,13 +22,15 @@ class LegacyShortcutReceiver : BroadcastReceiver() {
     @Suppress("DEPRECATION")
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != ACTION_INSTALL_SHORTCUT) return
-        val targetIntent: Intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(Intent.EXTRA_SHORTCUT_INTENT, Intent::class.java)
-        } else {
-            intent.getParcelableExtra(Intent.EXTRA_SHORTCUT_INTENT)
-        } ?: return
+        val targetIntent: Intent = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_SHORTCUT_INTENT, Intent::class.java)
+            } else {
+                intent.getParcelableExtra(Intent.EXTRA_SHORTCUT_INTENT)
+            }
+        }.getOrNull() ?: return
 
-        val label = intent.getStringExtra(Intent.EXTRA_SHORTCUT_NAME)?.trim().orEmpty()
+        val label = runCatching { intent.getStringExtra(Intent.EXTRA_SHORTCUT_NAME) }.getOrNull()?.trim().orEmpty()
             .ifEmpty { targetIntent.data?.host ?: "ショートカット" }
         val intentUri = runCatching { targetIntent.toUri(Intent.URI_INTENT_SCHEME) }.getOrNull() ?: return
         val pkg = targetIntent.`package` ?: targetIntent.component?.packageName ?: "legacy"
@@ -39,11 +41,13 @@ class LegacyShortcutReceiver : BroadcastReceiver() {
         val shortcut = PinnedShortcut(packageName = pkg, shortcutId = "legacy-$id", label = label, intentUri = intentUri)
 
         // アイコンが同梱されていればローカル PNG として保存する
-        val bmp: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(Intent.EXTRA_SHORTCUT_ICON, Bitmap::class.java)
-        } else {
-            intent.getParcelableExtra(Intent.EXTRA_SHORTCUT_ICON)
-        } ?: runCatching {
+        val bmp: Bitmap? = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_SHORTCUT_ICON, Bitmap::class.java)
+            } else {
+                intent.getParcelableExtra(Intent.EXTRA_SHORTCUT_ICON)
+            }
+        }.getOrNull() ?: runCatching {
             val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 intent.getParcelableExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource::class.java)
             } else {

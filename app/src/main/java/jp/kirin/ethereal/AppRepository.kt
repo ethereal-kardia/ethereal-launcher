@@ -184,12 +184,13 @@ object AppRepository {
         // Sort all launchable apps (including self-app) by label
         val appEntries = (resolveInfos
             .map { ri ->
-                val label = ri.loadLabel(pm).toString()
-                val component = ComponentName(ri.activityInfo.packageName, ri.activityInfo.name)
+                val pkg = ri.activityInfo.packageName
+                val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg).ifBlank { pkg }
+                val component = ComponentName(pkg, ri.activityInfo.name)
                 val prev = old[component]
                 // 同じアプリなら前回の AppEntry（Drawable インスタンス）を使い回して再デコードを防ぐ
                 if (prev != null && prev.label == label) prev
-                else AppEntry(label, component, ri.loadIcon(pm))
+                else AppEntry(label, component, runCatching { ri.loadIcon(pm) }.getOrNull() ?: pm.defaultActivityIcon)
             } + drawerEntry + notifEntry + qsEntry)
             .sortedWith(compareBy(Collator.getInstance(Locale.JAPAN)) { it.label })
 
@@ -213,10 +214,11 @@ object AppRepository {
                     setting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
             }
             .map { ri ->
+                val pkg = ri.activityInfo.packageName
                 AppEntry(
-                    ri.loadLabel(pm).toString(),
-                    ComponentName(ri.activityInfo.packageName, ri.activityInfo.name),
-                    ri.loadIcon(pm)
+                    runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg).ifBlank { pkg },
+                    ComponentName(pkg, ri.activityInfo.name),
+                    runCatching { ri.loadIcon(pm) }.getOrNull() ?: pm.defaultActivityIcon
                 )
             }
             .sortedWith(compareBy(Collator.getInstance(Locale.JAPAN)) { it.label })
@@ -278,6 +280,7 @@ object AppRepository {
         if (isVirtualAction(entry)) return
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = android.net.Uri.fromParts("package", entry.component.packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         try {
             context.startActivity(intent)
@@ -291,6 +294,7 @@ object AppRepository {
         if (isVirtualAction(entry)) return
         val intent = Intent(Intent.ACTION_DELETE).apply {
             data = android.net.Uri.fromParts("package", entry.component.packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         try {
             context.startActivity(intent)
