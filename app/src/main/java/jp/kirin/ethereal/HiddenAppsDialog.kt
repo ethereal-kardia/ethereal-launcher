@@ -41,6 +41,7 @@ private fun HiddenAppRow(
     isDisabled: Boolean,
     hidden: Boolean,
     busy: Boolean,
+    manageable: Boolean = true,
     selecting: Boolean = false,
     selected: Boolean = false,
     onToggleSelect: () -> Unit = {},
@@ -53,12 +54,12 @@ private fun HiddenAppRow(
     }
     Row(
         Modifier.fillMaxWidth()
-            .then(if (selecting) Modifier.clickable { onToggleSelect() } else Modifier)
+            .then(if (selecting && manageable) Modifier.clickable { onToggleSelect() } else Modifier)
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (selecting) {
-            Checkbox(checked = selected, onCheckedChange = { onToggleSelect() }, colors = DarkCheckboxColors)
+            Checkbox(checked = selected, enabled = manageable, onCheckedChange = { if (manageable) onToggleSelect() }, colors = DarkCheckboxColors)
         }
         if (bmp != null) {
             Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(30.dp))
@@ -76,17 +77,19 @@ private fun HiddenAppRow(
             Text("無効", fontSize = 10.sp, color = DDanger, modifier = Modifier.padding(end = 4.dp))
         }
         if (!selecting) {
-            TextButton(
-                onClick = onSetEnabled,
-                enabled = !busy,
-                contentPadding = PaddingValues(horizontal = 6.dp),
-                modifier = Modifier.height(30.dp)
-            ) { Text(if (isDisabled) "有効化" else "無効化", color = DAccent, fontSize = 11.sp, maxLines = 1) }
-            TextButton(
-                onClick = onUninstall,
-                contentPadding = PaddingValues(horizontal = 6.dp),
-                modifier = Modifier.height(30.dp)
-            ) { Text("アンインストール", color = DDanger, fontSize = 11.sp, maxLines = 1) }
+            if (manageable) {
+                TextButton(
+                    onClick = onSetEnabled,
+                    enabled = !busy,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    modifier = Modifier.height(30.dp)
+                ) { Text(if (isDisabled) "有効化" else "無効化", color = DAccent, fontSize = 11.sp, maxLines = 1) }
+                TextButton(
+                    onClick = onUninstall,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    modifier = Modifier.height(30.dp)
+                ) { Text("アンインストール", color = DDanger, fontSize = 11.sp, maxLines = 1) }
+            }
             if (!isDisabled) {
                 Checkbox(checked = hidden, onCheckedChange = onToggleHidden, colors = DarkCheckboxColors)
             }
@@ -129,13 +132,20 @@ fun HiddenAppsDialog(
     // 無効化で先頭に項目が増えるとLazyColumnがキー維持でスクロールされ先頭が隠れる → 毎回先頭へ
     LaunchedEffect(tick) { if (tick > 0) listState.scrollToItem(0) }
 
+    // 自ランチャー自身と仮想アクションアイコンは誤って無効化・アンインストールできないよう保護する
+    fun canManagePackage(app: AppEntry): Boolean =
+        !AppRepository.isVirtualAction(app) && app.component.packageName != ctx.packageName
+
     // 無効化/有効化はIOスレッドで実行（Magiskの許可ダイアログ待ちでUIを止めない）
     val setEnabled: (AppEntry, Boolean) -> Unit = { app, enable ->
-        if (!busy) {
+        if (!busy && canManagePackage(app)) {
             busy = true
             scope.launch {
-                val ok = withContext(Dispatchers.IO) { AppAdmin.setEnabled(app.component.packageName, enable) }
-                busy = false
+                val ok = try {
+                    withContext(Dispatchers.IO) { AppAdmin.setEnabled(app.component.packageName, enable) }
+                } finally {
+                    busy = false
+                }
                 if (ok) {
                     val key = app.component.flattenToString()
                     // 無効化したら非表示フラグを落とす（復活時の二重管理を防ぐ）
@@ -157,42 +167,45 @@ fun HiddenAppsDialog(
     // 選択中のアプリに一括適用（無効化は有効アプリのみ、アンインストールは全選択対象）
     val batch: (Boolean) -> Unit = { disable ->
         val source = if (disable) filtered else (disabledFiltered + filtered)
-        val target = source.filter { selected.contains(it.component.flattenToString()) }
+        val target = source.filter { canManagePackage(it) && selected.contains(it.component.flattenToString()) }
         if (!busy && target.isNotEmpty()) {
             busy = true
             scope.launch {
                 var okCount = 0
                 var failCount = 0
                 val hiddenToDrop = mutableListOf<String>()
-                withContext(Dispatchers.IO) {
-                    for (a in target) {
-                        val pkg = a.component.packageName
-                        val ok = if (disable) {
-                            AppAdmin.setEnabled(pkg, false)
-                        } else {
-                            AppAdmin.uninstall(pkg)
-                        }
-                        if (ok) {
-                            okCount++
-                            if (disable) {
-                                val key = a.component.flattenToString()
-                                if (hiddenKeys.contains(key)) hiddenToDrop.add(key)
+                try {
+                    withContext(Dispatchers.IO) {
+                        for (a in target) {
+                            val pkg = a.component.packageName
+                            val ok = if (disable) {
+                                AppAdmin.setEnabled(pkg, false)
+                            } else {
+                                AppAdmin.uninstall(pkg)
                             }
-                        } else failCount++
+                            if (ok) {
+                                okCount++
+                                if (disable) {
+                                    val key = a.component.flattenToString()
+                                    if (hiddenKeys.contains(key)) hiddenToDrop.add(key)
+                                }
+                            } else failCount++
+                        }
                     }
+                    hiddenToDrop.forEach { onToggle(it, false) }
+                    selected = emptySet()
+                    selecting = false
+                    tick++
+                    onChanged()
+                    val verb = if (disable) "無効化" else "アンインストール"
+                    Toast.makeText(
+                        ctx,
+                        if (failCount == 0) "${okCount}件を${verb}した" else "${okCount}件を${verb}、${failCount}件はできなかった",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } finally {
+                    busy = false
                 }
-                hiddenToDrop.forEach { onToggle(it, false) }
-                busy = false
-                selected = emptySet()
-                selecting = false
-                tick++
-                onChanged()
-                val verb = if (disable) "無効化" else "アンインストール"
-                Toast.makeText(
-                    ctx,
-                    if (failCount == 0) "${okCount}件を${verb}した" else "${okCount}件を${verb}、${failCount}件はできなかった",
-                    Toast.LENGTH_SHORT
-                ).show()
             }
         }
     }
@@ -244,7 +257,7 @@ fun HiddenAppsDialog(
                 color = DDim, fontSize = 12.sp, modifier = Modifier.weight(1f)
             )
             if (selecting) {
-                val allKeys = (disabledFiltered + filtered).map { it.component.flattenToString() }.toSet()
+                val allKeys = (disabledFiltered + filtered).filter { canManagePackage(it) }.map { it.component.flattenToString() }.toSet()
                 TextButton(onClick = {
                     selected = if (allKeys.isNotEmpty() && selected.containsAll(allKeys)) emptySet() else allKeys
                 }) { Text(if (allKeys.isNotEmpty() && selected.containsAll(allKeys)) "全解除" else "すべて選択", color = DAccent, fontSize = 12.sp) }
@@ -313,11 +326,13 @@ fun HiddenAppsDialog(
             }
             items(filtered, key = { it.component.flattenToString() }) { app ->
                 val key = app.component.flattenToString()
+                val manageable = canManagePackage(app)
                 HiddenAppRow(
                     app = app,
                     isDisabled = false,
                     hidden = hiddenKeys.contains(key),
                     busy = busy,
+                    manageable = manageable,
                     selecting = selecting,
                     selected = selected.contains(key),
                     onToggleSelect = { selected = if (selected.contains(key)) selected - key else selected + key },
