@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -259,9 +260,10 @@ fun AppDialog(
     var editingCustom by remember(appKey) { mutableStateOf(false) }
     var nameInput by remember(appKey, displayLabel) { mutableStateOf(custom.customLabel(appKey) ?: "") }
     var modeInput by remember(appKey) { mutableIntStateOf(custom.labelMode(appKey)) }
+    val isVirtual = AppRepository.isVirtualAction(app)
     ScrimDialog(onDismiss = onDismiss) {
         Box(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(20.dp),
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(20.dp),
             contentAlignment = Alignment.Center
         ) {
         Surface(
@@ -358,8 +360,8 @@ fun AppDialog(
                     }
                     return@Column
                 }
-                val shortcuts by produceState(initialValue = emptyList<AppShortcut>(), app.component.packageName) {
-                    value = withContext(Dispatchers.IO) {
+                val shortcuts by produceState(initialValue = emptyList<AppShortcut>(), app.component.packageName, isVirtual) {
+                    value = if (isVirtual) emptyList() else withContext(Dispatchers.IO) {
                         ShortcutsHelper.shortcuts(ctx, app.component.packageName)
                     }
                 }
@@ -400,9 +402,13 @@ fun AppDialog(
                 AppDialogRow(Icons.Default.Home, if (isFavorite) "ホームから外す" else "ホームに追加", accent) { onToggleFavorite(); onDismiss() }
                 AppDialogRow(Icons.Default.Dock, if (inDock) "ドックから外す" else "ドックに追加", accent) { onToggleDock(); onDismiss() }
                 AppDialogRow(Icons.AutoMirrored.Filled.DriveFileMove, "${scopeLabel}のフォルダへ移動", accent) { onMoveFolder(); onDismiss() }
-                AppDialogRow(Icons.Default.Info, "アプリ情報", accent) { AppRepository.openAppInfo(ctx, app); onDismiss() }
+                if (!isVirtual) {
+                    AppDialogRow(Icons.Default.Info, "アプリ情報", accent) { AppRepository.openAppInfo(ctx, app); onDismiss() }
+                }
                 AppDialogRow(Icons.Default.VisibilityOff, "非表示にする", accent) { onHide(); onDismiss() }
-                AppDialogRow(Icons.Default.Delete, "アンインストール", Color(0xFFE57373)) { AppRepository.uninstall(ctx, app); onDismiss() }
+                if (!isVirtual) {
+                    AppDialogRow(Icons.Default.Delete, "アンインストール", Color(0xFFE57373)) { AppRepository.uninstall(ctx, app); onDismiss() }
+                }
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(end = 12.dp)) {
                     Text("閉じる", color = Color.White.copy(alpha = 0.7f))
                 }
