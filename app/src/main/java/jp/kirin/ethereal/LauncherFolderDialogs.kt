@@ -43,6 +43,7 @@ internal fun LauncherFolderDialogs(
                     FolderStore.setMembers(activity, sc, id, ordered)
                     if (ordered.isEmpty()) {
                         if (sc == "home") HomeLayoutStore.clearBoth(activity, "folder:$id")
+                        if (sc == "drawer") HomeLayoutStore.clearBoth(activity, "dfolder:$id")
                         openFolderRef = null
                     } else if (sc == "home") {
                         keys.forEach { Favorites.setFavorite(activity, it, true) }

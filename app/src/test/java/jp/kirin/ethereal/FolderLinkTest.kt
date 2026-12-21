@@ -13,4 +13,11 @@ class FolderLinkTest {
         assertEquals(emptySet<Long>(), FolderStore.parseLinkedIds(""))
         assertEquals(emptySet<Long>(), FolderStore.parseLinkedIds("   "))
     }
+
+    @Test
+    fun pruneLinkedIds_removesDeletedFolderIds() {
+        val folders = listOf(AppFolder(1L, "A", listOf("k1")), AppFolder(3L, "C", listOf("k2")))
+        assertEquals(setOf(1L, 3L), FolderStore.pruneLinkedIds(setOf(1L, 2L, 3L, 99L), folders))
+        assertEquals(emptySet<Long>(), FolderStore.pruneLinkedIds(setOf(2L), emptyList()))
+    }
 }

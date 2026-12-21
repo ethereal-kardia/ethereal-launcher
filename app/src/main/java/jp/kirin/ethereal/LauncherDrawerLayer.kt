@@ -66,8 +66,14 @@ internal fun rememberBackupLaunchers(
         }
     }
     return Pair(
-        { exportLauncher.launch("ethereal-backup.json") },
-        { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+        {
+            runCatching { exportLauncher.launch("ethereal-backup.json") }
+                .onFailure { onBackupMsg("ファイル選択画面を開けなかった") }
+        },
+        {
+            runCatching { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+                .onFailure { onBackupMsg("ファイル選択画面を開けなかった") }
+        }
     )
 }
 

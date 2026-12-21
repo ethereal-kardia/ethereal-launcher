@@ -26,6 +26,12 @@ object FolderStore {
     internal fun serializeLinkedIds(ids: Set<Long>): String =
         ids.filter { it >= 0L }.sorted().joinToString(",")
 
+    /** 実在するドロワーフォルダID集合だけを残して孤立リンクIDを除去する */
+    internal fun pruneLinkedIds(linkedIds: Set<Long>, existingFolders: List<AppFolder>): Set<Long> {
+        val valid = existingFolders.mapTo(HashSet()) { it.id }
+        return linkedIds.filterTo(HashSet()) { it in valid }
+    }
+
     /** ホームにリンク配置されているドロワーフォルダの ID 集合 */
     fun homeLinkedDrawerIds(ctx: Context): Set<Long> {
         val raw = runCatching {
@@ -65,8 +71,14 @@ object FolderStore {
             o.put("keys", JSONArray(f.keys))
             arr.put(o)
         }
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(scope, arr.toString()).apply()
+        val ed = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(scope, arr.toString())
+        if (scope == "drawer") {
+            val curLinked = homeLinkedDrawerIds(ctx)
+            val pruned = pruneLinkedIds(curLinked, folders)
+            if (pruned != curLinked) ed.putString(HOME_LINKED_DRAWER_KEY, serializeLinkedIds(pruned))
+        }
+        ed.apply()
     }
 
     internal fun applyCreate(cur: List<AppFolder>, name: String, keys: List<String>, nowMs: Long): Pair<List<AppFolder>, AppFolder> {
