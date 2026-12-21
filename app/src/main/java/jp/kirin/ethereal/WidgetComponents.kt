@@ -52,6 +52,7 @@ internal fun BoxScope.WidgetResizeHandle(
     unitHpx: Float,
     step: Int,
     perPageUnits: Int,
+    perVPageUnits: Int = 0,
     latestColumns: IntArray,
     latestRects: Map<Int, WidgetGrid>,
     iconBlocked: (WidgetGrid) -> Boolean,
@@ -77,7 +78,7 @@ internal fun BoxScope.WidgetResizeHandle(
                 val vLabel = when { dirV < 0 -> "上"; dirV > 0 -> "下"; else -> "中" }
                 contentDescription = "サイズ変更($hLabel$vLabel)"
             }
-            .pointerInput(id, dirH, dirV, unitWpx, unitHpx, step) {
+            .pointerInput(id, dirH, dirV, unitWpx, unitHpx, step, perPageUnits, perVPageUnits) {
                 var lastStepKey = ""
                 var start: WidgetGrid? = null
                 var startRoot: Offset? = null
@@ -122,10 +123,12 @@ internal fun BoxScope.WidgetResizeHandle(
                             c = nc
                             sx = st.col + st.spanX - nc
                         }
+                        val vPageStart = if (perVPageUnits > 0) (st.row / perVPageUnits) * perVPageUnits else 0
+                        val vPageEnd = if (perVPageUnits > 0) vPageStart + perVPageUnits else SettingsStore.MAX_ROWS * GRID_SUB
                         if (dirV > 0) {
-                            sy = (st.spanY + dY).coerceIn(1, SettingsStore.MAX_ROWS * GRID_SUB)
+                            sy = (st.spanY + dY).coerceIn(1, (vPageEnd - st.row).coerceAtLeast(1))
                         } else if (dirV < 0) {
-                            val nr = (st.row + dY).coerceIn(0, st.row + st.spanY - 1)
+                            val nr = (st.row + dY).coerceIn(vPageStart, st.row + st.spanY - 1)
                             r = nr
                             sy = st.row + st.spanY - nr
                         }
@@ -135,7 +138,7 @@ internal fun BoxScope.WidgetResizeHandle(
                             clampResizeToNeighbors(
                                 st, wanted, dirH, dirV,
                                 latestRects.filterKeys { it != id }.values.toList(),
-                                cols, SettingsStore.MAX_ROWS * GRID_SUB
+                                cols, vPageEnd
                             )
                         } else wanted
                         val partner = findConflictPartner(cand, id, latestRects)

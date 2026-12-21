@@ -270,7 +270,7 @@ internal fun HomeGridWidgetLayer(
                                 widgetRootOrigin[id] = it.localToRoot(Offset.Zero)
                                 widgetCoords[id] = it
                             }
-                            .pointerInput(id, cellWpx, cellHpx, subgridStep, landscape, pageCount) {
+                            .pointerInput(id, metrics, subgridStep, landscape) {
                                 var start: WidgetGrid? = null
                                 var accX = 0f
                                 var accY = 0f
@@ -426,14 +426,15 @@ internal fun HomeGridWidgetLayer(
                         if (old != null) pendingGridUndo = GridUndo(listOf(id to old), "サイズ変更")
                     }
                     val ppu = metrics.perPageUnits
-                    WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, ppu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                    WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, ppu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                    WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 20.dp, 60.dp, unitWpx, unitHpx, step, ppu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                    WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 20.dp, 60.dp, unitWpx, unitHpx, step, ppu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                    WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 32.dp, 32.dp, unitWpx, unitHpx, step, ppu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                    WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 32.dp, 32.dp, unitWpx, unitHpx, step, ppu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                    WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 32.dp, 32.dp, unitWpx, unitHpx, step, ppu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
-                    WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 32.dp, 32.dp, unitWpx, unitHpx, step, ppu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                    val vpu = if (metrics.vPageCount > 1) metrics.perVPageUnits else 0
+                    WidgetResizeHandle(id, 0, -1, Alignment.TopCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, ppu, vpu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                    WidgetResizeHandle(id, 0, 1, Alignment.BottomCenter, 60.dp, 20.dp, unitWpx, unitHpx, step, ppu, vpu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                    WidgetResizeHandle(id, -1, 0, Alignment.CenterStart, 20.dp, 60.dp, unitWpx, unitHpx, step, ppu, vpu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                    WidgetResizeHandle(id, 1, 0, Alignment.CenterEnd, 20.dp, 60.dp, unitWpx, unitHpx, step, ppu, vpu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                    WidgetResizeHandle(id, -1, -1, Alignment.TopStart, 32.dp, 32.dp, unitWpx, unitHpx, step, ppu, vpu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                    WidgetResizeHandle(id, 1, -1, Alignment.TopEnd, 32.dp, 32.dp, unitWpx, unitHpx, step, ppu, vpu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                    WidgetResizeHandle(id, -1, 1, Alignment.BottomStart, 32.dp, 32.dp, unitWpx, unitHpx, step, ppu, vpu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
+                    WidgetResizeHandle(id, 1, 1, Alignment.BottomEnd, 32.dp, 32.dp, unitWpx, unitHpx, step, ppu, vpu, latestColumns, latestRects, rectHitsIcon, dragRects, haptic, setResizeConflict, { resizingWidget = id }, { resizingWidget = null }) { old, g -> commitResize(old, g) }
                     // リサイズ/移動中は現在の位置とサイズを表示
                     if (resizingWidget == id || draggingWidget == id) {
                         Box(

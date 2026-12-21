@@ -44,7 +44,7 @@ internal fun Modifier.homeGridCanvasGestures(
 
     onEmptyLongPress: () -> Unit,
     onWidgetsChanged: () -> Unit
-): Modifier = this.pointerInput(metrics.cellWpx, metrics.cellHpx, metrics.columns, metrics.density, subgridStep, landscape) {
+): Modifier = this.pointerInput(metrics, subgridStep, landscape) {
     val sub = metrics.sub
     val density = metrics.density
     val pageWpx = metrics.pageWpx
