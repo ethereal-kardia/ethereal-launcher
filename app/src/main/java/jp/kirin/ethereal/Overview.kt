@@ -118,6 +118,7 @@ fun HomeOverviewStrip(
     val sub = snap.sub.coerceAtLeast(1)
     val totalSubCols = cols * sub
     val totalSubRows = rows * sub
+    val iw = overviewIconSize(thumbW, thumbH, cols, rows)
     val widgetsByPage = remember(snap.widgets, totalSubCols) { snap.widgets.groupBy { it.col / totalSubCols } }
     val itemsByPage = remember(snap.items, cols) { snap.items.groupBy { it.col / cols } }
     val showInsert = canAddPage && onInsertPage != null
@@ -159,11 +160,11 @@ fun HomeOverviewStrip(
                     }
                     // ウィジェットは半透明の矩形で表現
                     pageWidgets.forEach { wg ->
-                        val pg = wg.col / totalSubCols
-                        val x = ((wg.col - pg * totalSubCols) * thumbW / totalSubCols).dp
-                        val y = (wg.row * thumbH / totalSubRows).dp
-                        val ww = (wg.spanX * thumbW / totalSubCols).coerceAtLeast(4f).dp
-                        val wh = (wg.spanY * thumbH / totalSubRows).coerceAtLeast(4f).dp
+                        val pg = (wg.col / totalSubCols).coerceAtLeast(0)
+                        val x = ((wg.col - pg * totalSubCols).coerceAtLeast(0) * thumbW / totalSubCols).dp
+                        val y = (wg.row.coerceAtLeast(0) * thumbH / totalSubRows).dp
+                        val ww = (wg.spanX.coerceAtLeast(1) * thumbW / totalSubCols).coerceAtLeast(4f).dp
+                        val wh = (wg.spanY.coerceAtLeast(1) * thumbH / totalSubRows).coerceAtLeast(4f).dp
                         Box(
                             Modifier.offset(x, y).size(ww, wh)
                                 .background(Color.White.copy(alpha = 0.13f), RoundedCornerShape(4.dp))
@@ -173,7 +174,6 @@ fun HomeOverviewStrip(
                     pageItems.forEach { it ->
                         val c = (it.col % cols).coerceAtLeast(0)
                         val r = it.row.coerceIn(0, rows - 1)
-                        val iw = overviewIconSize(thumbW, thumbH, cols, rows)
                         val x = (c * thumbW / cols + (thumbW / cols - iw) / 2f).dp
                         val y = (r * thumbH / rows + (thumbH / rows - iw) / 2f).dp
                         if (it.key.startsWith("folder:") || it.key.startsWith("dfolder:") || it.key.startsWith("shortcut:")) {
@@ -234,6 +234,6 @@ internal fun overviewIconSize(thumbW: Float, thumbH: Float, cols: Int, rows: Int
 internal fun computeOverviewRows(rowsMin: Int, itemMaxRow: Int?, widgets: Collection<WidgetGrid>, sub: Int): Int {
     val safeSub = sub.coerceAtLeast(1)
     val itemRows = if (itemMaxRow != null) itemMaxRow + 1 else 0
-    val widgetRows = widgets.maxOfOrNull { (it.row + it.spanY + safeSub - 1) / safeSub } ?: 0
+    val widgetRows = widgets.maxOfOrNull { (it.row.coerceAtLeast(0) + it.spanY.coerceAtLeast(1) + safeSub - 1) / safeSub } ?: 0
     return maxOf(rowsMin.coerceAtLeast(1), itemRows, widgetRows)
 }
