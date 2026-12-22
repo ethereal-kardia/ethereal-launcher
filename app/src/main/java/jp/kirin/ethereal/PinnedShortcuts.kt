@@ -23,13 +23,18 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -167,11 +172,13 @@ object PinnedShortcutStore {
         saveDismissed(ctx, dismissedKeys(ctx) + key)
         runCatching { iconFile(ctx, key).delete() }
         if (removed != null && removed.intentUri.isEmpty()) {
-            // システム側のピン留め状態も残存ID一覧で同期解除する
+            // システム側のピン留め状態も残存ID一覧で同期解除する（レガシーショートカットIDは混入させない）
             runCatching {
                 val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return@runCatching
                 if (!la.hasShortcutHostPermission()) return@runCatching
-                val remainingIds = next.filter { it.packageName == removed.packageName }.map { it.shortcutId }
+                val remainingIds = next
+                    .filter { it.packageName == removed.packageName && it.intentUri.isEmpty() }
+                    .map { it.shortcutId }
                 la.pinShortcuts(removed.packageName, remainingIds, Process.myUserHandle())
             }
         }
@@ -230,15 +237,18 @@ fun PinnedShortcutCell(
     val labelSp = LABEL_SP_STEPS[idx]
     val padV = if (compact) 1.dp else 4.dp
     val labelTopPad = if (compact) 1.dp else 4.dp
-    val bmp = remember(shortcut.key) {
-        runCatching { PinnedShortcutStore.resolveIcon(ctx, shortcut)?.toBitmap(128, 128)?.asImageBitmap() }.getOrNull()
+    val bmp by produceState<ImageBitmap?>(initialValue = null, shortcut.key) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { PinnedShortcutStore.resolveIcon(ctx, shortcut)?.toBitmap(128, 128)?.asImageBitmap() }.getOrNull()
+        }
     }
     Column(
         Modifier.fillMaxWidth().padding(vertical = padV),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (bmp != null) {
-            Image(bitmap = bmp, contentDescription = shortcut.label, modifier = Modifier.size(iconDp.dp))
+        val loadedBmp = bmp
+        if (loadedBmp != null) {
+            Image(bitmap = loadedBmp, contentDescription = shortcut.label, modifier = Modifier.size(iconDp.dp))
         } else {
             Box(
                 Modifier.size(iconDp.dp).background(Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp)),

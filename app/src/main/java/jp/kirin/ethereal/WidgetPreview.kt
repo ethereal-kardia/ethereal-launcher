@@ -30,6 +30,17 @@ import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** 元のアスペクト比を保ったまま maxW x maxH 以内に収まる描画サイズを返す */
+internal fun fitPreviewSize(intrinsicW: Int, intrinsicH: Int, maxW: Int, maxH: Int): Pair<Int, Int> {
+    val safeMaxW = maxW.coerceAtLeast(1)
+    val safeMaxH = maxH.coerceAtLeast(1)
+    if (intrinsicW <= 0 || intrinsicH <= 0) return safeMaxW to safeMaxH
+    val scale = minOf(safeMaxW.toFloat() / intrinsicW, safeMaxH.toFloat() / intrinsicH)
+    val w = (intrinsicW * scale).toInt().coerceIn(1, safeMaxW)
+    val h = (intrinsicH * scale).toInt().coerceIn(1, safeMaxH)
+    return w to h
+}
+
 /** ウィジェット提供元のプレビュー画像を生成する。previewLayout(API31+) → previewImage → アプリアイコン の順で試す */
 object WidgetPreview {
     // 最大 16MB（KB単位）のメモリ上限付きキャッシュ
@@ -74,7 +85,8 @@ object WidgetPreview {
                 runCatching {
                     val pkgCtx = ctx.createPackageContext(pkg, Context.CONTEXT_IGNORE_SECURITY)
                     val d = pkgCtx.resources.getDrawable(info.previewImage, null)
-                    d.toBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                    val (w, h) = fitPreviewSize(d.intrinsicWidth, d.intrinsicHeight, targetW, targetH)
+                    d.toBitmap(w, h, Bitmap.Config.ARGB_8888)
                 }.getOrNull()?.let { return@withContext it }
             }
             runCatching {
@@ -97,7 +109,7 @@ fun WidgetPreviewCard(info: AppWidgetProviderInfo, ctx: Context, widthDp: Int = 
         contentAlignment = Alignment.Center
     ) {
         val b = bmp
-        if (b != null) {
+        if (b != null && !b.isRecycled) {
             val img = remember(b) { b.asImageBitmap() }
             Image(
                 bitmap = img,
