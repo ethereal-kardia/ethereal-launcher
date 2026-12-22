@@ -230,6 +230,7 @@ internal fun Modifier.homeGridCanvasGestures(
                 val lp = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                     while (true) {
                         val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        if (ev.changes.count { it.pressed } >= 2) return@withTimeoutOrNull false
                         val c = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
                         if (!c.pressed) return@withTimeoutOrNull true
                         if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull false
