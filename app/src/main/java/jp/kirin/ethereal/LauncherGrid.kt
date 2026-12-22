@@ -257,7 +257,7 @@ fun LauncherGrid(
                                             while (true) {
                                                 val ev = awaitPointerEvent()
                                                 val c = ev.changes.firstOrNull { it.id == down.id }
-                                                if (c == null) { outcome = -1; return@withTimeoutOrNull }
+                                                if (c == null || c.isConsumed) { outcome = -1; return@withTimeoutOrNull }
                                                 if (!c.pressed) { outcome = 1; return@withTimeoutOrNull }
                                                 if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                                                     outcome = -1
@@ -366,7 +366,7 @@ fun LauncherGrid(
                                             while (true) {
                                                 val ev = awaitPointerEvent()
                                                 val c = ev.changes.firstOrNull { it.id == down.id }
-                                                if (c == null) { outcome = -1; return@withTimeoutOrNull }
+                                                if (c == null || c.isConsumed) { outcome = -1; return@withTimeoutOrNull }
                                                 if (!c.pressed) { outcome = 1; return@withTimeoutOrNull }
                                                 if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
                                                     outcome = -1

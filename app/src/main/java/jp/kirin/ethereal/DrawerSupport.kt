@@ -45,7 +45,7 @@ internal fun <T> orderDrawerItems(
     labelOf: (T) -> String
 ): List<T> {
     if (hasQuery) return items
-    if (sortAlpha) return items.sortedBy { SearchUtil.normalize(labelOf(it)) }
+    if (sortAlpha) return items.sortedBy { SearchUtil.normalize(labelOf(it)).trimStart() }
     if (savedOrder.isEmpty()) return items
     val idx = HashMap<String, Int>(savedOrder.size)
     savedOrder.forEachIndexed { i, k -> idx[k] = i }

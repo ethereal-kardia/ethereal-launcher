@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -182,7 +183,7 @@ fun SettingsDialog(
                                     checked = navBarVisible,
                                     onCheckedChange = onNavBarVisibleChange
                                 )
-                                ChoiceField("ステータスバーの文字色", listOf("白", "黒", "自動"), selected = systemBarStyle) { onSystemBarStyleChange(it) }
+                                ChoiceField("ステータスバーの文字色", listOf("白", "黒", "自動"), selected = SettingsStore.sanitizeSystemBarStyle(systemBarStyle)) { onSystemBarStyleChange(it) }
                             }
                         }
                         
@@ -363,7 +364,7 @@ fun SettingsDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(opt, color = if (on) SOnAccent else SDim, fontSize = 13.sp,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

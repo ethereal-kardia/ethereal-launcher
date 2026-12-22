@@ -32,6 +32,12 @@ class DrawerOrderTest {
         val alpha = orderDrawerItems(items, hasQuery = false, sortAlpha = true, savedOrder = emptyList(), keyOf = { it.key }, labelOf = { it.label })
         assertEquals(listOf("a", "c", "z"), alpha.map { it.key })
 
+        val padded = listOf(Stub("b", "  Chrome"), Stub("a", "App"), Stub("c", "Calendar"))
+        val paddedAlpha = orderDrawerItems(padded, hasQuery = false, sortAlpha = true, savedOrder = emptyList(), keyOf = { it.key }, labelOf = { it.label })
+        assertEquals(listOf("a", "c", "b"), paddedAlpha.map { it.key })
+        val paddedGroups = buildDrawerIndexGroups(paddedAlpha, sortAlpha = true, hasQuery = false, labelOf = { it.label })
+        assertEquals(listOf("A" to 0, "C" to 1), paddedGroups)
+
         val saved = orderDrawerItems(items, hasQuery = false, sortAlpha = false, savedOrder = listOf("z", "a"), keyOf = { it.key }, labelOf = { it.label })
         // 保存済み(z, a)が先、未保存(c)は末尾
         assertEquals(listOf("z", "a", "c"), saved.map { it.key })
