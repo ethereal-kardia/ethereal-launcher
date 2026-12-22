@@ -229,7 +229,7 @@ fun EtherealApp(
     LaunchedEffect(homeReset) {
         if (homeReset > 0) {
             val anyOpen = drawerOpen || settingsOpen || homeMenuOpen || pickerOpen || hiddenDialogOpen || dockPickerOpen || openFolderRef != null || selected != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || confirmResetLayout
-            drawerOpen = false; drawerDragGhost = null; drawerFocusSearch = false; query = ""; selected = null
+            drawerOpen = false; drawerPull = 0f; drawerDragGhost = null; drawerFocusSearch = false; query = ""; selected = null
             drawerEdit = false; editSelected = emptySet(); settingsOpen = false; homeMenuOpen = false
             pickerOpen = false; hiddenDialogOpen = false; dockPickerOpen = false
             openFolderRef = null; assignTarget = null; pickAppsForFolder = null
@@ -279,10 +279,10 @@ fun EtherealApp(
                 // ドックから外してホームへ（Nova風: 指を離した場所にそのまま着地する）
                 DockStore.setInDock(activity, key, false)
                 Favorites.setFavorite(activity, key, true)
+                FolderStore.removeKeyFromAll(activity, "home", key); HomeLayoutStore.clear(activity, "app:$key", landscape)
                 homeDropSerial += 1
                 homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
-                dockTick++
-                favTick++
+                dockTick++; favTick++; folderTick++
             },
             onDropOnItem = { draggedKey, targetItemKey ->
                 // ホームのアイコンを別のアイコンに重ねたらフォルダ作成、フォルダに重ねたらそのフォルダへ追加（Nova風）
@@ -437,7 +437,10 @@ fun EtherealApp(
             onToggleEdit = { drawerEdit = !drawerEdit; editSelected = emptySet() },
             onToggleSelect = { key -> editSelected = if (editSelected.contains(key)) editSelected - key else editSelected + key },
             onCreateFolderClick = { if (editSelected.isNotEmpty()) folderNamePending = "drawer" to editSelected.toList() },
-            onHideApps = { keys -> AppVisibility.setHiddenAll(activity, keys, true); refreshTick++; editSelected = emptySet() },
+            onHideApps = { keys ->
+                val safe = keys.filter { k -> appsByKey[k]?.let { !AppRepository.isVirtualAction(it) && it.component.packageName != activity.packageName } ?: true }
+                AppVisibility.setHiddenAll(activity, safe, true); refreshTick++; editSelected = emptySet()
+            },
             onOpenFolder = { sc, folder -> openFolderRef = sc to folder.id },
             onFocusConsumed = { drawerFocusSearch = false },
             onAppDragToHome = { app, pos ->
@@ -454,7 +457,7 @@ fun EtherealApp(
                     HomeLayoutStore.clear(activity, "app:$key", landscape)
                     homeDropSerial += 1
                     homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
-                    favTick++
+                    favTick++; folderTick++
                     closeDrawerReset()
                 }
             },
