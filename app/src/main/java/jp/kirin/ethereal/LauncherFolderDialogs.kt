@@ -40,10 +40,13 @@ internal fun LauncherFolderDialogs(
                 onSetMembers = { keys ->
                     // 既存メンバーの順序を保ち、新しく足された分は末尾へ
                     val ordered = folder.keys.filter { it in keys } + keys.filter { it !in folder.keys }
+                    val beforeIds = FolderStore.list(activity, sc).mapTo(HashSet()) { it.id }
                     FolderStore.setMembers(activity, sc, id, ordered)
+                    val afterIds = FolderStore.list(activity, sc).mapTo(HashSet()) { it.id }
+                    val prefix = if (sc == "home") "folder:" else "dfolder:"
+                    beforeIds.filter { it !in afterIds }.forEach { HomeLayoutStore.clearBoth(activity, "$prefix$it") }
                     if (ordered.isEmpty()) {
-                        if (sc == "home") HomeLayoutStore.clearBoth(activity, "folder:$id")
-                        if (sc == "drawer") HomeLayoutStore.clearBoth(activity, "dfolder:$id")
+                        HomeLayoutStore.clearBoth(activity, "$prefix$id")
                         openFolderRef = null
                     } else if (sc == "home") {
                         keys.forEach { Favorites.setFavorite(activity, it, true) }

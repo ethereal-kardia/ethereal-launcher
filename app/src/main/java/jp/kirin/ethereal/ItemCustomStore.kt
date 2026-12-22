@@ -51,6 +51,7 @@ object ItemCustomStore {
         customLabel?.trim()?.takeIf { it.isNotEmpty() } ?: originalLabel
 
     fun setCustomLabel(ctx: Context, appKey: String, label: String?) {
+        if (appKey.isBlank()) return
         val trimmed = label?.trim().orEmpty()
         val ed = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         if (trimmed.isEmpty()) ed.remove(PREFIX_NAME + appKey) else ed.putString(PREFIX_NAME + appKey, trimmed)
@@ -58,6 +59,7 @@ object ItemCustomStore {
     }
 
     fun setLabelMode(ctx: Context, appKey: String, mode: Int) {
+        if (appKey.isBlank()) return
         val safe = sanitizeLabelMode(mode)
         val ed = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         if (safe == LABEL_DEFAULT) ed.remove(PREFIX_LABEL_MODE + appKey) else ed.putInt(PREFIX_LABEL_MODE + appKey, safe)
@@ -71,12 +73,14 @@ object ItemCustomStore {
         all.forEach { (k, v) ->
             when {
                 k.startsWith(PREFIX_NAME) && v is String -> {
+                    val key = k.removePrefix(PREFIX_NAME)
                     val t = v.trim()
-                    if (t.isNotEmpty()) labels[k.removePrefix(PREFIX_NAME)] = t
+                    if (key.isNotBlank() && t.isNotEmpty()) labels[key] = t
                 }
                 k.startsWith(PREFIX_LABEL_MODE) && v is Number -> {
+                    val key = k.removePrefix(PREFIX_LABEL_MODE)
                     val m = sanitizeLabelMode(v.toInt())
-                    if (m != LABEL_DEFAULT) modes[k.removePrefix(PREFIX_LABEL_MODE)] = m
+                    if (key.isNotBlank() && m != LABEL_DEFAULT) modes[key] = m
                 }
             }
         }

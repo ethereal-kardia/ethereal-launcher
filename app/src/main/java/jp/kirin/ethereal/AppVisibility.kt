@@ -29,7 +29,9 @@ object AppVisibility {
         val trimmed = raw.trim()
         val arr = if (trimmed.startsWith("[")) runCatching { JSONArray(trimmed) }.getOrNull() else null
         if (arr != null) {
-            for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let { set.add(it) }
+            for (i in 0 until arr.length()) {
+                if (!arr.isNull(i)) arr.optString(i).trim().takeIf { it.isNotEmpty() }?.let { set.add(it) }
+            }
         } else {
             raw.split("\n").filter { it.isNotBlank() }.forEach { set.add(it.trim()) }
         }
