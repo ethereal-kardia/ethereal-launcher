@@ -157,7 +157,7 @@ fun HomeGrid(
         var pendingConflict by wState.pendingConflictState
         var pendingCand by wState.pendingCandState
         var pendingLocal by wState.pendingLocalState
-        var lockTick by remember { mutableStateOf(0) }
+        var lockTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         var rootOrigin by remember { mutableStateOf(Offset.Zero) }
         var vpOrigin by remember { mutableStateOf(Offset.Zero) }
         val hapticFeedback = LocalHapticFeedback.current

@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,8 +105,8 @@ fun DrawerContent(
     val drawerDensity = LocalDensity.current.density
     val hostView = androidx.compose.ui.platform.LocalView.current
     val closeCb by rememberUpdatedState(onClose)
-    var dragDown by remember { mutableStateOf(0f) }
-    var dragOffset by remember { mutableStateOf(0f) }
+    var dragDown by remember { mutableFloatStateOf(0f) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
     val closeNested = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {

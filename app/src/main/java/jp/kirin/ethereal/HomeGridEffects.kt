@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -180,7 +181,7 @@ internal fun HomeGridEffects(
         if (pid != null && wState.pendingUndoState.value != pid) placePendingCenter(pid)
     }
 
-    var prevPageCount by remember(landscape) { mutableStateOf(pageCount) }
+    var prevPageCount by remember(landscape) { mutableIntStateOf(pageCount) }
     // ページ追加直後は新しいページ（任意位置挿入時はその位置、末尾追加時は末尾）へスライドして見せる
     LaunchedEffect(landscape, pageCount, pageWpx) {
         if (pageCount > prevPageCount && pageWpx > 0f) {
@@ -192,7 +193,7 @@ internal fun HomeGridEffects(
         }
         prevPageCount = pageCount
     }
-    var prevVPageCount by remember(landscape) { mutableStateOf(vPageCount) }
+    var prevVPageCount by remember(landscape) { mutableIntStateOf(vPageCount) }
     // 縦ページ追加直後は新しい縦ページへスライドして見せる
     LaunchedEffect(landscape, vPageCount, viewportHpx) {
         if (vPageCount > prevVPageCount && viewportHpx > 0f) {

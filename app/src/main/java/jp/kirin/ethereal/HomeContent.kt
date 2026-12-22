@@ -38,6 +38,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -127,7 +129,7 @@ fun HomeContent(
     onRemoveWidget: (Int) -> Unit,
     onWidgetsChanged: () -> Unit
 ) {
-    var localShortcutTick by remember { mutableStateOf(0) }
+    var localShortcutTick by remember { mutableIntStateOf(0) }
     val pinnedShortcuts = remember(shortcutTick, localShortcutTick) { PinnedShortcutStore.list(ctx) }
     val entries = remember(folders, linkedDrawerFolders, apps, pinnedShortcuts) {
         folders.map { GridItem.FolderItem("home", it) } +
@@ -159,7 +161,7 @@ fun HomeContent(
     var dockHover by remember { mutableStateOf(false) }
     val onPinchCb by rememberUpdatedState(onPinch)
     // 2本指ピンチ中のホーム縮小（1.0→0.84）と拡大中心
-    var pinchZoom by remember { mutableStateOf(1f) }
+    var pinchZoom by remember { mutableFloatStateOf(1f) }
     var pinchOrigin by remember { mutableStateOf(TransformOrigin.Center) }
     var homeBoxSize by remember { mutableStateOf(IntSize.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { homeBoxSize = it.size }) {

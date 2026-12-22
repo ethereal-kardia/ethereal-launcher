@@ -25,8 +25,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private val appsState = mutableStateOf<List<AppEntry>>(emptyList())
-    private var homeResetState by mutableStateOf(0)
-    private var resumeTickState by mutableStateOf(0)
+    private var homeResetState by mutableIntStateOf(0)
+    private var resumeTickState by mutableIntStateOf(0)
     private var widgetConfigureResultSerial = 0
     private var widgetConfigureResultState by mutableStateOf<Pair<Int, Int>?>(null)
     private var reconfiguringWidgetId = -1
