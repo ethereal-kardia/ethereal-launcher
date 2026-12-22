@@ -112,9 +112,10 @@ fun WidgetPreviewCard(info: AppWidgetProviderInfo, ctx: Context, widthDp: Int = 
         val b = bmp
         if (b != null && !b.isRecycled) {
             val img = remember(b) { b.asImageBitmap() }
+            val label = remember(info.provider) { safeWidgetLabel(info, ctx.packageManager) }
             Image(
                 bitmap = img,
-                contentDescription = safeWidgetLabel(info, ctx.packageManager),
+                contentDescription = label,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )

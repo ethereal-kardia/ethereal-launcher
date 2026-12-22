@@ -87,9 +87,10 @@ private fun HiddenAppRow(
                 ) { Text(if (isDisabled) "有効化" else "無効化", color = DAccent, fontSize = 11.sp, maxLines = 1) }
                 TextButton(
                     onClick = onUninstall,
+                    enabled = !busy,
                     contentPadding = PaddingValues(horizontal = 6.dp),
                     modifier = Modifier.height(30.dp)
-                ) { Text("アンインストール", color = DDanger, fontSize = 11.sp, maxLines = 1) }
+                ) { Text("アンインストール", color = if (busy) DDanger.copy(alpha = 0.4f) else DDanger, fontSize = 11.sp, maxLines = 1) }
             }
             if (!isDisabled && manageable) {
                 Checkbox(checked = hidden, onCheckedChange = onToggleHidden, colors = DarkCheckboxColors)
@@ -123,16 +124,22 @@ fun HiddenAppsDialog(
         }
     }
     val itemCustom = LocalItemCustom.current
-    val tokens = SearchUtil.tokens(query)
-    val matchesApp = { a: AppEntry ->
-        val display = itemCustom.displayName(a.component.flattenToString(), a.label)
-        SearchUtil.matches(display, tokens) || SearchUtil.matches(a.label, tokens)
+    val tokens = remember(query) { SearchUtil.tokens(query) }
+    val disabledKeys = remember(disabledApps) { disabledApps.mapTo(HashSet()) { it.component.flattenToString() } }
+    val disabledFiltered = remember(disabledApps, tokens, itemCustom) {
+        if (tokens.isEmpty()) disabledApps else disabledApps.filter { a ->
+            val display = itemCustom.displayName(a.component.flattenToString(), a.label)
+            SearchUtil.matches(display, tokens) || SearchUtil.matches(a.label, tokens)
+        }
     }
-    val disabledFiltered = disabledApps.filter { a -> matchesApp(a) }
-    val disabledKeys = disabledApps.map { it.component.flattenToString() }.toSet()
     // 無効化済みは上の「無効化中」セクションに出すので通常一覧からは外す
-    val filtered = (if (tokens.isEmpty()) apps else apps.filter { a -> matchesApp(a) })
-        .filter { !disabledKeys.contains(it.component.flattenToString()) }
+    val filtered = remember(apps, disabledKeys, tokens, itemCustom) {
+        val base = apps.filter { !disabledKeys.contains(it.component.flattenToString()) }
+        if (tokens.isEmpty()) base else base.filter { a ->
+            val display = itemCustom.displayName(a.component.flattenToString(), a.label)
+            SearchUtil.matches(display, tokens) || SearchUtil.matches(a.label, tokens)
+        }
+    }
     val listState = rememberLazyListState()
     // 無効化で先頭に項目が増えるとLazyColumnがキー維持でスクロールされ先頭が隠れる → 毎回先頭へ
     LaunchedEffect(tick) { if (tick > 0) listState.scrollToItem(0) }

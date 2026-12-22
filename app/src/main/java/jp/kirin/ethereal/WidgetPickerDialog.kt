@@ -64,13 +64,15 @@ internal fun WidgetPickerDialog(
         }
     }
     val q = pickerQuery.trim()
-    val qt = SearchUtil.tokens(q)
+    val qt = remember(q) { SearchUtil.tokens(q) }
     val loadedGroups = groups
-    val filtered = if (loadedGroups == null) emptyList() else if (qt.isEmpty()) loadedGroups else loadedGroups.mapNotNull { (pkg, appLabel, list) ->
-        val l2 = list.filter { (_, wLabel) ->
-            SearchUtil.matches("$appLabel $wLabel", qt)
+    val filtered = remember(loadedGroups, qt) {
+        if (loadedGroups == null) emptyList() else if (qt.isEmpty()) loadedGroups else loadedGroups.mapNotNull { (pkg, appLabel, list) ->
+            val l2 = list.filter { (_, wLabel) ->
+                SearchUtil.matches("$appLabel $wLabel", qt)
+            }
+            if (l2.isEmpty()) null else Triple(pkg, appLabel, l2)
         }
-        if (l2.isEmpty()) null else Triple(pkg, appLabel, l2)
     }
     DarkDialog(
         title = "ウィジェットを追加",
