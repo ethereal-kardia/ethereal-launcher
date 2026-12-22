@@ -73,9 +73,9 @@ internal fun computeHomeGridLayout(
         val id = hv.appWidgetId
         if (id == pendingNewWidget || id == pendingLocal) return@forEach
         val minDp = widgetManager.infoMinSizeDp(id)
-        val defSX = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns) * sub
+        val defSX = ceil(minDp.first / cellWdp.coerceAtLeast(1f)).toInt().coerceIn(1, columns) * sub
         val maxDefRows = if (metrics.vPageCount > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage else 8
-        val defSY = ceil(minDp.second / cellHdp).toInt().coerceIn(1, maxDefRows) * sub
+        val defSY = ceil(minDp.second / cellHdp.coerceAtLeast(1f)).toInt().coerceIn(1, maxDefRows) * sub
         val dragged = dragRects[id]
         val baseRect = dragged ?: widgetManager.gridRect(id, landscape)
         val rect: WidgetGrid = if (baseRect != null) {

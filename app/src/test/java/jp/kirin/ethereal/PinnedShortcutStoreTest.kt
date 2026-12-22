@@ -72,6 +72,18 @@ class PinnedShortcutStoreTest {
     }
 
     @Test
+    fun serializeItems_dropsBlankPackageOrId() {
+        val serialized = PinnedShortcutStore.serializeItems(
+            listOf(
+                PinnedShortcut("   ", "id1", "NoPkg"),
+                PinnedShortcut("pkg1", "\t\n ", "NoId"),
+                PinnedShortcut("pkg2", "id2", "Valid")
+            )
+        )
+        assertEquals("pkg2\tid2\tValid", serialized)
+    }
+
+    @Test
     fun serializeItems_roundTripPreservesLegacyIntentUri() {
         val items = listOf(
             PinnedShortcut("com.microsoft.emmx", "pin-1", "Edge"),

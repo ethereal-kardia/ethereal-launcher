@@ -24,8 +24,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -90,13 +92,14 @@ object PinnedShortcutStore {
     }
 
     internal fun serializeItems(items: List<PinnedShortcut>): String =
-        items.distinctBy { it.key }.joinToString("\n") { item ->
+        items.mapNotNull { item ->
             val pkg = cleanField(item.packageName)
             val id = cleanField(item.shortcutId)
+            if (pkg.isEmpty() || id.isEmpty()) return@mapNotNull null
             val label = cleanField(item.label).ifEmpty { id }
             val uri = cleanField(item.intentUri)
-            if (uri.isEmpty()) "$pkg\t$id\t$label" else "$pkg\t$id\t$label\t$uri"
-        }
+            Triple("$pkg/$id", if (uri.isEmpty()) "$pkg\t$id\t$label" else "$pkg\t$id\t$label\t$uri", Unit)
+        }.distinctBy { it.first }.joinToString("\n") { it.second }
 
     fun list(ctx: Context): List<PinnedShortcut> {
         val raw = runCatching {
@@ -283,7 +286,9 @@ fun PinShortcutConfirmDialog(
 ) {
     val info = request.shortcutInfo
     val label = (info?.shortLabel ?: info?.longLabel ?: info?.id ?: "ショートカット").toString()
+        .trim().ifEmpty { info?.id?.takeIf { it.isNotBlank() } ?: "ショートカット" }
     val pkg = info?.`package` ?: ""
+    var accepting by remember { mutableStateOf(false) }
     val iconBmp = remember(info?.id, pkg) {
         runCatching {
             val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
@@ -297,8 +302,9 @@ fun PinShortcutConfirmDialog(
         title = "ホーム画面に追加",
         onDismiss = onDismiss,
         buttons = {
-            DialogTextButton("キャンセル", onClick = onDismiss)
-            DialogPrimaryButton("追加") {
+            DialogTextButton("キャンセル", enabled = !accepting, onClick = onDismiss)
+            DialogPrimaryButton("追加", enabled = !accepting) {
+                accepting = true
                 val ok = runCatching { request.accept() }.getOrDefault(false)
                 if (ok && info != null) {
                     val sc = PinnedShortcut(info.`package`, info.id, label)
