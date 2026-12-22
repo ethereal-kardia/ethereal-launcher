@@ -204,6 +204,8 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
     private var suppressedMoved = false
     // 0=未確定, 1=親へ委譲(非スクロール縦スワイプ), 2=子ウィジェット内スクロール優先, 3=横ページスライド直接駆動
     private var gestureMode = 0
+    private val exclusionRect = android.graphics.Rect()
+    private val exclusionList = listOf(exclusionRect)
 
     private fun trackRawMovement(ev: MotionEvent) {
         val rawEv = MotionEvent.obtain(ev.downTime, ev.eventTime, ev.action, ev.rawX, ev.rawY, ev.metaState)
@@ -245,7 +247,8 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
             val h = bottom - top
             if (w > 0 && h > 0) {
                 val headerH = (56f * resources.displayMetrics.density).toInt().coerceAtMost(h)
-                systemGestureExclusionRects = listOf(android.graphics.Rect(0, 0, w, headerH))
+                exclusionRect.set(0, 0, w, headerH)
+                systemGestureExclusionRects = exclusionList
             }
         }
     }

@@ -46,8 +46,8 @@ internal fun BoxScope.HomeGridGuideLines(metrics: HomeGridMetrics) {
         if (metrics.unitWpx > 0f) {
             for (pg in 0 until metrics.pageCount) {
                 val baseX = pg * metrics.pageWpx + 8f * metrics.density
-            for (i in 0..metrics.perPageUnits) {
-                val gx = baseX + i * metrics.unitWpx
+                for (i in 0..metrics.perPageUnits) {
+                    val gx = baseX + i * metrics.unitWpx
                     drawLine(
                         if (showSub && i % metrics.sub != 0) subColor else lineColor,
                         Offset(gx, 0f), Offset(gx, size.height), 1f

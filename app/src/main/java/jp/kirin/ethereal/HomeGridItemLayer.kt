@@ -168,10 +168,9 @@ internal fun HomeGridItemLayer(
             label = "iconLandY"
         )
         Box(
-            Modifier.offset(
-                x = animIconXdp.dp,
-                y = animIconYdp.dp
-            )
+            Modifier.offset {
+                androidx.compose.ui.unit.IntOffset((animIconXdp * density).roundToInt(), (animIconYdp * density).roundToInt())
+            }
                 .width(cellWdp.dp).height(cellHdp.dp)
                 .zIndex(if (lifted) 1f else 0f)
                 .graphicsLayer {

@@ -37,8 +37,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.Spring
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -131,10 +133,9 @@ internal fun HomeGridWidgetLayer(
                 label = "widgetLandY"
             )
             Box(
-                Modifier.offset(
-                    x = animWidgetXdp.dp,
-                    y = animWidgetYdp.dp
-                )
+                Modifier.offset {
+                    IntOffset((animWidgetXdp * density).roundToInt(), (animWidgetYdp * density).roundToInt())
+                }
                     .width((unitWdp * r.spanX).dp)
                     .height((unitHdp * r.spanY).dp)
                     // ドラッグ中は持ち上がったように少し大きく

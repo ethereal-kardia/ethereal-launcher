@@ -48,6 +48,7 @@ object WidgetPreview {
         override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
     }
 
+    @android.annotation.SuppressLint("ResourceType")
     suspend fun loadSuspend(ctx: Context, info: AppWidgetProviderInfo, widthDp: Int, heightDp: Int): Bitmap? {
         val cacheKey = "${info.provider.flattenToShortString()}:${widthDp}x${heightDp}"
         cache.get(cacheKey)?.let { if (!it.isRecycled) return it }
