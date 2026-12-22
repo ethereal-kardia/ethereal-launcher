@@ -222,10 +222,14 @@ fun AppMultiSelectDialog(
     onConfirm: (Set<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val itemCustom = LocalItemCustom.current
     var selected by remember { mutableStateOf(initialSelected) }
     var query by remember { mutableStateOf("") }
     val tokens = SearchUtil.tokens(query)
-    val filtered = if (tokens.isEmpty()) apps else apps.filter { a -> SearchUtil.matches(a.label, tokens) }
+    val filtered = if (tokens.isEmpty()) apps else apps.filter { a ->
+        val display = itemCustom.displayName(a.component.flattenToString(), a.label)
+        SearchUtil.matches(display, tokens) || SearchUtil.matches(a.label, tokens)
+    }
     DarkDialog(
         title = title,
         onDismiss = onDismiss,
@@ -264,7 +268,13 @@ fun AppMultiSelectDialog(
                         },
                         colors = DarkCheckboxColors
                     )
-                    Text(app.label, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                    Text(
+                        itemCustom.displayName(key, app.label),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontSize = 14.sp
+                    )
                 }
             }
         }

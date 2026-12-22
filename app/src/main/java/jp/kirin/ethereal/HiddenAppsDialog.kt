@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
 @Composable
 private fun HiddenAppRow(
     app: AppEntry,
+    displayLabel: String = app.label,
     isDisabled: Boolean,
     hidden: Boolean,
     busy: Boolean,
@@ -65,7 +66,7 @@ private fun HiddenAppRow(
             Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(30.dp))
         }
         Text(
-            app.label,
+            displayLabel,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -121,12 +122,16 @@ fun HiddenAppsDialog(
             runCatching { AppRepository.loadDisabled(ctx) }.getOrDefault(emptyList())
         }
     }
+    val itemCustom = LocalItemCustom.current
     val tokens = SearchUtil.tokens(query)
-    val matches = { label: String -> SearchUtil.matches(label, tokens) }
-    val disabledFiltered = disabledApps.filter { a -> matches(a.label) }
+    val matchesApp = { a: AppEntry ->
+        val display = itemCustom.displayName(a.component.flattenToString(), a.label)
+        SearchUtil.matches(display, tokens) || SearchUtil.matches(a.label, tokens)
+    }
+    val disabledFiltered = disabledApps.filter { a -> matchesApp(a) }
     val disabledKeys = disabledApps.map { it.component.flattenToString() }.toSet()
     // 無効化済みは上の「無効化中」セクションに出すので通常一覧からは外す
-    val filtered = (if (tokens.isEmpty()) apps else apps.filter { a -> matches(a.label) })
+    val filtered = (if (tokens.isEmpty()) apps else apps.filter { a -> matchesApp(a) })
         .filter { !disabledKeys.contains(it.component.flattenToString()) }
     val listState = rememberLazyListState()
     // 無効化で先頭に項目が増えるとLazyColumnがキー維持でスクロールされ先頭が隠れる → 毎回先頭へ
@@ -212,8 +217,8 @@ fun HiddenAppsDialog(
 
     if (confirmUninstall) {
         val names = (disabledFiltered + filtered)
-            .filter { selected.contains(it.component.flattenToString()) }
-            .map { it.label }
+            .filter { canManagePackage(it) && selected.contains(it.component.flattenToString()) }
+            .map { itemCustom.displayName(it.component.flattenToString(), it.label) }
         DarkDialog(
             title = "まとめてアンインストール",
             onDismiss = { confirmUninstall = false },
@@ -313,6 +318,7 @@ fun HiddenAppsDialog(
                 val key = app.component.flattenToString()
                 HiddenAppRow(
                     app = app,
+                    displayLabel = itemCustom.displayName(key, app.label),
                     isDisabled = true,
                     hidden = false,
                     busy = busy,
@@ -329,6 +335,7 @@ fun HiddenAppsDialog(
                 val manageable = canManagePackage(app)
                 HiddenAppRow(
                     app = app,
+                    displayLabel = itemCustom.displayName(key, app.label),
                     isDisabled = false,
                     hidden = hiddenKeys.contains(key),
                     busy = busy,
