@@ -59,7 +59,9 @@ object BackupManager {
                     is String -> entries[k] = v
                     is JSONArray -> {
                         val set = HashSet<String>()
-                        for (i in 0 until v.length()) v.optString(i).takeIf { it.isNotEmpty() }?.let { set.add(it) }
+                        for (i in 0 until v.length()) {
+                            if (!v.isNull(i)) v.optString(i).takeIf { it.isNotEmpty() }?.let { set.add(it) }
+                        }
                         entries[k] = set
                     }
                     else -> {}

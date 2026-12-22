@@ -28,7 +28,7 @@ object ShortcutsHelper {
             .sortedBy { it.rank }
             .distinctBy { it.id }
             .mapNotNull { s ->
-                val label = (s.shortLabel ?: s.longLabel ?: "").toString()
+                val label = (s.shortLabel ?: s.longLabel ?: "").toString().trim()
                 if (label.isEmpty()) return@mapNotNull null
                 val icon = runCatching { la.getShortcutIconDrawable(s, density) }.getOrNull()
                 AppShortcut(s.id, label, icon)

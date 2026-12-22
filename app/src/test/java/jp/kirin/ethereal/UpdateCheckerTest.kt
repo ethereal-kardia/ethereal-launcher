@@ -19,7 +19,17 @@ class UpdateCheckerTest {
     @Test
     fun isNewer_handlesPrefixAndSuffixSafely() {
         assertTrue(UpdateChecker.isNewer("v0.75.0", "V0.76.0-rc1"))
+        assertTrue(UpdateChecker.isNewer("vv0.99.94", "VV0.99.95"))
         assertTrue(UpdateChecker.isNewer("0.75", "0.75.1"))
         assertFalse(UpdateChecker.isNewer("0.75.1", "0.75"))
+    }
+
+    @Test
+    fun isNewer_handlesFourSegmentsAndBlankSafely() {
+        assertTrue(UpdateChecker.isNewer("0.99.95", "0.99.95.1"))
+        assertTrue(UpdateChecker.isNewer("0.99.95.1", "0.99.95.2"))
+        assertFalse(UpdateChecker.isNewer("0.99.95.2", "0.99.95.1"))
+        assertFalse(UpdateChecker.isNewer("0.99.95", ""))
+        assertTrue(UpdateChecker.isNewer("", "0.0.1"))
     }
 }

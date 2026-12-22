@@ -28,13 +28,14 @@ object UpdateChecker {
             if (c.responseCode != 200) return null
             val text = c.inputStream.bufferedReader().use { it.readText() }
             val obj = JSONObject(text)
-            val version = obj.getString("tag_name").replace(Regex("^[Vv]+"), "")
-            val assets = obj.getJSONArray("assets")
+            val version = obj.optString("tag_name").trim().replace(Regex("^[Vv]+"), "")
+            if (version.isEmpty()) return null
+            val assets = obj.optJSONArray("assets") ?: return null
             var url: String? = null
             for (i in 0 until assets.length()) {
-                val asset = assets.getJSONObject(i)
-                if (asset.getString("name").endsWith(".apk")) {
-                    url = asset.getString("browser_download_url")
+                val asset = assets.optJSONObject(i) ?: continue
+                if (asset.optString("name").lowercase().endsWith(".apk")) {
+                    url = asset.optString("browser_download_url")
                     break
                 }
             }
@@ -49,17 +50,20 @@ object UpdateChecker {
 
     fun isNewer(currentVersion: String, latestVersion: String): Boolean {
         fun parse(v: String): List<Int> {
-            val clean = v.trim().removePrefix("v").removePrefix("V")
-            val nums = clean.split(".").take(3).map { part ->
+            val clean = v.trim().replace(Regex("^[Vv]+"), "")
+            if (clean.isEmpty()) return listOf(0, 0, 0)
+            return clean.split(".").map { part ->
                 Regex("^\\d+").find(part)?.value?.toIntOrNull() ?: 0
             }
-            return nums + List((3 - nums.size).coerceAtLeast(0)) { 0 }
         }
         val currentParts = parse(currentVersion)
         val latestParts = parse(latestVersion)
-        for (i in 0..2) {
-            if (currentParts[i] < latestParts[i]) return true
-            if (currentParts[i] > latestParts[i]) return false
+        val len = maxOf(currentParts.size, latestParts.size)
+        for (i in 0 until len) {
+            val c = currentParts.getOrElse(i) { 0 }
+            val l = latestParts.getOrElse(i) { 0 }
+            if (c < l) return true
+            if (c > l) return false
         }
         return false
     }
@@ -82,8 +86,9 @@ object UpdateChecker {
         try {
             val c = (URL(url).openConnection() as? HttpURLConnection) ?: return null
             conn = c
+            c.instanceFollowRedirects = true
             c.connectTimeout = 8000
-            c.readTimeout = 15000
+            c.readTimeout = 60000
             c.setRequestProperty("User-Agent", "EtherealLauncher")
             if (c.responseCode != 200) return null
             c.inputStream.use { input ->

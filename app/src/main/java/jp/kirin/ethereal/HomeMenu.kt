@@ -73,7 +73,7 @@ fun HomeMenu(
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(start = 16.dp).weight(1f)
                         )
-                        IconButton(onClick = onDismissUpdate, modifier = Modifier.size(28.dp)) {
+                        IconButton(onClick = onDismissUpdate, enabled = !updateBusy, modifier = Modifier.size(28.dp)) {
                             Icon(Icons.Default.Close, contentDescription = "更新通知を閉じる", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
                         }
                     }
