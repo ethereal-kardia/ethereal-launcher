@@ -166,6 +166,7 @@ internal fun LauncherDrawerLayer(
     }
 
     // 下スワイプ中の指追従（Nova風インタラクティブ開き）のため、開閉は進捗値で自前制御
+    val hiddenCount = remember(apps, hidden) { apps.count { hidden.contains(it.component.flattenToString()) } }
     val drawerVisible = drawerOpen || drawerPull > 0.001f || drawerDragGhost != null
     val drawerProgress by animateFloatAsState(
         targetValue = when {
@@ -203,7 +204,7 @@ internal fun LauncherDrawerLayer(
                 onClose = onClose,
                 onLongPress = onLongPress,
                 ctx = activity,
-                hiddenCount = apps.count { hidden.contains(it.component.flattenToString()) },
+                hiddenCount = hiddenCount,
                 onManageHidden = onManageHidden,
                 onOpenSettings = onOpenSettings,
                 columns = settings.drawerColumns,

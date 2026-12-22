@@ -85,9 +85,9 @@ internal fun pageIndicatorWindow(pageCount: Int, currentPage: Int, maxDots: Int 
 internal fun HomeGridPageIndicator(
     pageCount: Int,
     currentPage: Int,
-    showPageLabel: Boolean = false,
     onSelectPage: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showPageLabel: Boolean = false
 ) {
     if (pageCount <= 1) return
     val compact = pageCount > 9
@@ -139,9 +139,9 @@ internal fun HomeGridPageIndicator(
 internal fun HomeGridVerticalPageIndicator(
     pageCount: Int,
     currentPage: Int,
-    showPageLabel: Boolean = false,
     onSelectPage: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showPageLabel: Boolean = false
 ) {
     if (pageCount <= 1) return
     val compact = pageCount > 9

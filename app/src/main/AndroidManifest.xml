@@ -72,6 +72,7 @@
         <!-- レガシー INSTALL_SHORTCUT ブロードキャスト対応 -->
         <receiver
             android:name=".LegacyShortcutReceiver"
+            android:permission="com.android.launcher.permission.INSTALL_SHORTCUT"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.android.launcher.action.INSTALL_SHORTCUT" />
