@@ -239,7 +239,10 @@ internal fun HomeGridPendingWidgetLayer(
                                             widgetManager.setGridRect(pendId, cand, landscape)
                                             dragRects[pendId] = cand
                                             pendingRect = null
-                                            if (pendingLocal == pendId) pendingLocal = null
+                                            if (pendingLocal == pendId) {
+                                                pendingLocal = null
+                                                widgetManager.refreshWidget(pendId)
+                                            }
                                             onNewWidgetPlaced()
                                             editingWidget = pendId
                                         }
