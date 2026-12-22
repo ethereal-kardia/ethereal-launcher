@@ -271,7 +271,10 @@ fun SettingsDialog(
                         // バックアップと復元
                         Section("バックアップと復元") {
                             SettingCard {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
+                                ) {
                                     OutlinedButton(onClick = onBackup) { Text("バックアップ", color=Color.White) }
                                     OutlinedButton(onClick = onRestore) { Text("復元", color=Color.White) }
                                 }

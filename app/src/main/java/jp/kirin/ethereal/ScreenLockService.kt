@@ -3,6 +3,9 @@ package jp.kirin.ethereal
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * ホーム画面のダブルタップで画面をオフにするための最小構成のアクセシビリティサービス。
@@ -14,16 +17,23 @@ class ScreenLockService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        enabledState = true
         super.onServiceConnected()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        if (instance === this) instance = null
+        if (instance === this) {
+            instance = null
+            enabledState = false
+        }
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        if (instance === this) instance = null
+        if (instance === this) {
+            instance = null
+            enabledState = false
+        }
         super.onDestroy()
     }
 
@@ -32,8 +42,10 @@ class ScreenLockService : AccessibilityService() {
         var instance: ScreenLockService? = null
             private set
 
-        /** アクセシビリティサービスが有効になっているか */
-        fun isEnabled(): Boolean = instance != null
+        private var enabledState by mutableStateOf(false)
+
+        /** アクセシビリティサービスが有効になっているか（Compose 状態購読対応） */
+        fun isEnabled(): Boolean = enabledState && instance != null
 
         private fun runGlobalAction(action: Int): Boolean =
             runCatching { instance?.performGlobalAction(action) ?: false }.getOrDefault(false)

@@ -26,6 +26,7 @@ object ShortcutsHelper {
         val density = ctx.resources.displayMetrics.densityDpi
         list.filter { it.isEnabled }
             .sortedBy { it.rank }
+            .distinctBy { it.id }
             .mapNotNull { s ->
                 val label = (s.shortLabel ?: s.longLabel ?: "").toString()
                 if (label.isEmpty()) return@mapNotNull null
@@ -37,8 +38,8 @@ object ShortcutsHelper {
 
     fun launch(ctx: Context, packageName: String, shortcutId: String): Boolean {
         val ok = runCatching {
-            val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return false
-            if (!la.hasShortcutHostPermission()) return false
+            val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return@runCatching false
+            if (!la.hasShortcutHostPermission()) return@runCatching false
             la.startShortcut(packageName, shortcutId, null as Rect?, null as Bundle?, Process.myUserHandle())
             true
         }.getOrDefault(false)
