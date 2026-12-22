@@ -389,6 +389,7 @@ internal fun LauncherDialogs(
                     runCatching {
                         activity.startActivity(
                             android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                     }
                 }
@@ -401,6 +402,7 @@ internal fun LauncherDialogs(
                     runCatching {
                         activity.startActivity(
                             android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                     }
                 }
@@ -424,8 +426,11 @@ internal fun LauncherDialogs(
                     updateCheckMsg = null
                     scope.launch {
                         val ver = currentVersion()
-                        val res = withContext(Dispatchers.IO) { UpdateChecker.checkDetailed(ver) }
-                        updateCheckBusy = false
+                        val res = try {
+                            withContext(Dispatchers.IO) { UpdateChecker.checkDetailed(ver) }
+                        } finally {
+                            updateCheckBusy = false
+                        }
                         when (res.status) {
                             UpdateStatus.AVAILABLE -> {
                                 updateInfo = res.info

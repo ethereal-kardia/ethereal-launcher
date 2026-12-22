@@ -312,8 +312,13 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
                 handler.postDelayed(fire, timeout)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                // 2本指以上のピンチ/ジェスチャー中は長押しを発火させない
+                // 2本指以上のピンチ/ジェスチャー中は長押しを発火させず、親へジェスチャを解放する
                 disarm()
+                if (!fired && gestureMode == 0) {
+                    cancelChild(ev)
+                    onTouchActive?.invoke(false)
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 trackRawMovement(ev)
@@ -374,7 +379,7 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
                 val wasPassedToParent = (gestureMode == 1)
                 val wasHorizontal = (gestureMode == 3)
                 var scrollVel = 0f
-                if (wasHorizontal) {
+                if (wasHorizontal && ev.actionMasked == MotionEvent.ACTION_UP) {
                     trackRawMovement(ev)
                     velocityTracker?.computeCurrentVelocity(1000)
                     scrollVel = -(velocityTracker?.xVelocity ?: 0f)
