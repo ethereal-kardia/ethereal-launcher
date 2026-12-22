@@ -23,8 +23,8 @@ android {
         applicationId = "jp.kirin.ethereal"
         minSdk = 28
         targetSdk = 36
-        versionCode = 217
-        versionName = "0.99.70"
+        versionCode = 218
+        versionName = "0.99.71"
     }
 
     signingConfigs {

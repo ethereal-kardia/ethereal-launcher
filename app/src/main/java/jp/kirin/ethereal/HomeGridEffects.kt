@@ -139,6 +139,7 @@ internal fun HomeGridEffects(
 
     // 浮遊中の未配置ウィジェットを現在ページの中央へ置き直す（初期配置・回転時の再計算）
     fun placePendingCenter(pid: Int, resetDrag: Boolean = true) {
+        if (cellWdp <= 0f || cellHdp <= 0f || unitHpx <= 0f) return
         val minDp = widgetManager.infoMinSizeDp(pid)
         val sx = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns) * sub
         val maxVRows = if (vPageCount > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage else 8
@@ -179,9 +180,9 @@ internal fun HomeGridEffects(
         if (pid != null && wState.pendingUndoState.value != pid) placePendingCenter(pid)
     }
 
-    var prevPageCount by remember { mutableStateOf(pageCount) }
+    var prevPageCount by remember(landscape) { mutableStateOf(pageCount) }
     // ページ追加直後は新しいページ（任意位置挿入時はその位置、末尾追加時は末尾）へスライドして見せる
-    LaunchedEffect(pageCount, pageWpx) {
+    LaunchedEffect(landscape, pageCount, pageWpx) {
         if (pageCount > prevPageCount && pageWpx > 0f) {
             val requested = HomeOverviewBus.jumpRequest
             if (requested != null) HomeOverviewBus.jumpRequest = null
@@ -191,9 +192,9 @@ internal fun HomeGridEffects(
         }
         prevPageCount = pageCount
     }
-    var prevVPageCount by remember { mutableStateOf(vPageCount) }
+    var prevVPageCount by remember(landscape) { mutableStateOf(vPageCount) }
     // 縦ページ追加直後は新しい縦ページへスライドして見せる
-    LaunchedEffect(vPageCount, viewportHpx) {
+    LaunchedEffect(landscape, vPageCount, viewportHpx) {
         if (vPageCount > prevVPageCount && viewportHpx > 0f) {
             kotlinx.coroutines.delay(80)
             scrollState.animateScrollTo(((vPageCount - 1) * viewportHpx).toInt().coerceIn(0, scrollState.maxValue))
