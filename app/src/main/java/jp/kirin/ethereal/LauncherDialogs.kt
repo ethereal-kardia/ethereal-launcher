@@ -22,7 +22,6 @@ internal class LauncherDialogHostState(
     val selectedState: MutableState<SelectedApp?>,
     val hiddenDialogOpenState: MutableState<Boolean>,
     val homeMenuOpenState: MutableState<Boolean>,
-    val confirmResetLayoutState: MutableState<Boolean>,
     val dockPickerOpenState: MutableState<Boolean>,
     val settingsOpenState: MutableState<Boolean>,
     val pickerOpenState: MutableState<Boolean>,
@@ -74,7 +73,6 @@ internal fun LauncherDialogs(
     var selected by dState.selectedState
     var hiddenDialogOpen by dState.hiddenDialogOpenState
     var homeMenuOpen by dState.homeMenuOpenState
-    var confirmResetLayout by dState.confirmResetLayoutState
     var dockPickerOpen by dState.dockPickerOpenState
     var settingsOpen by dState.settingsOpenState
     var pickerOpen by dState.pickerOpenState
@@ -151,18 +149,23 @@ internal fun LauncherDialogs(
         )
     }
 
-    // 最後のページにアイコン/フォルダ/ウィジェットが残っているか（ページ削除で見えなくなるのを防ぐ）
-    fun lastPageHasItems(): Boolean {
-        if (settings.homePages <= 1) return false
-        val last = settings.homePages - 1
+    // 指定ページにアイコン/フォルダ/ウィジェットが残っているか（ページ削除で見えなくなるのを防ぐ）
+    fun pageHasItems(page: Int): Boolean {
+        if (settings.homePages <= 1 || page !in 0 until settings.homePages) return false
         val snap = HomeOverviewBus.snapshot
         if (snap != null && snap.landscape == settings.landscape) {
-            val subCols = snap.columns * snap.sub
-            return snap.items.any { it.col / snap.columns >= last } || snap.widgets.any { it.col + it.spanX > last * subCols }
+            return hasItemsInHorizontalPage(page, snap.columns, snap.sub, snap.items, snap.widgets)
         }
-        val minSubCol = last * settings.columns * GRID_SUB
-        return widgetManager.views().any { val r = widgetManager.gridRect(it.appWidgetId, settings.landscape); r != null && r.col + r.spanX > minSubCol }
+        val pageSubCols = settings.columns * GRID_SUB
+        val startSub = page * pageSubCols
+        val endSub = startSub + pageSubCols
+        return widgetManager.views().any {
+            val r = widgetManager.gridRect(it.appWidgetId, settings.landscape)
+            r != null && r.col < endSub && r.col + r.spanX > startSub
+        }
     }
+
+    fun lastPageHasItems(): Boolean = pageHasItems(settings.homePages - 1)
 
     fun lastVerticalPageHasItems(): Boolean {
         if (settings.homeVerticalPages <= 1) return false
@@ -199,24 +202,8 @@ internal fun LauncherDialogs(
             },
             onSelectDockApps = { homeMenuOpen = false; dockPickerOpen = true },
             onManageHidden = { homeMenuOpen = false; hiddenDialogOpen = true },
-            onResetIconLayout = {
-                homeMenuOpen = false
-                confirmResetLayout = true
-            },
-            homePages = settings.homePages,
             homeVerticalPages = settings.homeVerticalPages,
             maxHomePages = SettingsStore.MAX_HOME_PAGES,
-            onRemoveHomePage = {
-                if (settings.homePages > 1) {
-                    if (lastPageHasItems()) {
-                        android.widget.Toast.makeText(activity, "最後のページにアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
-                    } else {
-                        settings.updateHomePages(settings.homePages - 1)
-                        android.widget.Toast.makeText(activity, "最後の横ページを削除した", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-                homeMenuOpen = false
-            },
             onAddVerticalPage = {
                 if (settings.homeVerticalPages < SettingsStore.MAX_HOME_PAGES) {
                     settings.updateHomeVerticalPages(settings.homeVerticalPages + 1)
@@ -270,39 +257,35 @@ internal fun LauncherDialogs(
                             android.widget.Toast.makeText(activity, "${clamped + 1}ページ目を追加した", android.widget.Toast.LENGTH_SHORT).show()
                         }
                         homeMenuOpen = false
+                    },
+                    canRemovePage = settings.homePages > 1,
+                    onRemovePage = { removeAt ->
+                        if (settings.homePages > 1) {
+                            val clamped = removeAt.coerceIn(0, settings.homePages - 1)
+                            if (pageHasItems(clamped)) {
+                                android.widget.Toast.makeText(activity, "${clamped + 1}ページ目にアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
+                            } else {
+                                val snap = HomeOverviewBus.snapshot?.takeIf { it.landscape == settings.landscape }
+                                val newPages = settings.homePages - 1
+                                val nextPage = pageAfterHorizontalRemoval(snap?.currentPage ?: 0, clamped, newPages)
+                                if (clamped < settings.homePages - 1) {
+                                    HomeLayoutStore.removeHorizontalPage(
+                                        activity, clamped, settings.columns, settings.landscape, snap?.items.orEmpty()
+                                    )
+                                    widgetManager.removeHorizontalPage(clamped, settings.columns, settings.landscape)
+                                    favTick++
+                                }
+                                HomeOverviewBus.jumpRequest = nextPage
+                                settings.updateHomePages(newPages)
+                                android.widget.Toast.makeText(activity, "${clamped + 1}ページ目を削除した", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        homeMenuOpen = false
                     }
                 )
             },
             onDismiss = { homeMenuOpen = false }
         )
-    }
-
-    if (confirmResetLayout) {
-        DarkDialog(
-            title = "アイコン配置を整列し直す",
-            onDismiss = { confirmResetLayout = false },
-            buttons = {
-                DialogTextButton("キャンセル", onClick = { confirmResetLayout = false })
-                DialogTextButton(if (settings.landscape) "横のみ" else "縦のみ", color = DAccent, onClick = {
-                    confirmResetLayout = false
-                    HomeLayoutStore.clearOrientation(activity, settings.landscape)
-                    favTick++
-                    android.widget.Toast.makeText(activity, if (settings.landscape) "横画面の配置を整列し直した" else "縦画面の配置を整列し直した", android.widget.Toast.LENGTH_SHORT).show()
-                })
-                DialogTextButton("すべて", color = DDanger, onClick = {
-                    confirmResetLayout = false
-                    HomeLayoutStore.clearAll(activity)
-                    favTick++
-                    android.widget.Toast.makeText(activity, "縦横すべての配置を整列し直した", android.widget.Toast.LENGTH_SHORT).show()
-                })
-            }
-        ) {
-            Text(
-                "ホームのアイコン位置を初期の並びに戻します（元に戻せません）。現在の向きだけか、縦横すべてか選んでね。",
-                color = DDim,
-                fontSize = 14.sp
-            )
-        }
     }
 
     if (dockPickerOpen) {
@@ -456,7 +439,7 @@ internal fun LauncherDialogs(
     }
 
     // 不足権限の初回案内ダイアログ（設定画面や他ダイアログが開いていないときだけ表示）
-    val anyDialogOpen = settingsOpen || homeMenuOpen || pickerOpen || hiddenDialogOpen || confirmResetLayout || dockPickerOpen ||
+    val anyDialogOpen = settingsOpen || homeMenuOpen || pickerOpen || hiddenDialogOpen || dockPickerOpen ||
         selected != null || assignTarget != null || pickAppsForFolder != null || dState.openFolderRefState.value != null || dState.folderNamePendingState.value != null
     if (promptPermission != null && !anyDialogOpen) {
         DarkDialog(

@@ -61,4 +61,18 @@ class HomeLayoutStoreTest {
         assertEquals(7, HomeLayoutStore.shiftColForInsertedPage(7, 2, columns))
         assertEquals(12, HomeLayoutStore.shiftColForInsertedPage(8, 2, columns))
     }
+
+    @Test
+    fun shiftColForRemovedPage_shiftsOnlyPagesAfterRemovedPage() {
+        val columns = 4
+        // 先頭削除(index 0): page1(col 4..7) -> page0(col 0..3), page2(col 8) -> page1(col 4)
+        assertEquals(0, HomeLayoutStore.shiftColForRemovedPage(4, 0, columns))
+        assertEquals(3, HomeLayoutStore.shiftColForRemovedPage(7, 0, columns))
+        assertEquals(4, HomeLayoutStore.shiftColForRemovedPage(8, 0, columns))
+        // 中間削除(index 1): page0(col 0..3)不変、page2(col 8..11) -> page1(col 4..7)
+        assertEquals(0, HomeLayoutStore.shiftColForRemovedPage(0, 1, columns))
+        assertEquals(3, HomeLayoutStore.shiftColForRemovedPage(3, 1, columns))
+        assertEquals(4, HomeLayoutStore.shiftColForRemovedPage(8, 1, columns))
+        assertEquals(7, HomeLayoutStore.shiftColForRemovedPage(11, 1, columns))
+    }
 }

@@ -88,8 +88,6 @@ fun EtherealApp(
     val appsByKey = remember(visibleApps) { visibleApps.associateBy { it.component.flattenToString() } }
     val hiddenDialogOpenState = remember { mutableStateOf(false) }; var hiddenDialogOpen by hiddenDialogOpenState
     val homeMenuOpenState = remember { mutableStateOf(false) }; var homeMenuOpen by homeMenuOpenState
-    // 「アイコン配置を自動整列に戻す」の確認ダイアログ（取り消し不可の操作なので確認を挟む）
-    val confirmResetLayoutState = remember { mutableStateOf(false) }; var confirmResetLayout by confirmResetLayoutState
 
     // 最近使ったアプリ（ドロワーを開くたびに読み直す）
     var recentKeys by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -155,9 +153,8 @@ fun EtherealApp(
     }
 
     // Backキー: 一番上のレイヤーから順に閉じる（ドロワーを開いたままアプリから出ないように）
-    BackHandler(enabled = confirmResetLayout || settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || dockPickerOpen || openFolderRef != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || selected != null || drawerEdit || drawerOpen) {
+    BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || dockPickerOpen || openFolderRef != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || selected != null || drawerEdit || drawerOpen) {
         when {
-            confirmResetLayout -> confirmResetLayout = false
             settingsOpen -> settingsOpen = false
             pickerOpen -> pickerOpen = false
             hiddenDialogOpen -> hiddenDialogOpen = false
@@ -181,7 +178,7 @@ fun EtherealApp(
     val updateCheckMsgState = remember { mutableStateOf<String?>(null) }; var updateCheckMsg by updateCheckMsgState
     val dState = remember {
         LauncherDialogHostState(
-            selectedState, hiddenDialogOpenState, homeMenuOpenState, confirmResetLayoutState,
+            selectedState, hiddenDialogOpenState, homeMenuOpenState,
             dockPickerOpenState, settingsOpenState, pickerOpenState, openFolderRefState,
             assignTargetState, pickAppsForFolderState, folderNamePendingState, drawerOpenState,
             drawerPullState, queryState, drawerEditState, editSelectedState,
@@ -228,12 +225,12 @@ fun EtherealApp(
 
     LaunchedEffect(homeReset) {
         if (homeReset > 0) {
-            val anyOpen = drawerOpen || settingsOpen || homeMenuOpen || pickerOpen || hiddenDialogOpen || dockPickerOpen || openFolderRef != null || selected != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || confirmResetLayout
+            val anyOpen = drawerOpen || settingsOpen || homeMenuOpen || pickerOpen || hiddenDialogOpen || dockPickerOpen || openFolderRef != null || selected != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null
             drawerOpen = false; drawerPull = 0f; drawerDragGhost = null; drawerFocusSearch = false; query = ""; selected = null
             drawerEdit = false; editSelected = emptySet(); settingsOpen = false; homeMenuOpen = false
             pickerOpen = false; hiddenDialogOpen = false; dockPickerOpen = false
             openFolderRef = null; assignTarget = null; pickAppsForFolder = null
-            folderNamePending = null; confirmResetLayout = false
+            folderNamePending = null
             if (!anyOpen) { HomeOverviewBus.jumpRequest = 0; HomeOverviewBus.verticalJumpRequest = 0 }
         }
     }

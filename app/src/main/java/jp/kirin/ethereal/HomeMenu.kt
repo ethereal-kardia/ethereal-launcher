@@ -26,12 +26,8 @@ fun HomeMenu(
     onAddDrawerIcon: () -> Unit = {},
     onSelectDockApps: () -> Unit,
     onManageHidden: () -> Unit,
-    onResetIconLayout: () -> Unit = {},
-    homePages: Int = 2,
     homeVerticalPages: Int = 1,
     maxHomePages: Int = 99,
-    onAddHomePage: () -> Unit = {},
-    onRemoveHomePage: () -> Unit = {},
     onAddVerticalPage: () -> Unit = {},
     onRemoveVerticalPage: () -> Unit = {},
     updateVersion: String? = null,
@@ -128,15 +124,6 @@ fun HomeMenu(
                     Text("非表示のアプリを選択", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
                 }
                 
-                if (homePages > 1) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable(onClick = onRemoveHomePage).padding(horizontal = 24.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
-                        Text("最後の横ページを削除", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
-                    }
-                }
                 Row(
                     Modifier.fillMaxWidth()
                         .clickable(enabled = homeVerticalPages < maxHomePages, onClick = onAddVerticalPage)
@@ -159,13 +146,6 @@ fun HomeMenu(
                         Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
                         Text("最後の縦ページを削除", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
                     }
-                }
-                Row(
-                    Modifier.fillMaxWidth().clickable(onClick = onResetIconLayout).padding(horizontal = 24.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
-                    Text("アイコン配置を自動整列に戻す", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
                 }
 
                 // 最下部に閉じるボタン

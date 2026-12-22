@@ -56,4 +56,24 @@ class OverviewMathTest {
         assertTrue(hasItemsInVerticalPageFrom(minRow = 6, sub = 4, items = itemsP1, widgets = emptyList()))
         assertTrue(hasItemsInVerticalPageFrom(minRow = 6, sub = 4, items = emptyList(), widgets = widgetP1))
     }
+
+    @Test
+    fun hasItemsInHorizontalPage_checksTargetPageItemsAndWidgets() {
+        val items = listOf(OverviewItem("app:a", col = 0, row = 0), OverviewItem("app:b", col = 8, row = 0))
+        val widgets = listOf(OverviewWidget(col = 32, row = 0, spanX = 8, spanY = 4)) // page 2 (cols=4, sub=4 -> 16/page)
+        assertTrue(hasItemsInHorizontalPage(page = 0, columns = 4, sub = 4, items = items, widgets = widgets))
+        assertFalse(hasItemsInHorizontalPage(page = 1, columns = 4, sub = 4, items = items, widgets = widgets))
+        assertTrue(hasItemsInHorizontalPage(page = 2, columns = 4, sub = 4, items = emptyList(), widgets = widgets))
+    }
+
+    @Test
+    fun pageAfterHorizontalRemoval_tracksCurrentPageSafely() {
+        // 現在ページより前を削除 -> 左へ追従
+        assertEquals(1, pageAfterHorizontalRemoval(currentPage = 2, removedPage = 0, newPageCount = 2))
+        // 現在ページ自体を削除 -> 範囲内へクランプ
+        assertEquals(1, pageAfterHorizontalRemoval(currentPage = 2, removedPage = 2, newPageCount = 2))
+        assertEquals(1, pageAfterHorizontalRemoval(currentPage = 1, removedPage = 1, newPageCount = 2))
+        // 現在ページより後ろを削除 -> そのまま
+        assertEquals(0, pageAfterHorizontalRemoval(currentPage = 0, removedPage = 2, newPageCount = 2))
+    }
 }

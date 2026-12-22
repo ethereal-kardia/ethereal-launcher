@@ -315,6 +315,16 @@ class WidgetHostManager(private val context: Context) {
         }
     }
 
+    /** 指定位置(removeAtPage)の横ページ削除に伴い、後ろのページのウィジェット列を1ページ分左へシフトする */
+    fun removeHorizontalPage(removeAtPage: Int, columns: Int, landscape: Boolean) {
+        if (columns <= 0 || removeAtPage < 0) return
+        (ids + pendingRestoreIds).distinct().forEach { id ->
+            val g = gridRect(id, landscape) ?: return@forEach
+            val shifted = shiftWidgetColForRemovedPage(g, removeAtPage, columns, GRID_SUB)
+            if (shifted != g) setGridRect(id, shifted, landscape)
+        }
+    }
+
     /** 提供元の最小サイズ(dp) */
     fun infoMinSizeDp(id: Int): Pair<Int, Int> {
         val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return Pair(100, 100)
@@ -428,6 +438,13 @@ internal fun shiftWidgetColForInsertedPage(
     val pageSubCols = columns * sub
     val threshold = insertAtPage * pageSubCols
     return if (g.col >= threshold) g.copy(col = g.col + pageSubCols) else g
+}
+
+/** 横ページ削除位置(removeAtPage)より後ろのウィジェット列を1ページ分左へずらす純粋関数 */
+internal fun shiftWidgetColForRemovedPage(g: WidgetGrid, removeAtPage: Int, columns: Int, sub: Int = GRID_SUB): WidgetGrid {
+    if (columns <= 0 || sub <= 0 || removeAtPage < 0) return g
+    val pageSubCols = columns * sub
+    return if (g.col >= (removeAtPage + 1) * pageSubCols) g.copy(col = g.col - pageSubCols) else g
 }
 
 /** 復元済みIDと再試行待ちIDを重複なく結合して永続化文字列を作る純粋関数 */

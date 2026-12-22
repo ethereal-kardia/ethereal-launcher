@@ -98,6 +98,47 @@ object HomeLayoutStore {
         ed.apply()
     }
 
+    /** 横ページ削除位置(removeAtPage)より後ろのアイコン列を1ページ分左へずらす純粋関数 */
+    internal fun shiftColForRemovedPage(col: Int, removeAtPage: Int, columns: Int): Int {
+        if (columns <= 0 || removeAtPage < 0) return col
+        val threshold = (removeAtPage + 1) * columns
+        return if (col >= threshold) col - columns else col
+    }
+
+    /**
+     * 指定位置(removeAtPage)の横ページ削除に伴い、該当向きでそれより後ろのアイコン列を左へ1ページ分シフトする。
+     * 未保存の自動配置アイコンの位置ズレを防ぐため、currentItems の該当アイテムも確定保存する。
+     */
+    fun removeHorizontalPage(
+        ctx: Context,
+        removeAtPage: Int,
+        columns: Int,
+        landscape: Boolean,
+        currentItems: List<OverviewItem> = emptyList()
+    ) {
+        if (columns <= 0 || removeAtPage < 0) return
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ed = prefs.edit()
+        val shiftedSavedKeys = HashSet<String>()
+        for ((k, v) in prefs.all) {
+            if (!isOrientationKey(k, landscape)) continue
+            val pos = parsePosition(v as? String) ?: continue
+            val newCol = shiftColForRemovedPage(pos.first, removeAtPage, columns)
+            if (newCol != pos.first) {
+                ed.putString(k, "$newCol,${pos.second}")
+            }
+            shiftedSavedKeys.add(k)
+        }
+        val threshold = (removeAtPage + 1) * columns
+        currentItems.forEach { item ->
+            val pk = prefKey(item.key, landscape)
+            if (pk !in shiftedSavedKeys && item.col >= threshold) {
+                ed.putString(pk, "${item.col - columns},${item.row.coerceAtLeast(0)}")
+            }
+        }
+        ed.apply()
+    }
+
     /** 保存済みのアイコン配置をすべて消して自動整列に戻す */
     fun clearAll(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()

@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +66,29 @@ internal fun hasItemsInVerticalPageFrom(
     return items.any { it.row >= minRow } || widgets.any { it.row + it.spanY > minSubRow }
 }
 
+/** 指定した横ページ(0始まり)にアイコン・フォルダ・ウィジェットが残っているか判定する純粋関数 */
+internal fun hasItemsInHorizontalPage(
+    page: Int,
+    columns: Int,
+    sub: Int,
+    items: List<OverviewItem>,
+    widgets: List<OverviewWidget>
+): Boolean {
+    if (page < 0 || columns <= 0 || sub <= 0) return false
+    val pageSubCols = columns * sub
+    val startSub = page * pageSubCols
+    val endSub = startSub + pageSubCols
+    return items.any { it.col / columns == page } ||
+        widgets.any { it.col < endSub && it.col + it.spanX > startSub }
+}
+
+/** 横ページ削除後に表示すべきページ番号を返す純粋関数 */
+internal fun pageAfterHorizontalRemoval(currentPage: Int, removedPage: Int, newPageCount: Int): Int {
+    if (newPageCount <= 1) return 0
+    val next = if (currentPage > removedPage) currentPage - 1 else currentPage
+    return next.coerceIn(0, newPageCount - 1)
+}
+
 /** HomeGrid が現在のレイアウトを書き出し、ホームメニュー(オーバービュー)が読む。ページ移動要求も逆流させる */
 object HomeOverviewBus {
     var snapshot by mutableStateOf<OverviewSnapshot?>(null)
@@ -109,7 +134,9 @@ fun HomeOverviewStrip(
     appsByKey: Map<String, AppEntry>,
     onSelectPage: (Int) -> Unit,
     canAddPage: Boolean = false,
-    onInsertPage: ((Int) -> Unit)? = null
+    onInsertPage: ((Int) -> Unit)? = null,
+    canRemovePage: Boolean = false,
+    onRemovePage: ((Int) -> Unit)? = null
 ) {
     val snap = HomeOverviewBus.snapshot ?: return
     val (thumbW, thumbH) = overviewThumbSize(snap.landscape)
@@ -150,13 +177,33 @@ fun HomeOverviewStrip(
                         .border(1.5.dp, if (sel) Color(0xFF3FB8C9) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
                         .clickable { onSelectPage(p) }
                 ) {
-                    if (pageWidgets.isEmpty() && pageItems.isEmpty()) {
+                    val isEmpty = pageWidgets.isEmpty() && pageItems.isEmpty()
+                    if (isEmpty) {
                         Text(
                             "空",
                             color = Color.White.copy(alpha = 0.25f),
                             fontSize = 11.sp,
                             modifier = Modifier.align(Alignment.Center)
                         )
+                        if (canRemovePage && onRemovePage != null) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0E1318).copy(alpha = 0.85f))
+                                    .border(1.dp, Color(0xFFFF7A7A).copy(alpha = 0.55f), CircleShape)
+                                    .clickable { onRemovePage(p) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "${p + 1}ページ目を削除",
+                                    tint = Color(0xFFFF9A9A),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
                     }
                     // ウィジェットは半透明の矩形で表現
                     pageWidgets.forEach { wg ->

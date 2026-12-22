@@ -44,4 +44,17 @@ class WidgetHostManagerTest {
         // 先頭挿入(index 0): col 0 -> col 16
         assertEquals(WidgetGrid(16, 1, 2, 3), shiftWidgetColForInsertedPage(WidgetGrid(0, 1, 2, 3), 0, 4))
     }
+
+    @Test
+    fun shiftWidgetColForRemovedPage_shiftsSubgridColumnsAfterRemovedPage() {
+        // columns=4, sub=4 → 1ページ = 16サブ列
+        // 先頭削除(index 0): page1(col 16) -> page0(col 0), page2(col 32) -> page1(col 16)
+        assertEquals(WidgetGrid(0, 1, 2, 3), shiftWidgetColForRemovedPage(WidgetGrid(16, 1, 2, 3), 0, 4))
+        assertEquals(WidgetGrid(16, 1, 2, 3), shiftWidgetColForRemovedPage(WidgetGrid(32, 1, 2, 3), 0, 4))
+        // 中間削除(index 1): page0(col 0..15)不変、page2(col 32..36) -> page1(col 16..20)
+        assertEquals(WidgetGrid(0, 1, 2, 3), shiftWidgetColForRemovedPage(WidgetGrid(0, 1, 2, 3), 1, 4))
+        assertEquals(WidgetGrid(15, 1, 2, 3), shiftWidgetColForRemovedPage(WidgetGrid(15, 1, 2, 3), 1, 4))
+        assertEquals(WidgetGrid(16, 1, 2, 3), shiftWidgetColForRemovedPage(WidgetGrid(32, 1, 2, 3), 1, 4))
+        assertEquals(WidgetGrid(20, 1, 2, 3), shiftWidgetColForRemovedPage(WidgetGrid(36, 1, 2, 3), 1, 4))
+    }
 }
