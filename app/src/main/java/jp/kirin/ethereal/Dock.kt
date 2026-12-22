@@ -280,7 +280,7 @@ fun HomeDock(
                             dragFromSlot = hitSlot
                             hoverSlot = hitSlot
                             dragOffset = Offset.Zero
-                            var draggedOut = false
+                            var draggedOut = false; var released = false
                             var lastFinger = downRoot
                             while (true) {
                                 val ev = awaitPointerEvent(PointerEventPass.Initial)
@@ -298,13 +298,12 @@ fun HomeDock(
                                 }
                                 val base = slotBounds[hitSlot]?.center
                                 if (base != null) dragOffset = finger - base
-                                if (!c.pressed) break
+                                if (!c.pressed) { released = true; break }
                             }
                             val targetSlot = hoverSlot
-                            dragFromSlot = null
-                            hoverSlot = null
-                            dragOffset = Offset.Zero
-                            if (draggedOut) {
+                            dragFromSlot = null; hoverSlot = null; dragOffset = Offset.Zero
+                            if (!released) Unit
+                            else if (draggedOut) {
                                 dragOutCb(hitKey, lastFinger)
                             } else if (targetSlot != null && targetSlot != hitSlot) {
                                 slotsChangeCb(moveOrSwapDockSlot(rawSlotsLatest, hitSlot, targetSlot))

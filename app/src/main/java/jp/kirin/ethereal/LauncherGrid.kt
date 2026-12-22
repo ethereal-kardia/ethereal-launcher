@@ -175,14 +175,13 @@ fun LauncherGrid(
                                     while (true) {
                                         val ev = awaitPointerEvent()
                                         val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                        if (!c.pressed) break
+                                        if (!c.pressed) { target = overKey; break }
                                         c.consume()
                                         val g = coordsMap[key]?.takeIf { it.isAttached }?.localToRoot(c.position)
                                             ?: ((boundsMap[key]?.topLeft ?: continue) + c.position)
                                         val hit = boundsMap.entries.firstOrNull { (k, r) -> k != key && r.contains(g) }?.key
                                         overKey = hit
                                     }
-                                    target = overKey
                                 } finally {
                                     if (dragKey == key) dragKey = null
                                     overKey = null
