@@ -56,8 +56,11 @@ object FolderStore {
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val keysArr = o.optJSONArray("keys") ?: JSONArray()
-                val keys = (0 until keysArr.length()).mapNotNull { j -> keysArr.optString(j).takeIf { it.isNotEmpty() } }
-                AppFolder(o.optLong("id", 0L), o.optString("name", "フォルダ"), keys)
+                val keys = (0 until keysArr.length()).mapNotNull { j ->
+                    if (keysArr.isNull(j)) null else keysArr.optString(j).takeIf { it.isNotBlank() }
+                }.distinct()
+                val name = (if (o.isNull("name")) "" else o.optString("name", "")).trim().ifBlank { "フォルダ" }
+                AppFolder(o.optLong("id", 0L), name, keys)
             }
         }.getOrDefault(emptyList())
     }
@@ -82,7 +85,7 @@ object FolderStore {
     }
 
     internal fun applyCreate(cur: List<AppFolder>, name: String, keys: List<String>, nowMs: Long): Pair<List<AppFolder>, AppFolder> {
-        val cleanKeys = keys.distinct()
+        val cleanKeys = keys.filter { it.isNotBlank() }.distinct()
         val nextId = maxOf(nowMs, (cur.maxOfOrNull { it.id } ?: 0L) + 1L)
         // 同じアプリが別フォルダにも入らないよう除去し、空になった他フォルダも自動掃除
         val stripped = cur.map { it.copy(keys = it.keys.filter { k -> k !in cleanKeys }) }
@@ -92,7 +95,7 @@ object FolderStore {
     }
 
     internal fun applySetMembers(cur: List<AppFolder>, id: Long, keys: List<String>): List<AppFolder> {
-        val clean = keys.distinct()
+        val clean = keys.filter { it.isNotBlank() }.distinct()
         return cur.map {
             when {
                 it.id == id -> it.copy(keys = clean)
@@ -101,11 +104,13 @@ object FolderStore {
         }.filter { it.keys.isNotEmpty() }
     }
 
-    internal fun applyAssign(cur: List<AppFolder>, key: String, folderId: Long?): List<AppFolder> =
-        cur.map { f ->
+    internal fun applyAssign(cur: List<AppFolder>, key: String, folderId: Long?): List<AppFolder> {
+        if (key.isBlank()) return cur
+        return cur.map { f ->
             val without = f.keys.filter { it != key }
             if (folderId != null && f.id == folderId) f.copy(keys = without + key) else f.copy(keys = without)
         }.filter { it.keys.isNotEmpty() }
+    }
 
     internal fun applyRemoveKeyFromAll(cur: List<AppFolder>, key: String): List<AppFolder> =
         cur.map { it.copy(keys = it.keys.filter { k -> k != key }) }.filter { it.keys.isNotEmpty() }

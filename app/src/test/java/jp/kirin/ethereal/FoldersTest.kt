@@ -59,4 +59,16 @@ class FoldersTest {
         assertEquals(f2, FolderStore.folderOf(listOf(f1, f2), "c"))
         assertNull(FolderStore.folderOf(listOf(f1, f2), "z"))
     }
+
+    @Test
+    fun blankKeys_areFilteredAndIgnored() {
+        val (createdList, created) = FolderStore.applyCreate(emptyList(), "Test", listOf("", "  ", "a", "a"), nowMs = 10L)
+        assertEquals(listOf("a"), created.keys)
+
+        val updated = FolderStore.applySetMembers(createdList, created.id, listOf(" ", "b", ""))
+        assertEquals(listOf("b"), updated[0].keys)
+
+        val unchanged = FolderStore.applyAssign(updated, "   ", created.id)
+        assertEquals(updated, unchanged)
+    }
 }

@@ -190,6 +190,7 @@ fun HomeContent(
                     var pinching = false
                     var triggered = false
                     var restoreLaunched = false
+                    var multiCanceled = false
                     var twoStartMid: Offset? = null
                     var lastMid = Offset.Zero
                     try {
@@ -197,7 +198,7 @@ fun HomeContent(
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val pts = event.changes.filter { it.pressed }
                             if (pts.isEmpty()) break
-                            if (pts.size == 2) {
+                            if (pts.size == 2 && !multiCanceled) {
                                 // 2本指の間は子（アイコン等）にイベントを渡さない（長押し誤爆防止）
                                 event.changes.forEach { it.consume() }
                                 val a = pts[0].position
@@ -225,8 +226,10 @@ fun HomeContent(
                                     }
                                     event.changes.forEach { it.consume() }
                                 }
-                            } else if (pts.size > 2 && pinching) {
-                                break
+                            } else if (pts.size > 2) {
+                                multiCanceled = true
+                                twoStartMid = null
+                                if (pinching) break
                             }
                         }
                         if (pinching) {
@@ -243,13 +246,14 @@ fun HomeContent(
                                 pinchOrigin = TransformOrigin.Center
                                 if (fire) onPinchCb()
                             }
-                        } else {
+                        } else if (!multiCanceled) {
                             // ピンチでない2本指は上下スワイプでジェスチャ（Nova風: 下=通知シェード / 上=ドロワー）
                             val sm = twoStartMid
+                            val twoSwipeThresh = 48f * density.density
                             if (sm != null) {
                                 val dx = lastMid.x - sm.x
                                 val dy = lastMid.y - sm.y
-                                if (kotlin.math.abs(dy) > kotlin.math.abs(dx) && kotlin.math.abs(dy) > 90f) {
+                                if (kotlin.math.abs(dy) > kotlin.math.abs(dx) && kotlin.math.abs(dy) > twoSwipeThresh) {
                                     if (dy > 0) expandNotificationPanel(ctx) else swipeOpenCb()
                                 }
                             }
@@ -270,12 +274,13 @@ fun HomeContent(
                         // ヘッダー上の上スワイプでドロワー、下スワイプで通知シェード
                         var total = 0f
                         var fired = false
+                        val dragThresh = 32f * density.density
                         detectVerticalDragGestures(
                             onDragStart = { total = 0f; fired = false },
                             onDragEnd = {
                                 if (!fired) {
-                                    if (total < -60f) swipeOpenCb()
-                                    else if (total > 60f) expandNotificationPanel(ctx)
+                                    if (total < -dragThresh) swipeOpenCb()
+                                    else if (total > dragThresh) expandNotificationPanel(ctx)
                                 }
                                 total = 0f
                             },
@@ -283,10 +288,10 @@ fun HomeContent(
                         ) { change, dragAmount ->
                             change.consume()
                             total += dragAmount
-                            if (!fired && total < -60f) {
+                            if (!fired && total < -dragThresh) {
                                 fired = true
                                 swipeOpenCb()
-                            } else if (!fired && total > 60f) {
+                            } else if (!fired && total > dragThresh) {
                                 fired = true
                                 expandNotificationPanel(ctx)
                             }
