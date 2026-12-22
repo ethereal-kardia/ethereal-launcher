@@ -119,10 +119,10 @@ private fun MiniOverviewIcon(app: AppEntry, modifier: Modifier = Modifier, size:
 @Composable
 private fun OverviewInsertSlot(insertAt: Int, thumbH: Float, onClick: () -> Unit) {
     Box(
-        Modifier.size(30.dp, thumbH.dp)
-            .clip(RoundedCornerShape(12.dp))
+        Modifier.size(38.dp, thumbH.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(Color(0xFF1B2329).copy(alpha = 0.65f))
-            .border(1.dp, Color(0xFF3FB8C9).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            .border(1.dp, Color(0xFF3FB8C9).copy(alpha = 0.45f), RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -130,7 +130,7 @@ private fun OverviewInsertSlot(insertAt: Int, thumbH: Float, onClick: () -> Unit
             Icons.Default.Add,
             contentDescription = "${insertAt + 1}ページ目に追加",
             tint = Color(0xFF7FE3EE),
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(22.dp)
         )
     }
 }
@@ -193,14 +193,14 @@ fun HomeOverviewStrip(
                         Text(
                             "空",
                             color = Color.White.copy(alpha = 0.25f),
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             modifier = Modifier.align(Alignment.Center)
                         )
                         if (canRemovePage && onRemovePage != null) {
                             Box(
                                 Modifier.align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .size(22.dp)
+                                    .padding(6.dp)
+                                    .size(28.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xFF0E1318).copy(alpha = 0.85f))
                                     .border(1.dp, Color(0xFFFF7A7A).copy(alpha = 0.55f), CircleShape)
@@ -211,7 +211,7 @@ fun HomeOverviewStrip(
                                     Icons.Default.Close,
                                     contentDescription = "${p + 1}ページ目を削除",
                                     tint = Color(0xFFFF9A9A),
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -255,13 +255,13 @@ fun HomeOverviewStrip(
                     Row(
                         Modifier.align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (showSwap && p > 0) {
                             Box(
-                                Modifier.size(20.dp)
+                                Modifier.size(28.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xFF0E1318).copy(alpha = 0.8f))
                                     .clickable { onSwapPages(p, p - 1) },
@@ -271,21 +271,21 @@ fun HomeOverviewStrip(
                                     Icons.Default.ChevronLeft,
                                     contentDescription = "${p + 1}ページ目を左へ移動",
                                     tint = Color(0xFF7FE3EE),
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         } else {
-                            Box(Modifier.size(20.dp))
+                            Box(Modifier.size(28.dp))
                         }
                         Text(
                             "${p + 1}",
                             color = if (sel) Color(0xFF7FE3EE) else Color.White.copy(alpha = 0.55f),
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                         if (showSwap && p < snap.pageCount - 1) {
                             Box(
-                                Modifier.size(20.dp)
+                                Modifier.size(28.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xFF0E1318).copy(alpha = 0.8f))
                                     .clickable { onSwapPages(p, p + 1) },
@@ -295,11 +295,11 @@ fun HomeOverviewStrip(
                                     Icons.Default.ChevronRight,
                                     contentDescription = "${p + 1}ページ目を右へ移動",
                                     tint = Color(0xFF7FE3EE),
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         } else {
-                            Box(Modifier.size(20.dp))
+                            Box(Modifier.size(28.dp))
                         }
                     }
                 }
@@ -326,7 +326,7 @@ internal fun overviewInitialScrollIndex(currentPage: Int, pageCount: Int, hasIns
 
 /** 画面の向きに応じたオーバービューサムネイル寸法(dp)を返す純粋関数 */
 internal fun overviewThumbSize(landscape: Boolean): Pair<Float, Float> =
-    if (landscape) 132f to 84f else 88f to 140f
+    if (landscape) 220f to 136f else 140f to 220f
 
 /** サムネイル内で縦横どちらのセルにも収まるアイコンサイズ(dp)を返す純粋関数 */
 internal fun overviewIconSize(thumbW: Float, thumbH: Float, cols: Int, rows: Int): Float =

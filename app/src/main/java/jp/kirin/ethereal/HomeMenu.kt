@@ -44,7 +44,7 @@ fun HomeMenu(
             contentAlignment = Alignment.Center
         ) {
         Surface(
-            Modifier.widthIn(max = 380.dp).fillMaxWidth()
+            Modifier.widthIn(max = 760.dp).fillMaxWidth()
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             shape = RoundedCornerShape(28.dp),
             color = Color(0xFF12171C),
