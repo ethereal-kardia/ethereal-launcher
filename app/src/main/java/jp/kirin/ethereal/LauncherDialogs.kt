@@ -112,7 +112,7 @@ internal fun LauncherDialogs(
             onToggleFavorite = {
                 val nowFav = !favKeys.contains(key)
                 Favorites.setFavorite(activity, key, nowFav)
-                if (!nowFav) FolderStore.removeKeyFromAll(activity, "home", key)
+                if (!nowFav) { FolderStore.removeKeyFromAll(activity, "home", key); HomeLayoutStore.clearBoth(activity, "app:$key") }
                 favTick++
                 folderTick++
                 selected = null
@@ -158,10 +158,10 @@ internal fun LauncherDialogs(
         val snap = HomeOverviewBus.snapshot
         if (snap != null && snap.landscape == settings.landscape) {
             val subCols = snap.columns * snap.sub
-            return snap.items.any { it.col / snap.columns >= last } || snap.widgets.any { it.col / subCols >= last }
+            return snap.items.any { it.col / snap.columns >= last } || snap.widgets.any { it.col + it.spanX > last * subCols }
         }
-        val subCols = settings.columns * GRID_SUB
-        return widgetManager.views().any { (widgetManager.gridRect(it.appWidgetId, settings.landscape)?.col ?: 0) / subCols >= last }
+        val minSubCol = last * settings.columns * GRID_SUB
+        return widgetManager.views().any { val r = widgetManager.gridRect(it.appWidgetId, settings.landscape); r != null && r.col + r.spanX > minSubCol }
     }
 
     fun lastVerticalPageHasItems(): Boolean {
@@ -186,6 +186,7 @@ internal fun LauncherDialogs(
             onAddFolder = { homeMenuOpen = false; pickAppsForFolder = "home" },
             onAddDrawerIcon = {
                 val key = AppRepository.DRAWER_ACTION_KEY
+                if (key in hidden) { AppVisibility.setHidden(activity, key, false); refreshTick++ }
                 if (key in favKeys) {
                     android.widget.Toast.makeText(activity, "「アプリ一覧」はすでにホームにあるよ", android.widget.Toast.LENGTH_SHORT).show()
                 } else {
