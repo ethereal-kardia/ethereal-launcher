@@ -18,7 +18,10 @@ class SearchUtilTest {
     @Test
     fun tokens_splitsWhitespaceAndNormalizes() {
         assertTrue(SearchUtil.tokens("   ").isEmpty())
+        assertTrue(SearchUtil.tokens("　　").isEmpty())
         assertEquals(listOf("かめら", "google"), SearchUtil.tokens("  カメラ   Ｇｏｏｇｌｅ "))
+        assertEquals(listOf("ぐーぐる", "まっぷ"), SearchUtil.tokens("グーグル　マップ"))
+        assertTrue(SearchUtil.matches("Googleマップ", "Google　マップ"))
     }
 
     @Test
@@ -45,7 +48,9 @@ class SearchUtilTest {
         assertEquals("か", sortGroupKey("カメラ"))
         assertEquals("か", sortGroupKey("ｶﾒﾗ"))
         assertEquals("A", sortGroupKey("agent"))
+        assertEquals("A", sortGroupKey("　 Agent"))
         assertEquals("#", sortGroupKey("1Password"))
+        assertEquals("#", sortGroupKey("   "))
         assertEquals("他", sortGroupKey("設定"))
     }
 }

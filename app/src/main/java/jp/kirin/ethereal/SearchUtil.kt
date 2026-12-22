@@ -13,9 +13,9 @@ object SearchUtil {
             .map { c -> if (c in '\u30A1'..'\u30F6') (c - 0x60) else c }
             .joinToString("")
 
-    /** 空白区切りのトークン（正規化済み） */
+    /** 空白区切りのトークン（全角スペースもNFKC正規化してから分割） */
     fun tokens(query: String): List<String> =
-        query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.map { normalize(it) }
+        normalize(query).trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
 
     /** 全トークンがラベルに含まれるか（トークンが空なら常に true） */
     fun matches(label: String, tokens: List<String>): Boolean {

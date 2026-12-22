@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 
 /** 名前順インデックス用のグループ（あかさたな…/A-Z/#） */
 fun sortGroupKey(label: String): String {
-    val n = SearchUtil.normalize(label)
+    val n = SearchUtil.normalize(label).trimStart()
     val c = n.firstOrNull() ?: return "#"
     if (c in 'a'..'z') return c.uppercase()
     if (c.isDigit()) return "#"
