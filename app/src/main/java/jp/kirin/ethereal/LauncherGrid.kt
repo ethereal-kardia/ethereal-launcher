@@ -94,7 +94,7 @@ fun LauncherGrid(
 
     Box(modifier.onGloballyPositioned { gridOrigin = it.boundsInRoot().topLeft }) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
+        columns = GridCells.Fixed(columns.coerceAtLeast(1)),
         modifier = Modifier.fillMaxSize(),
         state = state,
         contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = bottomPadding.dp),
@@ -291,9 +291,11 @@ fun LauncherGrid(
                                                             dragOutExternal = true
                                                             onDragOutStateLatest?.invoke(DrawerDragGhost(app = curApp, pos = dragOutPos))
                                                         }
-                                                        if (!c.pressed) break
+                                                        if (!c.pressed) {
+                                                            completed = true
+                                                            break
+                                                        }
                                                     }
-                                                    completed = true
                                                 } finally {
                                                     if (dragOutApp == curApp) dragOutApp = null
                                                     if (dragOutExternal) {
@@ -400,9 +402,11 @@ fun LauncherGrid(
                                                             dragOutExternal = true
                                                             onDragOutStateLatest?.invoke(DrawerDragGhost(folder = curFolder, pos = dragOutPos))
                                                         }
-                                                        if (!c.pressed) break
+                                                        if (!c.pressed) {
+                                                            completed = true
+                                                            break
+                                                        }
                                                     }
-                                                    completed = true
                                                 } finally {
                                                     if (dragOutFolder == curFolder) dragOutFolder = null
                                                     if (dragOutExternal) {

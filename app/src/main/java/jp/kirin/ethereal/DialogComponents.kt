@@ -132,7 +132,9 @@ internal fun DialogPrimaryButton(label: String, enabled: Boolean = true, onClick
 
 @Composable
 internal fun DialogTextButton(label: String, color: Color = DDim, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled) { Text(label, color = color, fontWeight = FontWeight.Medium) }
+    TextButton(onClick = onClick, enabled = enabled) {
+        Text(label, color = if (enabled) color else color.copy(alpha = 0.4f), fontWeight = FontWeight.Medium)
+    }
 }
 
 @Composable
@@ -300,7 +302,8 @@ fun FolderDialog(
 ) {
     var editMembers by remember { mutableStateOf(false) }
     var renameOpen by remember { mutableStateOf(false) }
-    val memberApps = folder.keys.mapNotNull { k -> allApps.firstOrNull { it.component.flattenToString() == k } }
+    val allAppsByKey = remember(allApps) { allApps.associateBy { it.component.flattenToString() } }
+    val memberApps = remember(folder.keys, allAppsByKey) { folder.keys.mapNotNull { allAppsByKey[it] } }
     DarkDialog(
         title = folder.name,
         onDismiss = onClose,
