@@ -129,6 +129,40 @@ class HomeGridMathTest {
     }
 
     @Test
+    fun findDisplaceSpot_and_findFreeWidgetSpot_respectVerticalPageBoundary() {
+        // 4列 x 1横ページ, 縦2ページ (rowsPerVPage=5 -> perVPageUnits=20, sub=4)
+        // row=16 (4行目) に高さ2セル(spanY=8)を置くと 16..24 で縦ページ境界(20)を跨ぐため禁止
+        val selfCand = WidgetGrid(0, 12, 16, 8) // page0の下2行を占有
+        val partner = WidgetGrid(0, 12, 16, 8)
+        val spot = findDisplaceSpot(
+            selfId = 1,
+            selfCand = selfCand,
+            partnerId = 2,
+            partnerRect = partner,
+            totalColsUnits = 16,
+            rects = mapOf(2 to partner),
+            sub = 4,
+            perPageUnits = 16,
+            perVPageUnits = 20,
+            vPageCount = 2
+        )
+        assertNotNull(spot)
+        val s = spot!!
+        assertEquals(s.row / 20, (s.row + s.spanY - 1) / 20)
+        assertTrue(s.row + s.spanY <= 40)
+
+        // findFreeWidgetSpot でも row=16 (16..24) の境界跨ぎをスキップし、縦2ページ目先頭 row=20 へ配置される
+        val free = findFreeWidgetSpot(
+            sx = 16, sy = 8, preferPage = 0,
+            columns = 4, pageCount = 1, totalCols = 4, rowsMin = 5, sub = 4,
+            fitsFree = { cand -> cand.row >= 16 },
+            perVPageUnits = 20, vPageCount = 2
+        )
+        assertEquals(20, free.row)
+        assertEquals(free.row / 20, (free.row + free.spanY - 1) / 20)
+    }
+
+    @Test
     fun evaluateWidgetConflict_and_computeWidgetDragCandidate_and_fmtUnits() {
         val rects = mapOf(
             1 to WidgetGrid(0, 0, 4, 4),

@@ -67,14 +67,15 @@ internal fun computeHomeGridLayout(
     }
 
     fun findFree(sx: Int, sy: Int, preferPage: Int = -1): WidgetGrid =
-        findFreeWidgetSpot(sx, sy, preferPage, columns, pageCount, totalCols, rowsMin, sub, ::fitsFree)
+        findFreeWidgetSpot(sx, sy, preferPage, columns, pageCount, totalCols, rowsMin, sub, ::fitsFree, metrics.perVPageUnits, metrics.vPageCount)
 
     widgetViews.forEach { hv ->
         val id = hv.appWidgetId
         if (id == pendingNewWidget || id == pendingLocal) return@forEach
         val minDp = widgetManager.infoMinSizeDp(id)
         val defSX = ceil(minDp.first / cellWdp).toInt().coerceIn(1, columns) * sub
-        val defSY = ceil(minDp.second / cellHdp).toInt().coerceIn(1, 8) * sub
+        val maxDefRows = if (metrics.vPageCount > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage else 8
+        val defSY = ceil(minDp.second / cellHdp).toInt().coerceIn(1, maxDefRows) * sub
         val dragged = dragRects[id]
         val baseRect = dragged ?: widgetManager.gridRect(id, landscape)
         val rect: WidgetGrid = if (baseRect != null) {

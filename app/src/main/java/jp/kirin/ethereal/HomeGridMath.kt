@@ -235,12 +235,13 @@ internal fun findDisplaceSpot(
     rects: Map<Int, WidgetGrid>,
     sub: Int,
     perPageUnits: Int = totalColsUnits,
-    iconCells: Set<Long> = emptySet()
+    iconCells: Set<Long> = emptySet(), perVPageUnits: Int = 0, vPageCount: Int = 1
 ): WidgetGrid? {
-    var best: WidgetGrid? = null
-    var bestD = Int.MAX_VALUE
-    val checkPage = perPageUnits in 1 until totalColsUnits
-    for (rr in 0..(24 * sub) step sub) {
+    var best: WidgetGrid? = null; var bestD = Int.MAX_VALUE
+    val checkPage = perPageUnits in 1 until totalColsUnits; val checkVPage = vPageCount > 1 && perVPageUnits > 0
+    val maxRowUnits = if (checkVPage) (perVPageUnits * vPageCount - partnerRect.spanY).coerceAtLeast(0) else maxOf(24 * sub, partnerRect.row + 8 * sub)
+    for (rr in 0..maxRowUnits step sub) {
+        if (checkVPage && rr / perVPageUnits != (rr + partnerRect.spanY - 1) / perVPageUnits) continue
         for (cc in 0..(totalColsUnits - partnerRect.spanX) step sub) {
             if (checkPage && cc / perPageUnits != (cc + partnerRect.spanX - 1) / perPageUnits) continue
             val nr = WidgetGrid(cc, rr, partnerRect.spanX, partnerRect.spanY)
@@ -249,10 +250,7 @@ internal fun findDisplaceSpot(
             val bad = rects.any { (oid, oo) -> oid != selfId && oid != partnerId && widgetsOverlap(nr, oo) }
             if (bad) continue
             val d = abs(rr - partnerRect.row) + abs(cc - partnerRect.col)
-            if (d < bestD) {
-                bestD = d
-                best = nr
-            }
+            if (d < bestD) { bestD = d; best = nr }
         }
     }
     return best
@@ -268,22 +266,23 @@ internal fun findFreeWidgetSpot(
     totalCols: Int,
     rowsMin: Int,
     sub: Int,
-    fitsFree: (WidgetGrid) -> Boolean
+    fitsFree: (WidgetGrid) -> Boolean, perVPageUnits: Int = 0, vPageCount: Int = 1
 ): WidgetGrid {
     val perPage = columns * sub
-    val w = sx.coerceIn(1, perPage)
+    val checkVPage = vPageCount > 1 && perVPageUnits > 0
+    val w = sx.coerceIn(1, perPage); val h = if (checkVPage) sy.coerceIn(1, perVPageUnits) else sy
     if (pageCount > 1) {
-        val pageMaxRow = rowsMin.coerceAtLeast(1) * sub
+        val pageMaxRow = if (checkVPage) perVPageUnits else rowsMin.coerceAtLeast(1) * sub
         val order = if (preferPage in 0 until pageCount) {
             listOf(preferPage) + ((preferPage + 1) until pageCount) + (0 until preferPage)
         } else (0 until pageCount).toList()
-        if (sy <= pageMaxRow) {
+        if (h <= pageMaxRow) {
             for (pg in order) {
                 val c0 = pg * perPage
                 var row = 0
-                while (row + sy <= pageMaxRow) {
+                while (row + h <= pageMaxRow) {
                     for (col in c0..(c0 + perPage - w) step sub) {
-                        val cand = WidgetGrid(col, row, w, sy)
+                        val cand = WidgetGrid(col, row, w, h)
                         if (fitsFree(cand)) return cand
                     }
                     row += sub
@@ -291,16 +290,17 @@ internal fun findFreeWidgetSpot(
             }
         }
     }
-    var row = 0
-    while (row < 500 * sub) {
+    val maxRow = if (checkVPage) perVPageUnits * vPageCount else 500 * sub; var row = 0
+    while (row + h <= maxRow) {
+        if (checkVPage && row / perVPageUnits != (row + h - 1) / perVPageUnits) { row += sub; continue }
         for (col in 0..(totalCols * sub - w) step sub) {
             if (pageCount > 1 && col / perPage != (col + w - 1) / perPage) continue
-            val cand = WidgetGrid(col, row, w, sy)
+            val cand = WidgetGrid(col, row, w, h)
             if (fitsFree(cand)) return cand
         }
         row += sub
     }
-    return WidgetGrid(0, row, w, sy)
+    return WidgetGrid(0, if (checkVPage) 0 else row, w, h)
 }
 
 /**

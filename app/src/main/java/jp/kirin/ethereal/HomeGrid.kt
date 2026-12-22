@@ -200,7 +200,7 @@ fun HomeGrid(
             val spot = findDisplaceSpot(
                 selfId, selfCand, pid, partnerRect, latestColumns[0], latestRects, sub,
                 perPageUnits = metrics.perPageUnits,
-                iconCells = iconCells
+                iconCells = iconCells, perVPageUnits = metrics.perVPageUnits, vPageCount = metrics.vPageCount
             ) ?: return false
             dragRects[pid] = spot
             widgetManager.setGridRect(pid, spot, landscape)
