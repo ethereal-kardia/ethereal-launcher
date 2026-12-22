@@ -109,7 +109,7 @@ fun DrawerContent(
     val closeNested = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y > 0f) {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
                     dragDown += available.y
                     dragOffset = (dragDown * 0.9f).coerceAtMost(160f * drawerDensity)
                     if (dragDown > 70f * drawerDensity) {
@@ -224,8 +224,8 @@ fun DrawerContent(
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
-                    // 検索キーで先頭候補をそのまま起動
-                    if (!editMode) {
+                    // 検索キーで先頭候補をそのまま起動（空クエリ時の誤起動を防止）
+                    if (!editMode && tokens.isNotEmpty()) {
                         filtered.firstOrNull()?.let { AppRepository.launch(ctx, it, sourceView = hostView); onClose() }
                     }
                 }),
