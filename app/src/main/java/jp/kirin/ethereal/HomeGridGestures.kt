@@ -83,7 +83,7 @@ internal fun Modifier.homeGridCanvasGestures(
             }
             // アイコン/フォルダのセル上か
             val cellCol = cellColFromXpx(cx)
-            val cellRow = (cy / cellHpx).toInt()
+            val cellRow = if (cellHpx > 0f) (cy / cellHpx).toInt() else -1
             val hitIcon = latestItemPositions.values.any { it.first == cellCol && it.second == cellRow }
             if (hitId >= 0) {
                 // 長押し判定は WidgetTouchShield(Android側)が担う（ウィジェット自身がDOWNを消費しても検知できる）。
@@ -104,7 +104,7 @@ internal fun Modifier.homeGridCanvasGestures(
                         val vy = c.position.y - scrollState.value
                         val vx = c.position.x - hScroll.value
                         val vh = getViewportHpx()
-                        val overNowW = overTrash(getVpOrigin().x + c.position.x, getVpOrigin().y + c.position.y - scrollState.value)
+                        val overNowW = overTrash(getVpOrigin().x + vx, getVpOrigin().y + vy)
                         if (overNowW && !dragOverTrash) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                         dragOverTrash = overNowW
                         autoScrollOnEdge(
