@@ -172,7 +172,6 @@ object AppRepository {
     fun load(context: Context): List<AppEntry> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val resolveInfos = pm.queryIntentActivities(intent, 0)
         val old = cached.associateBy { it.component }
 
         val drawerEntry = old[DRAWER_ACTION_COMPONENT]
@@ -181,6 +180,9 @@ object AppRepository {
             ?: AppEntry("通知パネル", NOTIFICATIONS_ACTION_COMPONENT, notificationsActionDrawable)
         val qsEntry = old[QUICK_SETTINGS_ACTION_COMPONENT]
             ?: AppEntry("クイック設定", QUICK_SETTINGS_ACTION_COMPONENT, quickSettingsActionDrawable)
+
+        val resolveInfos = runCatching { pm.queryIntentActivities(intent, 0) }
+            .getOrElse { return cached.ifEmpty { listOf(drawerEntry, notifEntry, qsEntry) } }
 
         // Sort all launchable apps (including self-app) by label
         val appEntries = (resolveInfos
@@ -193,6 +195,7 @@ object AppRepository {
                 if (prev != null && prev.label == label) prev
                 else AppEntry(label, component, runCatching { ri.loadIcon(pm) }.getOrNull() ?: pm.defaultActivityIcon)
             } + drawerEntry + notifEntry + qsEntry)
+            .distinctBy { it.component }
             .sortedWith(compareBy(Collator.getInstance(Locale.JAPAN)) { it.label })
 
         cached = appEntries
@@ -203,7 +206,8 @@ object AppRepository {
     fun loadDisabled(context: Context): List<AppEntry> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val resolveInfos = pm.queryIntentActivities(intent, PackageManager.MATCH_DISABLED_COMPONENTS)
+        val resolveInfos = runCatching { pm.queryIntentActivities(intent, PackageManager.MATCH_DISABLED_COMPONENTS) }
+            .getOrDefault(emptyList())
         return resolveInfos
             .filter { it.activityInfo.packageName != context.packageName }
             .filter { ri ->
@@ -222,6 +226,7 @@ object AppRepository {
                     runCatching { ri.loadIcon(pm) }.getOrNull() ?: pm.defaultActivityIcon
                 )
             }
+            .distinctBy { it.component }
             .sortedWith(compareBy(Collator.getInstance(Locale.JAPAN)) { it.label })
     }
 
