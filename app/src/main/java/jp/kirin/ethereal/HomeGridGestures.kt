@@ -71,6 +71,8 @@ internal fun Modifier.homeGridCanvasGestures(
 
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val startedAtTop = scrollState.value <= 2
+            val startedAtBottom = scrollState.value >= scrollState.maxValue - 2
             var drawerPullLast = 0f
             // ウィジェット領域の判定（pointerInputはスクロール後のコンテンツ座標を受け取る）
             val cx = down.position.x
@@ -217,19 +219,19 @@ internal fun Modifier.homeGridCanvasGestures(
                         if (!c.isConsumed) totalY += c.positionChange().y
                         if (!c.pressed) break
                         val single = !multiTouch && ev.changes.count { it.pressed } == 1
-                        if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
+                        if (single && startedAtBottom && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
                             val pr = (-totalY / (getViewportHpx().coerceAtLeast(1f) * 0.30f)).coerceIn(0f, 1f)
                             if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
                                 drawerPullLast = pr
                                 drawerPullCb.value(pr)
                             }
                         }
-                        if (!fired && single && totalY > swipeThreshPx && scrollState.value == 0) {
+                        if (!fired && single && startedAtTop && totalY > swipeThreshPx && scrollState.value == 0) {
                             fired = true
                             expandNotificationPanel(ctx)
                         }
                     }
-                    if (!multiTouch && totalY < -swipeThreshPx && scrollState.value >= scrollState.maxValue - 2) {
+                    if (!multiTouch && startedAtBottom && totalY < -swipeThreshPx && scrollState.value >= scrollState.maxValue - 2) {
                         opened = true
                         openDrawerCb.value()
                     }
@@ -285,19 +287,19 @@ internal fun Modifier.homeGridCanvasGestures(
                             if (!c.isConsumed) totalY += c.positionChange().y
                             if (!c.pressed) break
                             val single = !multiTouch && ev.changes.count { it.pressed } == 1
-                            if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
+                            if (single && startedAtBottom && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
                                 val pr = (-totalY / (getViewportHpx().coerceAtLeast(1f) * 0.30f)).coerceIn(0f, 1f)
                                 if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
                                     drawerPullLast = pr
                                     drawerPullCb.value(pr)
                                 }
                             }
-                            if (!fired && single && totalY > swipeThreshPx && scrollState.value == 0) {
+                            if (!fired && single && startedAtTop && totalY > swipeThreshPx && scrollState.value == 0) {
                                 fired = true
                                 expandNotificationPanel(ctx)
                             }
                         }
-                        if (!multiTouch && totalY < -swipeThreshPx && scrollState.value >= scrollState.maxValue - 2) {
+                        if (!multiTouch && startedAtBottom && totalY < -swipeThreshPx && scrollState.value >= scrollState.maxValue - 2) {
                             opened = true
                             openDrawerCb.value()
                         }

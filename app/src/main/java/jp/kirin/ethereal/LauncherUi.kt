@@ -152,8 +152,8 @@ fun EtherealApp(
             .mapNotNull { k -> visibleApps.firstOrNull { it.component.flattenToString() == k } }
     }
 
-    // Backキー: 一番上のレイヤーから順に閉じる（ドロワーを開いたままアプリから出ないように）
-    BackHandler(enabled = settingsOpen || pickerOpen || hiddenDialogOpen || homeMenuOpen || dockPickerOpen || openFolderRef != null || assignTarget != null || pickAppsForFolder != null || folderNamePending != null || selected != null || drawerEdit || drawerOpen) {
+    // Backキー: 一番上のレイヤーから順に閉じる。ホーム本体にいるときは消費して MainActivity.finish()（ランチャー終了）を防ぐ
+    BackHandler(enabled = true) {
         when {
             settingsOpen -> settingsOpen = false
             pickerOpen -> pickerOpen = false
@@ -166,7 +166,8 @@ fun EtherealApp(
             folderNamePending != null -> folderNamePending = null
             selected != null -> selected = null
             drawerEdit -> { drawerEdit = false; editSelected = emptySet() }
-            else -> { drawerOpen = false; query = "" }
+            drawerOpen -> { drawerOpen = false; query = "" }
+            else -> { /* ホーム画面ルートでの戻るジェスチャ/Backキーによるランチャー終了を防ぐ */ }
         }
     }
 
