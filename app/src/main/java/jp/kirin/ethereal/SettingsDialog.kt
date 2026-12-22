@@ -229,8 +229,8 @@ fun SettingsDialog(
                                 if (SettingsStore.sanitizeDockBgColor(dockBgColor) != SettingsStore.DOCK_BG_NONE) {
                                     ChoiceField("背景の濃さ", listOf("薄め","中","濃め","不透明"), selected = SettingsStore.sanitizeDockBgAlpha(dockBgAlpha)) { onDockBgAlphaChange(it) }
                                 }
-                                ChoiceField("縦画面の位置", listOf("下","上","左","右"), selected = dockPosPortrait) { onDockPosPortraitChange(it) }
-                                ChoiceField("横画面の位置", listOf("下","上","左","右"), selected = dockPosLandscape) { onDockPosLandscapeChange(it) }
+                                ChoiceField("縦画面の位置", listOf("下","上","左","右"), selected = SettingsStore.sanitizeDockPos(dockPosPortrait)) { onDockPosPortraitChange(it) }
+                                ChoiceField("横画面の位置", listOf("下","上","左","右"), selected = SettingsStore.sanitizeDockPos(dockPosLandscape, SettingsStore.DOCK_LEFT)) { onDockPosLandscapeChange(it) }
                                 ChoiceField("スクロール", listOf("固定","ドックごと追従"), selected = if (dockScrollWith) 1 else 0) { onDockScrollWithChange(it == 1) }
                             }
                         }
@@ -238,7 +238,9 @@ fun SettingsDialog(
                         // ウィジェット
                         Section("ウィジェット") {
                             SettingCard {
-                                ChoiceField("余白", listOf("隙間なく","8dp","16dp","24dp","32dp"), selected = listOf(0,8,16,24,32).indexOf(widgetPadding).coerceAtLeast(0)) { onWidgetPaddingChange(listOf(0,8,16,24,32)[it]) }
+                                val padSteps = listOf(0, 8, 16, 24, 32)
+                                val padIdx = padSteps.indices.minByOrNull { kotlin.math.abs(padSteps[it] - widgetPadding) } ?: 0
+                                ChoiceField("余白", listOf("隙間なく","8dp","16dp","24dp","32dp"), selected = padIdx) { onWidgetPaddingChange(padSteps[it]) }
                                 ChoiceField("配置の細かさ", listOf("1セル","1/2","1/4"), selected = listOf(4,2,1).indexOf(subgridStep).coerceAtLeast(0)) { onSubgridStepChange(listOf(4,2,1)[it]) }
                             }
                         }
@@ -259,8 +261,9 @@ fun SettingsDialog(
                                             Text(if (updateBusy) "ダウンロード中…" else "v$updateVersion に更新する") 
                                         }
                                     }
-                                    OutlinedButton(onClick = onCheckUpdate, enabled = !updateBusy && !updateChecking) { 
-                                        Text(if (updateChecking) "確認中…" else "更新を確認", color = Color.White) 
+                                    val canCheck = !updateBusy && !updateChecking
+                                    OutlinedButton(onClick = onCheckUpdate, enabled = canCheck) { 
+                                        Text(if (updateChecking) "確認中…" else "更新を確認", color = if (canCheck) Color.White else SDim) 
                                     }
                                 }
                                 if (updateStatusMsg != null) {

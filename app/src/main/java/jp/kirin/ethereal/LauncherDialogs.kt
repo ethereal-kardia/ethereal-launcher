@@ -422,7 +422,7 @@ internal fun LauncherDialogs(
             updateChecking = updateCheckBusy,
             updateStatusMsg = updateCheckMsg,
             onCheckUpdate = {
-                if (!updateCheckBusy) {
+                if (!updateCheckBusy && !updateBusy) {
                     updateCheckBusy = true
                     updateCheckMsg = null
                     scope.launch {
@@ -456,7 +456,9 @@ internal fun LauncherDialogs(
     }
 
     // 不足権限の初回案内ダイアログ（設定画面や他ダイアログが開いていないときだけ表示）
-    if (promptPermission != null && !settingsOpen && !homeMenuOpen && !pickerOpen && !hiddenDialogOpen && selected == null) {
+    val anyDialogOpen = settingsOpen || homeMenuOpen || pickerOpen || hiddenDialogOpen || confirmResetLayout || dockPickerOpen ||
+        selected != null || assignTarget != null || pickAppsForFolder != null || dState.openFolderRefState.value != null || dState.folderNamePendingState.value != null
+    if (promptPermission != null && !anyDialogOpen) {
         DarkDialog(
             title = promptPermission.title,
             onDismiss = {
