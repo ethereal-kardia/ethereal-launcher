@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
@@ -64,6 +66,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -311,6 +314,12 @@ fun AppDialog(
                     }
                 }
                 if (editingCustom) {
+                    val saveCustom: () -> Unit = {
+                        ItemCustomStore.setCustomLabel(ctx, appKey, nameInput)
+                        ItemCustomStore.setLabelMode(ctx, appKey, modeInput)
+                        onCustomChanged()
+                        onDismiss()
+                    }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("表示名（空欄で元の名前に戻す）", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         OutlinedTextField(
@@ -318,6 +327,8 @@ fun AppDialog(
                             onValueChange = { nameInput = it },
                             placeholder = { Text(app.label, color = Color.White.copy(alpha = 0.45f)) },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { saveCustom() }),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,
@@ -348,12 +359,7 @@ fun AppDialog(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { editingCustom = false }) { Text("戻る", color = Color.White.copy(alpha = 0.7f)) }
                             Button(
-                                onClick = {
-                                    ItemCustomStore.setCustomLabel(ctx, appKey, nameInput)
-                                    ItemCustomStore.setLabelMode(ctx, appKey, modeInput)
-                                    onCustomChanged()
-                                    onDismiss()
-                                },
+                                onClick = saveCustom,
                                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF0B1A1E))
                             ) { Text("保存", fontWeight = FontWeight.SemiBold) }
                         }
@@ -398,15 +404,17 @@ fun AppDialog(
                     }
                     HorizontalDivider(color = Color.White.copy(alpha = 0.07f), modifier = Modifier.padding(vertical = 4.dp))
                 }
-                AppDialogRow(Icons.Default.Edit, "表示名・ラベル設定", accent) { editingCustom = true }
+                AppDialogRow(Icons.Default.Edit, "表示名・ラベル設定", accent) {
+                    nameInput = custom.customLabel(appKey) ?: ""
+                    modeInput = custom.labelMode(appKey)
+                    editingCustom = true
+                }
                 AppDialogRow(Icons.Default.Home, if (isFavorite) "ホームから外す" else "ホームに追加", accent) { onToggleFavorite(); onDismiss() }
                 AppDialogRow(Icons.Default.Dock, if (inDock) "ドックから外す" else "ドックに追加", accent) { onToggleDock(); onDismiss() }
                 AppDialogRow(Icons.AutoMirrored.Filled.DriveFileMove, "${scopeLabel}のフォルダへ移動", accent) { onMoveFolder(); onDismiss() }
                 if (!isVirtual) {
                     AppDialogRow(Icons.Default.Info, "アプリ情報", accent) { AppRepository.openAppInfo(ctx, app); onDismiss() }
-                }
-                AppDialogRow(Icons.Default.VisibilityOff, "非表示にする", accent) { onHide(); onDismiss() }
-                if (!isVirtual) {
+                    AppDialogRow(Icons.Default.VisibilityOff, "非表示にする", accent) { onHide(); onDismiss() }
                     AppDialogRow(Icons.Default.Delete, "アンインストール", Color(0xFFE57373)) { AppRepository.uninstall(ctx, app); onDismiss() }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(end = 12.dp)) {
