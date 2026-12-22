@@ -43,14 +43,16 @@ internal fun BoxScope.HomeGridGuideLines(metrics: HomeGridMetrics) {
         val lineColor = Color.White.copy(alpha = 0.07f)
         val subColor = Color.White.copy(alpha = 0.03f)
         val showSub = metrics.step < metrics.sub
-        for (pg in 0 until metrics.pageCount) {
-            val baseX = pg * metrics.pageWpx + 8f * metrics.density
+        if (metrics.unitWpx > 0f) {
+            for (pg in 0 until metrics.pageCount) {
+                val baseX = pg * metrics.pageWpx + 8f * metrics.density
             for (i in 0..metrics.perPageUnits) {
                 val gx = baseX + i * metrics.unitWpx
-                drawLine(
-                    if (showSub && i % metrics.sub != 0) subColor else lineColor,
-                    Offset(gx, 0f), Offset(gx, size.height), 1f
-                )
+                    drawLine(
+                        if (showSub && i % metrics.sub != 0) subColor else lineColor,
+                        Offset(gx, 0f), Offset(gx, size.height), 1f
+                    )
+                }
             }
         }
         if (metrics.unitHpx <= 0f) return@Canvas
@@ -273,8 +275,12 @@ internal fun BoxScope.HomeGridActionOverlays(
                                 widgetManager.startConfigure(act, editingWidget, MainActivity.REQ_WIDGET_RECONFIGURE)
                             } ?: false)
                         if (!started) {
-                            widgetManager.configureIntent(editingWidget)?.let { ci ->
-                                runCatching { ctx.startActivity(ci) }
+                            val ok = widgetManager.configureIntent(editingWidget)?.let { ci ->
+                                if (ctx !is android.app.Activity) ci.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                runCatching { ctx.startActivity(ci); true }.getOrDefault(false)
+                            } ?: false
+                            if (!ok) {
+                                android.widget.Toast.makeText(ctx, "ウィジェットの設定画面を開けなかった", android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     },

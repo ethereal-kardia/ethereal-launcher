@@ -286,10 +286,15 @@ internal fun HomeGridEffects(
             val r = added.mapNotNull { effective[it] }.firstOrNull()
             if (r != null) {
                 kotlinx.coroutines.delay(150)
-                val target = (r.row * unitHpx).toInt().coerceIn(0, scrollState.maxValue)
+                val target = if (vPageCount > 1 && metrics.perVPageUnits > 0 && viewportHpx > 0f) {
+                    val vp = (r.row / metrics.perVPageUnits).coerceIn(0, vPageCount - 1)
+                    (vp * viewportHpx).roundToInt().coerceIn(0, scrollState.maxValue)
+                } else {
+                    (r.row * unitHpx).toInt().coerceIn(0, scrollState.maxValue)
+                }
                 scrollState.animateScrollTo(target)
                 // 別ページに置かれた場合はそのページへも横スクロール
-                val pg = (r.col / (columns * sub)).coerceIn(0, pageCount - 1)
+                val pg = (r.col / (columns * sub).coerceAtLeast(1)).coerceIn(0, pageCount - 1)
                 if (pageCount > 1 && pageWpx > 0f) {
                     val want = (pg * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
                     if (abs(hScroll.value - want) > 4) hScroll.animateScrollTo(want)

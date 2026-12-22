@@ -44,6 +44,7 @@ internal fun rememberWidgetBindStarter(
             pendingNewWidget = id
             widgetTick++
         } else {
+            widgetManager.discard(id)
             widgetToast("このウィジェットは追加できなかった")
         }
     }
