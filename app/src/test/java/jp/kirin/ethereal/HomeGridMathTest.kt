@@ -410,4 +410,18 @@ class HomeGridMathTest {
         val clampedV = clampResizeToNeighbors(start, wantedDown, dirH = 0, dirV = 1, others = listOf(neighborBelow), maxColUnits = 16, maxRowsUnits = 24)
         assertEquals(WidgetGrid(col = 0, row = 0, spanX = 4, spanY = 12), clampedV)
     }
+
+    @Test
+    fun isPointOverTrash_andEdgePageTurn_guardInvalidBounds() {
+        val origin = androidx.compose.ui.geometry.Offset.Zero
+        assertFalse(isPointOverTrash(50f, 50f, origin, androidx.compose.ui.unit.IntSize(0, 1000), 2f))
+        assertFalse(isPointOverTrash(50f, 50f, origin, androidx.compose.ui.unit.IntSize(1000, 0), 2f))
+        assertTrue(isPointOverTrash(500f, 900f, origin, androidx.compose.ui.unit.IntSize(1000, 1000), 2f))
+        assertFalse(isPointOverTrash(500f, 100f, origin, androidx.compose.ui.unit.IntSize(1000, 1000), 2f))
+
+        val st = initialEdgePageTurnState(500f, 0f, 1000f, edgePx = 0f)
+        assertFalse(st.armed)
+        val step = stepEdgePageTurn(st.copy(armed = true), 999f, 0f, 1000f, edgePx = 0f, nowMs = 1000L, shownPage = 0, pageCount = 2, maxPages = 5)
+        assertEquals(0, step.pageDelta)
+    }
 }

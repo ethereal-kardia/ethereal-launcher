@@ -319,19 +319,16 @@ internal fun autoScrollOnEdge(
     onRightEdgeAtEnd: (() -> Unit)? = null
 ) {
     val edgePx = 72f * density
-    if (vy < edgePx) {
-        scrollState.dispatchRawDelta(-max(8f, (edgePx - vy) * 0.3f))
-    } else if (vy > viewportHpx - edgePx) {
-        scrollState.dispatchRawDelta(max(8f, (vy - (viewportHpx - edgePx)) * 0.3f))
+    if (viewportHpx > 0f) {
+        if (vy < edgePx) scrollState.dispatchRawDelta(-max(8f, (edgePx - vy) * 0.3f))
+        else if (vy > viewportHpx - edgePx) scrollState.dispatchRawDelta(max(8f, (vy - (viewportHpx - edgePx)) * 0.3f))
     }
-    if (vx != null && pageCount > 1 && pageWpx > 0f) {
-        if (vx < edgePx) {
+    if (vx != null && pageWpx > 0f) {
+        if (pageCount > 1 && vx < edgePx) {
             hScroll.dispatchRawDelta(-max(8f, (edgePx - vx) * 0.3f))
         } else if (vx > pageWpx - edgePx) {
-            if (onRightEdgeAtEnd != null && abs(hScroll.value - hScroll.maxValue) <= 2f) {
-                onRightEdgeAtEnd()
-            }
-            hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgePx)) * 0.3f))
+            if (onRightEdgeAtEnd != null && abs(hScroll.value - hScroll.maxValue) <= 2f) onRightEdgeAtEnd()
+            if (pageCount > 1) hScroll.dispatchRawDelta(max(8f, (vx - (pageWpx - edgePx)) * 0.3f))
         }
     }
 }
@@ -419,7 +416,7 @@ internal fun initialEdgePageTurnState(
     rootWidth: Float,
     edgePx: Float
 ): EdgePageTurnState {
-    if (rootWidth <= edgePx * 2f) return EdgePageTurnState(armed = false)
+    if (edgePx <= 0f || rootWidth <= edgePx * 2f) return EdgePageTurnState(armed = false)
     val inCenter = startFingerX > rootLeft + edgePx && startFingerX < rootLeft + rootWidth - edgePx
     return EdgePageTurnState(armed = inCenter)
 }
@@ -437,7 +434,7 @@ internal fun stepEdgePageTurn(
     maxPages: Int,
     holdMs: Long = EDGE_PAGE_TURN_HOLD_MS
 ): EdgePageTurnStep {
-    if (rootWidth <= edgePx * 2f) return EdgePageTurnStep(state)
+    if (edgePx <= 0f || rootWidth <= edgePx * 2f) return EdgePageTurnStep(state)
     val leftX = rootLeft + edgePx
     val rightX = rootLeft + rootWidth - edgePx
     val dir = when {
@@ -487,7 +484,7 @@ internal fun isPointOverTrash(
     rootSize: androidx.compose.ui.unit.IntSize,
     density: Float
 ): Boolean {
-    if (rootSize.width <= 0) return false
+    if (rootSize.width <= 0 || rootSize.height <= 0) return false
     val cx = rootOrigin.x + rootSize.width / 2f
     val cy = rootOrigin.y + rootSize.height - 52f * density
     val r = 64f * density
