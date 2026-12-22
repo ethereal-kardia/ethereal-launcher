@@ -171,7 +171,7 @@ fun HomeOverviewStrip(
                     }
                     // アイコンをセル位置どおりに縮小配置
                     pageItems.forEach { it ->
-                        val c = it.col % cols
+                        val c = (it.col % cols).coerceAtLeast(0)
                         val r = it.row.coerceIn(0, rows - 1)
                         val iw = overviewIconSize(thumbW, thumbH, cols, rows)
                         val x = (c * thumbW / cols + (thumbW / cols - iw) / 2f).dp

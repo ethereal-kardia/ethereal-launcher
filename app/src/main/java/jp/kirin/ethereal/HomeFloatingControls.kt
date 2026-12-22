@@ -94,12 +94,13 @@ internal fun MovableDrawerButton(
             }
         }
 
-        val drawX = if (posX >= 0f) posX.coerceIn(marginPx, maxX) else maxX
-        val drawY = if (posY >= 0f) posY.coerceIn(marginPx, maxY) else maxY
-
         Box(
             Modifier
-                .offset { IntOffset(drawX.roundToInt(), drawY.roundToInt()) }
+                .offset {
+                    val drawX = if (posX >= 0f) posX.coerceIn(marginPx, maxX) else maxX
+                    val drawY = if (posY >= 0f) posY.coerceIn(marginPx, maxY) else maxY
+                    IntOffset(drawX.roundToInt(), drawY.roundToInt())
+                }
                 .size(btnDp)
                 .graphicsLayer {
                     val sc = if (dragging) 1.12f else 1f
@@ -215,7 +216,7 @@ internal fun HomeNavigationBar(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onHomeFallback()
-                    if (!ScreenLockService.home()) notifyAccessibilityRequired()
+                    ScreenLockService.home()
                 }
             )
             NavBarButton(
@@ -242,6 +243,7 @@ private fun NavBarButton(
 ) {
     val iconColor = if (darkIcons) Color(0xD9000000) else Color.White
     val shadowColor = if (darkIcons) Color.Transparent else Color(0x38000000)
+    val reusablePath = remember { Path() }
     Box(
         modifier = modifier
             .clickable(onClick = onClick)
@@ -250,15 +252,15 @@ private fun NavBarButton(
     ) {
         Canvas(Modifier.size(16.dp)) {
             if (shadowColor != Color.Transparent) {
-                drawNavGlyph(glyph, shadowColor, Offset(0f, 1.dp.toPx()))
+                drawNavGlyph(glyph, shadowColor, Offset(0f, 1.dp.toPx()), reusablePath)
             }
-            drawNavGlyph(glyph, iconColor, Offset.Zero)
+            drawNavGlyph(glyph, iconColor, Offset.Zero, reusablePath)
         }
     }
 }
 
 /** AOSP 3ボタンナビバー実寸準拠の ◀ (14x16dp) / ● (16dp) / ■ (15dp角丸) を描画する */
-private fun DrawScope.drawNavGlyph(glyph: NavBarGlyph, color: Color, offset: Offset) {
+private fun DrawScope.drawNavGlyph(glyph: NavBarGlyph, color: Color, offset: Offset, path: Path) {
     when (glyph) {
         NavBarGlyph.BACK -> {
             val strokePx = 1.5.dp.toPx()
@@ -268,12 +270,11 @@ private fun DrawScope.drawNavGlyph(glyph: NavBarGlyph, color: Color, offset: Off
             val top = inset + offset.y
             val bottom = size.height - inset + offset.y
             val midY = (top + bottom) / 2f
-            val path = Path().apply {
-                moveTo(left, midY)
-                lineTo(right, top)
-                lineTo(right, bottom)
-                close()
-            }
+            path.reset()
+            path.moveTo(left, midY)
+            path.lineTo(right, top)
+            path.lineTo(right, bottom)
+            path.close()
             drawPath(path, color = color, style = Fill)
             drawPath(path, color = color, style = Stroke(width = strokePx, join = StrokeJoin.Round))
         }

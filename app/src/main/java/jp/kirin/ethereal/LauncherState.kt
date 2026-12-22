@@ -116,8 +116,8 @@ class LauncherSettingsState(
     fun updateHomeLabelsVisible(v: Boolean) { homeLabelsVisible = v; SettingsStore.setHomeLabelsVisible(ctx, v, landscape) }
     fun updateDrawerLabelsVisible(v: Boolean) { drawerLabelsVisible = v; SettingsStore.setDrawerLabelsVisible(ctx, v) }
     fun updateIconScale(v: Int) { val c = v.coerceIn(SettingsStore.MIN_ICON_SCALE, SettingsStore.MAX_ICON_SCALE); iconScale = c; SettingsStore.setIconScale(ctx, c, landscape) }
-    fun updateWidgetPadding(v: Int) { widgetPadding = v; SettingsStore.setWidgetPadding(ctx, v, landscape) }
-    fun updateSubgridStep(v: Int) { subgridStep = v; SettingsStore.setSubgridStep(ctx, v, landscape) }
+    fun updateWidgetPadding(v: Int) { val c = v.coerceIn(0, 32); widgetPadding = c; SettingsStore.setWidgetPadding(ctx, c, landscape) }
+    fun updateSubgridStep(v: Int) { val c = if (v == 1 || v == 2 || v == 4) v else 2; subgridStep = c; SettingsStore.setSubgridStep(ctx, c, landscape) }
     fun updateSearchVisible(v: Boolean) { searchVisible = v; SettingsStore.setSearchVisible(ctx, v, landscape) }
     fun updateHomePages(v: Int) { val c = v.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES); homePages = c; SettingsStore.setHomePages(ctx, c, landscape) }
     fun updateHomeVerticalPages(v: Int) { val c = v.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES); homeVerticalPages = c; SettingsStore.setHomeVerticalPages(ctx, c, landscape) }
@@ -137,12 +137,12 @@ class LauncherSettingsState(
         SettingsStore.setDockSlots(ctx, clamped, landscape)
     }
 
-    fun previewDockThickness(v: Int) { dockThickness = v }
+    fun previewDockThickness(v: Int) { dockThickness = if (v <= 0) 0 else v.coerceIn(SettingsStore.MIN_DOCK_THICKNESS, SettingsStore.MAX_DOCK_THICKNESS) }
     fun commitDockThickness() { SettingsStore.setDockThickness(ctx, dockThickness, landscape) }
     fun resetDockThickness() { dockThickness = 0; SettingsStore.setDockThickness(ctx, 0, landscape) }
 
-    fun updateDockPosPortrait(v: Int) { dockPosPortrait = v; SettingsStore.setDockPosPortrait(ctx, v) }
-    fun updateDockPosLandscape(v: Int) { dockPosLandscape = v; SettingsStore.setDockPosLandscape(ctx, v) }
+    fun updateDockPosPortrait(v: Int) { val c = SettingsStore.sanitizeDockPos(v); dockPosPortrait = c; SettingsStore.setDockPosPortrait(ctx, c) }
+    fun updateDockPosLandscape(v: Int) { val c = SettingsStore.sanitizeDockPos(v, SettingsStore.DOCK_LEFT); dockPosLandscape = c; SettingsStore.setDockPosLandscape(ctx, c) }
     fun updateDockScrollWith(v: Boolean) { dockScrollWith = v; SettingsStore.setDockScrollWithContent(ctx, v) }
     fun updateDockLabelsVisible(v: Boolean) { dockLabelsVisible = v; SettingsStore.setDockLabelsVisible(ctx, v, landscape) }
     fun updateDockBgColor(v: Int) { dockBgColor = SettingsStore.sanitizeDockBgColor(v); SettingsStore.setDockBgColor(ctx, v, landscape) }
