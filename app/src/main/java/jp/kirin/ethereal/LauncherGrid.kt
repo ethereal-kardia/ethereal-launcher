@@ -142,19 +142,19 @@ fun LauncherGrid(
             val onDragOutStateLatest by rememberUpdatedState(onDragOutState)
             if (reorderable && onReorder != null) {
                 androidx.compose.runtime.DisposableEffect(key) {
-                    onDispose { boundsMap.remove(key) }
+                    onDispose { boundsMap.remove(key); coordsMap.remove(key) }
                 }
                 Box(
                     Modifier.fillMaxWidth()
                         .animateItem(
                             placementSpec = spring(stiffness = 900f, dampingRatio = 0.8f)
                         )
-                        .onGloballyPositioned { boundsMap[key] = it.boundsInRoot() }
                         .graphicsLayer {
                             val d = dragKey == key || overKey == key && dragKey != null
                             scaleX = if (d) 1.07f else 1f
                             scaleY = if (d) 1.07f else 1f
                         }
+                        .onGloballyPositioned { boundsMap[key] = it.boundsInRoot(); coordsMap[key] = it }
                         .background(
                             when {
                                 dragKey == key -> Color.White.copy(alpha = 0.30f)
@@ -177,10 +177,10 @@ fun LauncherGrid(
                                         val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                                         if (!c.pressed) break
                                         c.consume()
-                                        val origin = boundsMap[key]?.topLeft ?: continue
-                                        val g = origin + c.position
+                                        val g = coordsMap[key]?.takeIf { it.isAttached }?.localToRoot(c.position)
+                                            ?: ((boundsMap[key]?.topLeft ?: continue) + c.position)
                                         val hit = boundsMap.entries.firstOrNull { (k, r) -> k != key && r.contains(g) }?.key
-                                        if (hit != null) overKey = hit
+                                        overKey = hit
                                     }
                                     target = overKey
                                 } finally {
