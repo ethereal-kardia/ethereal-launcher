@@ -52,7 +52,8 @@ internal fun LauncherFolderDialogs(
                     folderTick++
                 },
                 onReorderMembers = { keys ->
-                    FolderStore.setMembers(activity, sc, id, keys)
+                    val preserved = folder.keys.filter { it !in keys }
+                    FolderStore.setMembers(activity, sc, id, keys + preserved)
                     folderTick++
                 },
                 onRename = { name ->
@@ -76,6 +77,7 @@ internal fun LauncherFolderDialogs(
                             drawerOpen = false
                             query = ""
                             drawerEdit = false
+                            editSelected = emptySet()
                         }
                         openFolderRef = null
                     }
@@ -124,6 +126,10 @@ internal fun LauncherFolderDialogs(
             },
             onRemove = {
                 FolderStore.removeKeyFromAll(activity, sc, key)
+                if (current != null && FolderStore.list(activity, sc).none { it.id == current }) {
+                    val prefix = if (sc == "home") "folder:" else "dfolder:"
+                    HomeLayoutStore.clearBoth(activity, "$prefix$current")
+                }
                 folderTick++
                 assignTarget = null
             },

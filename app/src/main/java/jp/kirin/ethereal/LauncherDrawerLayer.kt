@@ -40,7 +40,7 @@ internal fun rememberBackupLaunchers(
             scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     runCatching {
-                        activity.contentResolver.openOutputStream(uri)?.use { it.write(BackupManager.export(activity).toByteArray()) } != null
+                        activity.contentResolver.openOutputStream(uri)?.use { it.write(BackupManager.export(activity).toByteArray(Charsets.UTF_8)) } != null
                     }.getOrDefault(false)
                 }
                 onBackupMsg(if (ok) "バックアップを保存した" else "バックアップ失敗")
@@ -52,7 +52,7 @@ internal fun rememberBackupLaunchers(
             scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     val data = runCatching {
-                        activity.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        activity.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                     }.getOrNull()
                     data != null && BackupManager.importJson(activity, data)
                 }
