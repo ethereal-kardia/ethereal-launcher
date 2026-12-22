@@ -8,14 +8,16 @@ import java.text.Normalizer
  * 例: 「かめら」で「カメラ」、「ｇｏｏｇｌｅ」で「Google」、「カメラ」で「かめら」がヒット。
  */
 object SearchUtil {
+    private val WS_REGEX = Regex("\\s+")
+
     fun normalize(s: String): String =
-        Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase()
+        Normalizer.normalize(s, Normalizer.Form.NFKC).lowercase(java.util.Locale.ROOT)
             .map { c -> if (c in '\u30A1'..'\u30F6') (c - 0x60) else c }
             .joinToString("")
 
     /** 空白区切りのトークン（全角スペースもNFKC正規化してから分割） */
     fun tokens(query: String): List<String> =
-        normalize(query).trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        normalize(query).trim().split(WS_REGEX).filter { it.isNotEmpty() }
 
     /** 全トークンがラベルに含まれるか（トークンが空なら常に true） */
     fun matches(label: String, tokens: List<String>): Boolean {

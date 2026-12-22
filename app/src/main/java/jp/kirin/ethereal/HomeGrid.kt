@@ -64,6 +64,7 @@ fun HomeGrid(
     subgridStep: Int,
     widgetViews: List<AppWidgetHostView>,
     widgetManager: WidgetHostManager,
+    modifier: Modifier = Modifier,
     pendingNewWidget: Int? = null,
     onNewWidgetPlaced: () -> Unit = {},
     // Back キーで浮遊ウィジェットの配置をやめるときの破棄通知（LauncherUi が remove する）
@@ -91,8 +92,7 @@ fun HomeGrid(
     pages: Int = 1,
     verticalPages: Int = 1,
     landscape: Boolean = false,
-    scrollStateIn: ScrollState? = null,
-    modifier: Modifier = Modifier
+    scrollStateIn: ScrollState? = null
 ) {
     val s = scale.coerceIn(SettingsStore.MIN_ICON_SCALE, SettingsStore.MAX_ICON_SCALE)
     val idx = (s - SettingsStore.MIN_ICON_SCALE).coerceIn(0, 6)

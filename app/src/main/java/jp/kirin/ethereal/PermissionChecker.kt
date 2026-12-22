@@ -42,8 +42,8 @@ object PermissionChecker {
         miuiVersionProp: String,
         hyperOsVersionProp: String
     ): Boolean {
-        val m = manufacturer.lowercase()
-        val b = brand.lowercase()
+        val m = manufacturer.lowercase(java.util.Locale.ROOT)
+        val b = brand.lowercase(java.util.Locale.ROOT)
         if (m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")) return true
         if (b.contains("xiaomi") || b.contains("redmi") || b.contains("poco")) return true
         return miuiVersionProp.isNotBlank() || hyperOsVersionProp.isNotBlank()
@@ -61,12 +61,16 @@ object PermissionChecker {
         (method.invoke(null, key, "") as? String).orEmpty()
     }.getOrDefault("")
 
-    fun isMiuiDevice(): Boolean = isMiuiEnvironment(
-        manufacturer = Build.MANUFACTURER.orEmpty(),
-        brand = Build.BRAND.orEmpty(),
-        miuiVersionProp = readSystemProp("ro.miui.ui.version.name"),
-        hyperOsVersionProp = readSystemProp("ro.mi.os.version.name")
-    )
+    private val miuiDeviceCached: Boolean by lazy {
+        isMiuiEnvironment(
+            manufacturer = Build.MANUFACTURER.orEmpty(),
+            brand = Build.BRAND.orEmpty(),
+            miuiVersionProp = readSystemProp("ro.miui.ui.version.name"),
+            hyperOsVersionProp = readSystemProp("ro.mi.os.version.name")
+        )
+    }
+
+    fun isMiuiDevice(): Boolean = miuiDeviceCached
 
     /** MIUI/HyperOS 固有の「バックグラウンドで実行中に新しいウィンドウを開く」権限チェック */
     fun isMiuiBackgroundStartAllowed(ctx: Context): Boolean {
