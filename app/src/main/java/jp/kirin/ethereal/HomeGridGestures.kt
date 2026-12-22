@@ -91,6 +91,7 @@ internal fun Modifier.homeGridCanvasGestures(
                 val wid = hitId
                 var dragOwned = false
                 var widgetAddedPage = false
+                var released = false
                 var finishedCleanly = false
                 try {
                 while (true) {
@@ -139,9 +140,12 @@ internal fun Modifier.homeGridCanvasGestures(
                             dragConflictPartner = null
                         }
                     }
-                    if (!c.pressed) break
+                    if (!c.pressed) {
+                        released = true
+                        break
+                    }
                 }
-                if (dragOwned && draggingWidget == wid && dragOverTrash) {
+                if (released && dragOwned && draggingWidget == wid && dragOverTrash) {
                     // ゴミ箱へドロップ→削除（6秒Undo付き）
                     dragOverTrash = false
                     draggingWidget = null
@@ -157,7 +161,7 @@ internal fun Modifier.homeGridCanvasGestures(
                     shieldStartRects.remove(wid)
                     wState.scheduleWidgetDelete(wid, origGrid, widgetManager)
                     onWidgetsChanged()
-                } else if (dragOwned && draggingWidget == wid) {
+                } else if (released && dragOwned && draggingWidget == wid) {
                     draggingWidget = null
                     dragFreeW.remove(wid)
                     val st = shieldStartRects[wid]
@@ -186,7 +190,7 @@ internal fun Modifier.homeGridCanvasGestures(
                     shieldStartRects.remove(wid)
                     editingWidget = wid
                 }
-                finishedCleanly = true
+                if (released || !dragOwned) finishedCleanly = true
                 } finally {
                     if (!finishedCleanly && dragOwned) {
                         dragOverTrash = false
@@ -202,14 +206,17 @@ internal fun Modifier.homeGridCanvasGestures(
                 var totalY = 0f
                 var fired = false
                 var opened = false
+                var multiTouch = false
+                val swipeThreshPx = 48f * density
                 try {
                     while (true) {
                         val ev = awaitPointerEvent()
+                        if (ev.changes.count { it.pressed } >= 2) multiTouch = true
                         val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                         // UPイベントにも移動量が乗るので、離す判定より先に加算する
                         if (!c.isConsumed) totalY += c.positionChange().y
                         if (!c.pressed) break
-                        val single = ev.changes.count { it.pressed } == 1
+                        val single = !multiTouch && ev.changes.count { it.pressed } == 1
                         if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
                             val pr = (-totalY / (getViewportHpx().coerceAtLeast(1f) * 0.30f)).coerceIn(0f, 1f)
                             if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
@@ -217,12 +224,12 @@ internal fun Modifier.homeGridCanvasGestures(
                                 drawerPullCb.value(pr)
                             }
                         }
-                        if (!fired && single && totalY > 90f && scrollState.value == 0) {
+                        if (!fired && single && totalY > swipeThreshPx && scrollState.value == 0) {
                             fired = true
                             expandNotificationPanel(ctx)
                         }
                     }
-                    if (totalY < -90f && scrollState.value >= scrollState.maxValue - 2) {
+                    if (!multiTouch && totalY < -swipeThreshPx && scrollState.value >= scrollState.maxValue - 2) {
                         opened = true
                         openDrawerCb.value()
                     }
@@ -268,13 +275,16 @@ internal fun Modifier.homeGridCanvasGestures(
                     var totalY = 0f
                     var fired = false
                     var opened = false
+                    var multiTouch = false
+                    val swipeThreshPx = 48f * density
                     try {
                         while (true) {
                             val ev = awaitPointerEvent()
+                            if (ev.changes.count { it.pressed } >= 2) multiTouch = true
                             val c = ev.changes.firstOrNull { it.id == down.id } ?: break
                             if (!c.isConsumed) totalY += c.positionChange().y
                             if (!c.pressed) break
-                            val single = ev.changes.count { it.pressed } == 1
+                            val single = !multiTouch && ev.changes.count { it.pressed } == 1
                             if (single && totalY < -12f && scrollState.value >= scrollState.maxValue - 2) {
                                 val pr = (-totalY / (getViewportHpx().coerceAtLeast(1f) * 0.30f)).coerceIn(0f, 1f)
                                 if (kotlin.math.abs(pr - drawerPullLast) > 0.02f) {
@@ -282,12 +292,12 @@ internal fun Modifier.homeGridCanvasGestures(
                                     drawerPullCb.value(pr)
                                 }
                             }
-                            if (!fired && single && totalY > 90f && scrollState.value == 0) {
+                            if (!fired && single && totalY > swipeThreshPx && scrollState.value == 0) {
                                 fired = true
                                 expandNotificationPanel(ctx)
                             }
                         }
-                        if (totalY < -90f && scrollState.value >= scrollState.maxValue - 2) {
+                        if (!multiTouch && totalY < -swipeThreshPx && scrollState.value >= scrollState.maxValue - 2) {
                             opened = true
                             openDrawerCb.value()
                         }

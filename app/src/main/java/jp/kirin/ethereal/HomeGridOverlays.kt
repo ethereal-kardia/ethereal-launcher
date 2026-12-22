@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,24 +101,26 @@ internal fun HomeGridPageIndicator(
         verticalAlignment = Alignment.CenterVertically
     ) {
         for (i in visiblePages) {
-            val dotSize by animateDpAsState(
-                targetValue = if (i == currentPage) 8.dp else 6.dp,
-                label = "pageDotSize"
-            )
-            val dotColor by animateColorAsState(
-                targetValue = Color.White.copy(alpha = if (i == currentPage) 0.9f else 0.35f),
-                label = "pageDotColor"
-            )
-            Box(
-                Modifier
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onSelectPage(i) }
-                    .padding(4.dp)
-                    .size(dotSize)
-                    .background(dotColor, CircleShape)
-            )
+            key(i) {
+                val dotSize by animateDpAsState(
+                    targetValue = if (i == currentPage) 8.dp else 6.dp,
+                    label = "pageDotSize"
+                )
+                val dotColor by animateColorAsState(
+                    targetValue = Color.White.copy(alpha = if (i == currentPage) 0.9f else 0.35f),
+                    label = "pageDotColor"
+                )
+                Box(
+                    Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectPage(i) }
+                        .padding(4.dp)
+                        .size(dotSize)
+                        .background(dotColor, CircleShape)
+                )
+            }
         }
         if (labelVisible) {
             Text(
@@ -152,24 +155,26 @@ internal fun HomeGridVerticalPageIndicator(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         for (i in visiblePages) {
-            val dotSize by animateDpAsState(
-                targetValue = if (i == currentPage) 8.dp else 6.dp,
-                label = "vPageDotSize"
-            )
-            val dotColor by animateColorAsState(
-                targetValue = Color.White.copy(alpha = if (i == currentPage) 0.9f else 0.35f),
-                label = "vPageDotColor"
-            )
-            Box(
-                Modifier
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onSelectPage(i) }
-                    .padding(4.dp)
-                    .size(dotSize)
-                    .background(dotColor, CircleShape)
-            )
+            key(i) {
+                val dotSize by animateDpAsState(
+                    targetValue = if (i == currentPage) 8.dp else 6.dp,
+                    label = "vPageDotSize"
+                )
+                val dotColor by animateColorAsState(
+                    targetValue = Color.White.copy(alpha = if (i == currentPage) 0.9f else 0.35f),
+                    label = "vPageDotColor"
+                )
+                Box(
+                    Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectPage(i) }
+                        .padding(4.dp)
+                        .size(dotSize)
+                        .background(dotColor, CircleShape)
+                )
+            }
         }
         if (labelVisible) {
             Text(
