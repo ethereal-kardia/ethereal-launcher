@@ -1,5 +1,6 @@
 package jp.kirin.ethereal
 
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.lifecycle.lifecycleScope
@@ -12,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -19,6 +21,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val REQ_WIDGET_CONFIGURE = 0x4575
         const val REQ_WIDGET_RECONFIGURE = 0x4576
+        private const val STATE_RECONFIG_WIDGET_ID = "reconfiguring_widget_id"
     }
 
     private val appsState = mutableStateOf<List<AppEntry>>(emptyList())
@@ -28,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private var widgetConfigureResultState by mutableStateOf<Pair<Int, Int>?>(null)
     private var reconfiguringWidgetId = -1
     private var shortcutTickState by mutableIntStateOf(0)
+    private var resumeLoadJob: Job? = null
     private lateinit var widgetManager: WidgetHostManager
 
     /** ステータスバー/ナビバーの色スタイルをウィンドウへ即反映する（0=白, 1=黒, 2=自動） */
@@ -52,6 +56,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        reconfiguringWidgetId = savedInstanceState?.getInt(STATE_RECONFIG_WIDGET_ID, -1) ?: -1
         widgetManager = WidgetHostManager(this)
         widgetManager.restore()
         applySystemBarStyle(SettingsStore.systemBarStyle(this))
@@ -73,6 +78,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_RECONFIG_WIDGET_ID, reconfiguringWidgetId)
+    }
+
     @Deprecated("Required for AppWidgetHost.startAppWidgetConfigureActivityForResult")
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -82,7 +92,9 @@ class MainActivity : ComponentActivity() {
                 widgetConfigureResultState = (++widgetConfigureResultSerial) to resultCode
             }
             REQ_WIDGET_RECONFIGURE -> {
-                val id = reconfiguringWidgetId
+                val fallbackId = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+                    ?: AppWidgetManager.INVALID_APPWIDGET_ID
+                val id = if (reconfiguringWidgetId >= 0) reconfiguringWidgetId else fallbackId
                 reconfiguringWidgetId = -1
                 if (id >= 0 && resultCode == RESULT_OK) {
                     widgetManager.refreshWidget(id)
@@ -112,12 +124,15 @@ class MainActivity : ComponentActivity() {
         if (widgetManager.hasPendingRestore()) {
             runCatching { widgetManager.retryPendingRestore() }
         }
-        PinnedShortcutStore.syncFromSystem(this)
         resumeTickState++
-        shortcutTickState++
-        // アプリ一覧の取得は重いのでIOスレッドで行い、完了後にCompose状態へ反映
-        lifecycleScope.launch {
-            val list = withContext(Dispatchers.IO) { AppRepository.load(this@MainActivity) }
+        // ショートカット同期・アプリ一覧の取得は重いのでIOスレッドで行い、連続復帰時は前のジョブをキャンセル
+        resumeLoadJob?.cancel()
+        resumeLoadJob = lifecycleScope.launch {
+            val list = withContext(Dispatchers.IO) {
+                PinnedShortcutStore.syncFromSystem(this@MainActivity)
+                AppRepository.load(this@MainActivity)
+            }
+            shortcutTickState++
             appsState.value = list
         }
     }
