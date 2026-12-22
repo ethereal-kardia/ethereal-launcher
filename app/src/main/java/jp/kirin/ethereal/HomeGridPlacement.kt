@@ -5,6 +5,10 @@ import android.content.Context
 import kotlin.math.ceil
 
 
+/** (row, col) を衝突しない 64bit キーへパックする（col >= 1000 の多ページでも隣接行と衝突しない） */
+internal fun cellKey(row: Int, col: Int): Long =
+    (row.toLong() shl 32) or (col.toLong() and 0xFFFFFFFFL)
+
 internal data class HomeGridLayoutResult(
     val effective: LinkedHashMap<Int, WidgetGrid>,
     val placements: ArrayList<Triple<GridItem, String, IntArray>>,
@@ -57,7 +61,7 @@ internal fun computeHomeGridLayout(
         val r1 = (r.row + r.spanY - 1) / sub
         for (rr in r0..r1) {
             for (cc in c0..c1) {
-                occupied.add(rr * 1000L + cc)
+                occupied.add(cellKey(rr, cc))
             }
         }
     }
@@ -74,7 +78,7 @@ internal fun computeHomeGridLayout(
         val dragged = dragRects[id]
         val baseRect = dragged ?: widgetManager.gridRect(id, landscape)
         val rect: WidgetGrid = if (baseRect != null) {
-            val fixed = clampWidgetRect(baseRect, columns, totalCols, sub)
+            val fixed = clampWidgetRect(baseRect, columns, totalCols, sub, metrics.rowsPerVPage, metrics.vPageCount)
             if (dragged != null || fitsFree(fixed)) fixed else findFree(fixed.spanX, fixed.spanY, currentPage)
         } else {
             findFree(defSX, defSY, currentPage)
@@ -98,7 +102,7 @@ internal fun computeHomeGridLayout(
         if (saved != null) {
             val c = saved.first
             val r = saved.second
-            if (c in 0 until totalCols && r >= 0 && !occupied.contains(r * 1000L + c)) {
+            if (c in 0 until totalCols && r >= 0 && !occupied.contains(cellKey(r, c))) {
                 pc = c
                 pr = r
                 found = true
@@ -117,7 +121,7 @@ internal fun computeHomeGridLayout(
                 pc = next.first; pr = next.second; found = true
             }
         }
-        occupied.add(pr * 1000L + pc)
+        occupied.add(cellKey(pr, pc))
         placements.add(Triple(item, itemKey, intArrayOf(pc, pr)))
         if (pr > maxRow) maxRow = pr
     }
@@ -128,15 +132,26 @@ internal fun computeHomeGridLayout(
     return HomeGridLayoutResult(effective, placements, maxRow)
 }
 
-/** ウィジェット矩形を画面列数・サブグリッド境界・ページ境界内へ丸める純粋関数 */
-internal fun clampWidgetRect(baseRect: WidgetGrid, columns: Int, totalCols: Int, sub: Int): WidgetGrid {
+/** ウィジェット矩形を画面列数・サブグリッド境界・横縦ページ境界内へ丸める純粋関数 */
+internal fun clampWidgetRect(
+    baseRect: WidgetGrid,
+    columns: Int,
+    totalCols: Int,
+    sub: Int,
+    rowsPerVPage: Int = 0,
+    vPageCount: Int = 1
+): WidgetGrid {
     val perPageUnits = (columns * sub).coerceAtLeast(1)
     val pageCount = if (columns > 0) (totalCols / columns).coerceAtLeast(1) else 1
     val sx = baseRect.spanX.coerceIn(1, perPageUnits)
-    val sy = baseRect.spanY.coerceIn(1, (SettingsStore.MAX_ROWS * sub).coerceAtLeast(1))
+    val perVPageUnits = if (vPageCount > 1 && rowsPerVPage > 0) (rowsPerVPage * sub).coerceAtLeast(1) else 0
+    val maxSpanY = if (perVPageUnits > 0) perVPageUnits else (SettingsStore.MAX_ROWS * sub).coerceAtLeast(1)
+    val sy = baseRect.spanY.coerceIn(1, maxSpanY)
     val rawC = baseRect.col.coerceIn(0, (totalCols * sub - sx).coerceAtLeast(0))
     val c = clampWidgetColToPage(rawC, sx, perPageUnits, pageCount)
-    return WidgetGrid(c, baseRect.row.coerceAtLeast(0), sx, sy)
+    val rawR = baseRect.row.coerceAtLeast(0)
+    val r = if (perVPageUnits > 0) clampWidgetColToPage(rawR, sy, perVPageUnits, vPageCount) else rawR
+    return WidgetGrid(c, r, sx, sy)
 }
 
 /** ドロップ座標 (dropCol0, dropRow0) に最も近い空きセルを返す純粋関数 */
@@ -154,7 +169,7 @@ internal fun findNearestFreeCell(
     val maxScanR = maxOf(rowsMin * 2, dropRow0 + 4, 24)
     for (r in 0..maxScanR) {
         for (c in 0 until totalCols) {
-            if (occupied.contains(r * 1000L + c)) continue
+            if (occupied.contains(cellKey(r, c))) continue
             val dc = (c - dropCol0).toFloat()
             val dr = (r - dropRow0).toFloat()
             val dist = dc * dc + dr * dr * 1.4f
@@ -178,14 +193,14 @@ internal fun findNextFreeCellInBands(
         for (pg in 0 until pageCount) {
             for (r in band * pageRows until (band + 1) * pageRows) {
                 for (c in pg * columns until (pg + 1) * columns) {
-                    if (!occupied.contains(r * 1000L + c)) return c to r
+                    if (!occupied.contains(cellKey(r, c))) return c to r
                 }
             }
         }
     }
     for (r in 0 until 500) {
         for (c in 0 until totalCols) {
-            if (!occupied.contains(r * 1000L + c)) return c to r
+            if (!occupied.contains(cellKey(r, c))) return c to r
         }
     }
     return null

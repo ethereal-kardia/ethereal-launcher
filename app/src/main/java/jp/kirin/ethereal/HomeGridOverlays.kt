@@ -53,6 +53,7 @@ internal fun BoxScope.HomeGridGuideLines(metrics: HomeGridMetrics) {
                 )
             }
         }
+        if (metrics.unitHpx <= 0f) return@Canvas
         var gy = 0f
         var iy = 0
         while (gy <= size.height) {
