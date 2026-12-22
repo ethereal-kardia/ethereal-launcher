@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLogger.install(applicationContext)
         reconfiguringWidgetId = savedInstanceState?.getInt(STATE_RECONFIG_WIDGET_ID, -1) ?: -1
         widgetManager = WidgetHostManager(this)
         widgetManager.restore()

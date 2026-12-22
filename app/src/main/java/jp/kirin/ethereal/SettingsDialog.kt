@@ -11,8 +11,16 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -286,6 +294,53 @@ fun SettingsDialog(
                                     Text(backupMsg, fontSize = 12.sp, color = SDim)
                                 }
                                 Text("配置・フォルダ・非表示・設定をJSONに保存/復元（ウィジェット本体は対象外）", fontSize = 11.sp, color = SDim, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                            }
+                        }
+
+                        // 診断（クラッシュログ）
+                        Section("診断") {
+                            val diagCtx = LocalContext.current
+                            var crashLog by remember { mutableStateOf(CrashLogger.read(diagCtx)) }
+                            SettingCard {
+                                val logText = crashLog
+                                if (logText != null) {
+                                    Text(
+                                        logText.lines().take(6).joinToString("\n"),
+                                        fontSize = 11.sp,
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        maxLines = 6,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(bottom = 10.dp)
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                val cm = diagCtx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(ClipData.newPlainText("EtherealCrashLog", logText))
+                                                Toast.makeText(diagCtx, "クラッシュログをコピーした", Toast.LENGTH_SHORT).show()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = SAccent, contentColor = SOnAccent)
+                                        ) {
+                                            Text("クラッシュログをコピー")
+                                        }
+                                        OutlinedButton(onClick = {
+                                            CrashLogger.clear(diagCtx)
+                                            crashLog = null
+                                        }) {
+                                            Text("消去", color = Color.White)
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        "直前のクラッシュログはありません",
+                                        fontSize = 12.sp,
+                                        color = SDim,
+                                        modifier = Modifier.padding(vertical = 12.dp)
+                                    )
+                                }
                             }
                         }
                     }
