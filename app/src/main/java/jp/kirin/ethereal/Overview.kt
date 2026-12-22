@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -89,6 +92,13 @@ internal fun pageAfterHorizontalRemoval(currentPage: Int, removedPage: Int, newP
     return next.coerceIn(0, newPageCount - 1)
 }
 
+/** 2つの横ページを入れ替えた後に表示すべきページ番号を返す純粋関数 */
+internal fun pageAfterHorizontalSwap(currentPage: Int, pageA: Int, pageB: Int): Int = when (currentPage) {
+    pageA -> pageB
+    pageB -> pageA
+    else -> currentPage
+}
+
 /** HomeGrid が現在のレイアウトを書き出し、ホームメニュー(オーバービュー)が読む。ページ移動要求も逆流させる */
 object HomeOverviewBus {
     var snapshot by mutableStateOf<OverviewSnapshot?>(null)
@@ -136,7 +146,8 @@ fun HomeOverviewStrip(
     canAddPage: Boolean = false,
     onInsertPage: ((Int) -> Unit)? = null,
     canRemovePage: Boolean = false,
-    onRemovePage: ((Int) -> Unit)? = null
+    onRemovePage: ((Int) -> Unit)? = null,
+    onSwapPages: ((Int, Int) -> Unit)? = null
 ) {
     val snap = HomeOverviewBus.snapshot ?: return
     val (thumbW, thumbH) = overviewThumbSize(snap.landscape)
@@ -240,13 +251,57 @@ fun HomeOverviewStrip(
                             }
                         }
                     }
-                    Text(
-                        "${p + 1}",
-                        color = if (sel) Color(0xFF7FE3EE) else Color.White.copy(alpha = 0.55f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp)
-                    )
+                    val showSwap = snap.pageCount > 1 && onSwapPages != null
+                    Row(
+                        Modifier.align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (showSwap && p > 0) {
+                            Box(
+                                Modifier.size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0E1318).copy(alpha = 0.8f))
+                                    .clickable { onSwapPages(p, p - 1) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.ChevronLeft,
+                                    contentDescription = "${p + 1}ページ目を左へ移動",
+                                    tint = Color(0xFF7FE3EE),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else {
+                            Box(Modifier.size(20.dp))
+                        }
+                        Text(
+                            "${p + 1}",
+                            color = if (sel) Color(0xFF7FE3EE) else Color.White.copy(alpha = 0.55f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (showSwap && p < snap.pageCount - 1) {
+                            Box(
+                                Modifier.size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0E1318).copy(alpha = 0.8f))
+                                    .clickable { onSwapPages(p, p + 1) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.ChevronRight,
+                                    contentDescription = "${p + 1}ページ目を右へ移動",
+                                    tint = Color(0xFF7FE3EE),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        } else {
+                            Box(Modifier.size(20.dp))
+                        }
+                    }
                 }
             }
             if (showInsert) {

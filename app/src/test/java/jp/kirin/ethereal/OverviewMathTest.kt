@@ -76,4 +76,11 @@ class OverviewMathTest {
         // 現在ページより後ろを削除 -> そのまま
         assertEquals(0, pageAfterHorizontalRemoval(currentPage = 0, removedPage = 2, newPageCount = 2))
     }
+
+    @Test
+    fun pageAfterHorizontalSwap_followsSwappedCurrentPage() {
+        assertEquals(1, pageAfterHorizontalSwap(currentPage = 0, pageA = 0, pageB = 1))
+        assertEquals(0, pageAfterHorizontalSwap(currentPage = 1, pageA = 0, pageB = 1))
+        assertEquals(2, pageAfterHorizontalSwap(currentPage = 2, pageA = 0, pageB = 1))
+    }
 }

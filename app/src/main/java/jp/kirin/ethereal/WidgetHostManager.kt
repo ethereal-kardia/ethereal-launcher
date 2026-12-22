@@ -325,6 +325,16 @@ class WidgetHostManager(private val context: Context) {
         }
     }
 
+    /** 2つの横ページ(pageA, pageB)にあるウィジェット列を入れ替える */
+    fun swapHorizontalPages(pageA: Int, pageB: Int, columns: Int, landscape: Boolean) {
+        if (columns <= 0 || pageA < 0 || pageB < 0 || pageA == pageB) return
+        (ids + pendingRestoreIds).distinct().forEach { id ->
+            val g = gridRect(id, landscape) ?: return@forEach
+            val swapped = shiftWidgetColForSwappedPages(g, pageA, pageB, columns, GRID_SUB)
+            if (swapped != g) setGridRect(id, swapped, landscape)
+        }
+    }
+
     /** 提供元の最小サイズ(dp) */
     fun infoMinSizeDp(id: Int): Pair<Int, Int> {
         val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return Pair(100, 100)
@@ -425,74 +435,5 @@ class WidgetHostManager(private val context: Context) {
     private fun save() {
         prefs.edit().putString("ids", mergePersistedWidgetIds(ids, pendingRestoreIds)).apply()
     }
-}
-
-/** 横ページ挿入位置(insertAtPage)以降のウィジェット列を1ページ分右へずらす純粋関数 */
-internal fun shiftWidgetColForInsertedPage(
-    g: WidgetGrid,
-    insertAtPage: Int,
-    columns: Int,
-    sub: Int = GRID_SUB
-): WidgetGrid {
-    if (columns <= 0 || sub <= 0 || insertAtPage < 0) return g
-    val pageSubCols = columns * sub
-    val threshold = insertAtPage * pageSubCols
-    return if (g.col >= threshold) g.copy(col = g.col + pageSubCols) else g
-}
-
-/** 横ページ削除位置(removeAtPage)より後ろのウィジェット列を1ページ分左へずらす純粋関数 */
-internal fun shiftWidgetColForRemovedPage(g: WidgetGrid, removeAtPage: Int, columns: Int, sub: Int = GRID_SUB): WidgetGrid {
-    if (columns <= 0 || sub <= 0 || removeAtPage < 0) return g
-    val pageSubCols = columns * sub
-    return if (g.col >= (removeAtPage + 1) * pageSubCols) g.copy(col = g.col - pageSubCols) else g
-}
-
-/** 復元済みIDと再試行待ちIDを重複なく結合して永続化文字列を作る純粋関数 */
-internal fun mergePersistedWidgetIds(activeIds: List<Int>, pendingRestoreIds: List<Int>): String =
-    (activeIds + pendingRestoreIds).distinct().joinToString(",")
-
-/** 提供元の minWidth/minHeight(px) と API31+ targetCellWidth/Height から最小サイズ(dp)を算出する純粋関数 */
-internal fun resolveWidgetMinSizeDp(
-    minWidthPx: Int,
-    minHeightPx: Int,
-    targetCellWidth: Int,
-    targetCellHeight: Int,
-    density: Float
-): Pair<Int, Int> {
-    val d = if (density > 0f) density else 1f
-    val w = when {
-        minWidthPx > 0 -> (minWidthPx / d).toInt()
-        targetCellWidth > 0 -> targetCellWidth * 70
-        else -> 100
-    }.coerceAtLeast(40)
-    val h = when {
-        minHeightPx > 0 -> (minHeightPx / d).toInt()
-        targetCellHeight > 0 -> targetCellHeight * 70
-        else -> 100
-    }.coerceAtLeast(40)
-    return w to h
-}
-
-/** SharedPreferences の保存文字列から WidgetGrid を復元する純粋関数（現行 "u,..." / 旧セル単位両対応） */
-internal fun parseWidgetGrid(raw: String?): WidgetGrid? {
-    if (raw == null) return null
-    val p = raw.split(",")
-    if (p.size == 5 && p[0] == "u") {
-        val c = p[1].toIntOrNull() ?: return null
-        val r = p[2].toIntOrNull() ?: return null
-        val sx = p[3].toIntOrNull() ?: return null
-        val sy = p[4].toIntOrNull() ?: return null
-        if (c < 0 || r < 0 || sx <= 0 || sy <= 0) return null
-        return WidgetGrid(c, r, sx, sy)
-    }
-    if (p.size == 4) {
-        val c = p[0].toIntOrNull() ?: return null
-        val r = p[1].toIntOrNull() ?: return null
-        val sx = p[2].toIntOrNull() ?: return null
-        val sy = p[3].toIntOrNull() ?: return null
-        if (c < 0 || r < 0 || sx <= 0 || sy <= 0) return null
-        return WidgetGrid(c * GRID_SUB, r * GRID_SUB, sx * GRID_SUB, sy * GRID_SUB)
-    }
-    return null
 }
 

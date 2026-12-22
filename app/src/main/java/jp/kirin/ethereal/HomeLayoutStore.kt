@@ -139,6 +139,53 @@ object HomeLayoutStore {
         ed.apply()
     }
 
+    /** 2つの横ページ(pageA, pageB)のアイコン列を入れ替える純粋関数 */
+    internal fun shiftColForSwappedPages(col: Int, pageA: Int, pageB: Int, columns: Int): Int {
+        if (columns <= 0 || pageA < 0 || pageB < 0 || pageA == pageB) return col
+        return when (col / columns) {
+            pageA -> col + (pageB - pageA) * columns
+            pageB -> col + (pageA - pageB) * columns
+            else -> col
+        }
+    }
+
+    /**
+     * 2つの横ページ(pageA, pageB)にあるアイコン列を入れ替える。
+     * 未保存の自動配置アイコンの位置ズレを防ぐため、currentItems の対象ページ分も確定保存する。
+     */
+    fun swapHorizontalPages(
+        ctx: Context,
+        pageA: Int,
+        pageB: Int,
+        columns: Int,
+        landscape: Boolean,
+        currentItems: List<OverviewItem> = emptyList()
+    ) {
+        if (columns <= 0 || pageA < 0 || pageB < 0 || pageA == pageB) return
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ed = prefs.edit()
+        val handledKeys = HashSet<String>()
+        for ((k, v) in prefs.all) {
+            if (!isOrientationKey(k, landscape)) continue
+            val pos = parsePosition(v as? String) ?: continue
+            val newCol = shiftColForSwappedPages(pos.first, pageA, pageB, columns)
+            if (newCol != pos.first) {
+                ed.putString(k, "$newCol,${pos.second}")
+            }
+            handledKeys.add(k)
+        }
+        currentItems.forEach { item ->
+            val pk = prefKey(item.key, landscape)
+            if (pk !in handledKeys) {
+                val newCol = shiftColForSwappedPages(item.col, pageA, pageB, columns)
+                if (newCol != item.col) {
+                    ed.putString(pk, "$newCol,${item.row.coerceAtLeast(0)}")
+                }
+            }
+        }
+        ed.apply()
+    }
+
     /** 保存済みのアイコン配置をすべて消して自動整列に戻す */
     fun clearAll(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()

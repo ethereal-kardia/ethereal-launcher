@@ -57,4 +57,12 @@ class WidgetHostManagerTest {
         assertEquals(WidgetGrid(16, 1, 2, 3), shiftWidgetColForRemovedPage(WidgetGrid(32, 1, 2, 3), 1, 4))
         assertEquals(WidgetGrid(20, 1, 2, 3), shiftWidgetColForRemovedPage(WidgetGrid(36, 1, 2, 3), 1, 4))
     }
+
+    @Test
+    fun shiftWidgetColForSwappedPages_swapsOnlyTargetPages() {
+        // columns=4, sub=4 → 1ページ = 16サブ列
+        assertEquals(WidgetGrid(18, 1, 2, 3), shiftWidgetColForSwappedPages(WidgetGrid(2, 1, 2, 3), 0, 1, 4))
+        assertEquals(WidgetGrid(2, 1, 2, 3), shiftWidgetColForSwappedPages(WidgetGrid(18, 1, 2, 3), 0, 1, 4))
+        assertEquals(WidgetGrid(34, 1, 2, 3), shiftWidgetColForSwappedPages(WidgetGrid(34, 1, 2, 3), 0, 1, 4))
+    }
 }

@@ -281,6 +281,15 @@ internal fun LauncherDialogs(
                             }
                         }
                         homeMenuOpen = false
+                    },
+                    onSwapPages = { fromPage, toPage ->
+                        if (fromPage != toPage && fromPage in 0 until settings.homePages && toPage in 0 until settings.homePages) {
+                            val snap = HomeOverviewBus.snapshot?.takeIf { it.landscape == settings.landscape }
+                            HomeLayoutStore.swapHorizontalPages(activity, fromPage, toPage, settings.columns, settings.landscape, snap?.items.orEmpty())
+                            widgetManager.swapHorizontalPages(fromPage, toPage, settings.columns, settings.landscape)
+                            HomeOverviewBus.jumpRequest = pageAfterHorizontalSwap(snap?.currentPage ?: 0, fromPage, toPage)
+                            favTick++
+                        }
                     }
                 )
             },
