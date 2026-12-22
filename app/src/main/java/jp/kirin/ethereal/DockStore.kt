@@ -148,7 +148,7 @@ object DockStore {
     }
 
     fun setList(ctx: Context, keys: List<String>) {
-        val cleanKeys = keys.mapNotNull { sanitizeStoreKey(it) }.distinct()
+        val cleanKeys = keys.mapNotNull { sanitizeStoreKey(it)?.takeIf { k -> k != EMPTY_SLOT_TOKEN } }.distinct()
         val keepSet = cleanKeys.toSet()
         val cur = readRawSlots(ctx).toMutableList()
         // 外されたキーだけ null にして既存のスロット位置を維持（自動整列しない）
@@ -165,7 +165,7 @@ object DockStore {
     }
 
     fun setInDock(ctx: Context, key: String, inDock: Boolean) {
-        val clean = sanitizeStoreKey(key) ?: return
+        val clean = sanitizeStoreKey(key)?.takeIf { it != EMPTY_SLOT_TOKEN } ?: return
         val cur = readRawSlots(ctx).toMutableList()
         if (inDock) {
             if (cur.contains(clean)) return

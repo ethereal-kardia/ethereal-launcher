@@ -207,6 +207,7 @@ fun HomeDock(
 
     // pointerInput(position) 内から常に最新値を参照するため rememberUpdatedState に束ねる
     val appsByKeyLatest by rememberUpdatedState(appsByKey)
+    val rawSlotsLatest by rememberUpdatedState(remember(slots, totalSlots) { List(totalSlots) { slots.getOrNull(it) } })
     val slotsLatest by rememberUpdatedState(normalizedSlots)
     val rowsLatest by rememberUpdatedState(safeRows)
     val perRowLatest by rememberUpdatedState(safePerRow)
@@ -306,7 +307,7 @@ fun HomeDock(
                             if (draggedOut) {
                                 dragOutCb(hitKey, lastFinger)
                             } else if (targetSlot != null && targetSlot != hitSlot) {
-                                slotsChangeCb(moveOrSwapDockSlot(slotsLatest, hitSlot, targetSlot))
+                                slotsChangeCb(moveOrSwapDockSlot(rawSlotsLatest, hitSlot, targetSlot))
                             } else if ((lastFinger - downRoot).getDistance() < 24f * density) {
                                 // 動かさず離した＝長押しメニュー（アプリ情報・非表示・ドックから外す）
                                 appsByKeyLatest[hitKey]?.let(longPressAppCb)
@@ -382,7 +383,7 @@ fun HomeDock(
                                     totalMove += kotlin.math.abs(c.positionChange().x) + kotlin.math.abs(c.positionChange().y)
                                     if (!c.pressed) break
                                     if (totalY < -8f * density) {
-                                        val pr = (-totalY / (screenH * 0.30f)).coerceIn(0f, 1f)
+                                        val pr = (-totalY / (screenH * 0.30f).coerceAtLeast(1f)).coerceIn(0f, 1f)
                                         if (kotlin.math.abs(pr - pullLast) > 0.02f) {
                                             pullLast = pr; pullActive = true; drawerPullCb.value(pr)
                                         }

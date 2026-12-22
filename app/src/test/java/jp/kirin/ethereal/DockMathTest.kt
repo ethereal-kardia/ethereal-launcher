@@ -78,6 +78,12 @@ class DockMathTest {
         val fullRes = placeKeyInSlots(full, "d", 1, 3)
         assertEquals(full, fullRes)
         assertTrue("d" !in fullRes)
+        // 空きスロット予約トークン "-" や空白・改行入りキーは無視する
+        assertEquals(initial, placeKeyInSlots(initial, "-", 1, 5))
+        assertEquals(initial, placeKeyInSlots(initial, "  \n ", 1, 5))
+        // 範囲外インデックスへの移動・入れ替えは元のリストを返す
+        assertEquals(initial, moveOrSwapDockSlot(initial, -1, 2))
+        assertEquals(initial, moveOrSwapDockSlot(initial, 0, 99))
     }
 
     @Test
