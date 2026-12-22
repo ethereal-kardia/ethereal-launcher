@@ -106,12 +106,19 @@ internal fun LauncherFolderDialogs(
         val key = sel.app.component.flattenToString()
         val folders = if (sc == "home") homeFolders else drawerFolders
         val current = FolderStore.folderOf(folders, key)?.id
+        fun clearIfPruned(oldId: Long?) {
+            if (oldId != null && FolderStore.list(activity, sc).none { it.id == oldId }) {
+                val prefix = if (sc == "home") "folder:" else "dfolder:"
+                HomeLayoutStore.clearBoth(activity, "$prefix$oldId")
+            }
+        }
         FolderAssignDialog(
             scopeLabel = if (sc == "home") "ホーム" else "ドロワー",
             folders = folders,
             currentFolderId = current,
             onAssign = { fid ->
                 FolderStore.assign(activity, sc, key, fid)
+                clearIfPruned(current)
                 if (sc == "home") Favorites.setFavorite(activity, key, true)
                 favTick++
                 folderTick++
@@ -120,16 +127,14 @@ internal fun LauncherFolderDialogs(
             onCreateNew = { name ->
                 if (sc == "home") Favorites.setFavorite(activity, key, true)
                 FolderStore.create(activity, sc, name, listOf(key))
+                clearIfPruned(current)
                 favTick++
                 folderTick++
                 assignTarget = null
             },
             onRemove = {
                 FolderStore.removeKeyFromAll(activity, sc, key)
-                if (current != null && FolderStore.list(activity, sc).none { it.id == current }) {
-                    val prefix = if (sc == "home") "folder:" else "dfolder:"
-                    HomeLayoutStore.clearBoth(activity, "$prefix$current")
-                }
+                clearIfPruned(current)
                 folderTick++
                 assignTarget = null
             },
@@ -156,8 +161,12 @@ internal fun LauncherFolderDialogs(
             title = "新しいフォルダ名",
             label = "フォルダ名",
             onConfirm = { name ->
+                val beforeIds = FolderStore.list(activity, sc).mapTo(HashSet()) { it.id }
                 if (sc == "home") keys.forEach { Favorites.setFavorite(activity, it, true) }
                 FolderStore.create(activity, sc, name, keys)
+                val afterIds = FolderStore.list(activity, sc).mapTo(HashSet()) { it.id }
+                val prefix = if (sc == "home") "folder:" else "dfolder:"
+                beforeIds.filter { it !in afterIds }.forEach { HomeLayoutStore.clearBoth(activity, "$prefix$it") }
                 favTick++
                 folderTick++
                 if (sc == "drawer") editSelected = emptySet()

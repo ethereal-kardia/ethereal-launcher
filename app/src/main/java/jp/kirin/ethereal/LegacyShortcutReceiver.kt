@@ -33,7 +33,9 @@ class LegacyShortcutReceiver : BroadcastReceiver() {
         val label = runCatching { intent.getStringExtra(Intent.EXTRA_SHORTCUT_NAME) }.getOrNull()?.trim().orEmpty()
             .ifEmpty { targetIntent.data?.host ?: "ショートカット" }
         val intentUri = runCatching { targetIntent.toUri(Intent.URI_INTENT_SCHEME) }.getOrNull() ?: return
-        val pkg = targetIntent.`package` ?: targetIntent.component?.packageName ?: "legacy"
+        val pkg = targetIntent.`package`?.takeIf { it.isNotBlank() }
+            ?: targetIntent.component?.packageName?.takeIf { it.isNotBlank() }
+            ?: "legacy"
         val id = MessageDigest.getInstance("SHA-256")
             .digest(intentUri.toByteArray(Charsets.UTF_8))
             .take(8)
@@ -59,7 +61,7 @@ class LegacyShortcutReceiver : BroadcastReceiver() {
                 if (resId != 0) r.getDrawable(resId, null)?.toBitmap(128, 128) else null
             } else null
         }.getOrNull()
-        if (bmp != null) PinnedShortcutStore.saveIcon(context, shortcut.key, bmp)
+        if (bmp != null && !bmp.isRecycled) PinnedShortcutStore.saveIcon(context, shortcut.key, bmp)
 
         PinnedShortcutStore.add(context, shortcut)
         Toast.makeText(context, "「${shortcut.label}」をホームに追加した", Toast.LENGTH_SHORT).show()
