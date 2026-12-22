@@ -282,8 +282,13 @@ internal fun HomeGridItemLayer(
                                 }
                                 if (pageWpx > 0f && shownPage != lastAnimatedPage) {
                                     lastAnimatedPage = shownPage
-                                    val want = (shownPage * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
-                                    dotScope.launch { hScroll.animateScrollTo(want) }
+                                    val targetPg = shownPage
+                                    val waitForAdd = turnStep.shouldAddPage
+                                    dotScope.launch {
+                                        if (waitForAdd) kotlinx.coroutines.delay(80)
+                                        val want = (targetPg * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
+                                        hScroll.animateScrollTo(want)
+                                    }
                                 }
                                 val vPagesNow = vPageCountState.value
                                 val vpHpxNow = viewportHpxState.value
@@ -311,7 +316,7 @@ internal fun HomeGridItemLayer(
                                 }
                                 val scrollDeltaY = (scrollState.value - startScrollY).toFloat()
                                 val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
-                                val nc = rawCol.coerceIn(0, columns * pageCountState.value - 1)
+                                val nc = rawCol.coerceIn(0, (columns * pageCountState.value - 1).coerceAtLeast(0))
                                 val maxRowIdx = if (vPagesNow > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage * vPagesNow - 1 else Int.MAX_VALUE
                                 val nr = (startPos.second + ((accY + scrollDeltaY) / cellHpx).roundToInt()).coerceIn(0, maxRowIdx)
                                 if (abs(accX) > cellWpx * 0.25f || abs(accY + scrollDeltaY) > cellHpx * 0.25f) moved = true
@@ -322,7 +327,7 @@ internal fun HomeGridItemLayer(
                             val finalScrollDeltaY = (scrollState.value - startScrollY).toFloat()
                             val cur = run {
                                 val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
-                                val c0 = rawCol.coerceIn(0, columns * pageCountState.value - 1)
+                                val c0 = rawCol.coerceIn(0, (columns * pageCountState.value - 1).coerceAtLeast(0))
                                 val vPagesEnd = vPageCountState.value
                                 val maxRowEnd = if (vPagesEnd > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage * vPagesEnd - 1 else Int.MAX_VALUE
                                 val r0 = (startPos.second + ((accY + finalScrollDeltaY) / cellHpx).roundToInt()).coerceIn(0, maxRowEnd)

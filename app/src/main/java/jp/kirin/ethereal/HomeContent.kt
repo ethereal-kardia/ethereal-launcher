@@ -326,6 +326,7 @@ fun HomeContent(
             interactionSource = remember { MutableInteractionSource() },
             indication = null, // アイコンのタップでも親に波及するため全画面リップルを消す
             onClick = {},
+            onLongClick = { if (entries.isEmpty() && widgetViews.isEmpty()) onOpenMenu() },
             onDoubleClick = {
                 if (SettingsStore.doubleTapLock(ctx)) {
                     // HomeGrid 表示中は HomeGridGestures 側が余白ダブルタップを処理するため二重発火を防ぐ
@@ -464,7 +465,12 @@ fun HomeContent(
 
 
 internal fun openClockApp(ctx: Context) {
-    val launch = ctx.packageManager.getLaunchIntentForPackage("com.android.deskclock")
-        ?: Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
-    runCatching { ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val candidates = listOfNotNull(
+        ctx.packageManager.getLaunchIntentForPackage("com.google.android.deskclock"),
+        ctx.packageManager.getLaunchIntentForPackage("com.android.deskclock"),
+        Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+    )
+    for (intent in candidates) {
+        if (runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)) return
+    }
 }
