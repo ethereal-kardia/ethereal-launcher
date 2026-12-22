@@ -40,7 +40,9 @@ internal fun rememberBackupLaunchers(
             scope.launch {
                 val ok = withContext(Dispatchers.IO) {
                     runCatching {
-                        activity.contentResolver.openOutputStream(uri)?.use { it.write(BackupManager.export(activity).toByteArray(Charsets.UTF_8)) } != null
+                        val stream = runCatching { activity.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                            ?: activity.contentResolver.openOutputStream(uri)
+                        stream?.use { it.write(BackupManager.export(activity).toByteArray(Charsets.UTF_8)) } != null
                     }.getOrDefault(false)
                 }
                 onBackupMsg(if (ok) "バックアップを保存した" else "バックアップ失敗")

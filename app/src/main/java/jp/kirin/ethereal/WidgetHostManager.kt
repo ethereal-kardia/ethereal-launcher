@@ -168,7 +168,7 @@ class WidgetHostManager(private val context: Context) {
         // その時にIDを捨てるとウィジェットが永久に消えるので、復元できたIDだけで上書きし、
         // 失敗したIDは次回起動の再試行に回す。
         val keptIds = mutableListOf<Int>()
-        idsStr.split(",").map { it.toIntOrNull() }.filterNotNull().filter { it !in staleSet }.forEach { id ->
+        idsStr.split(",").mapNotNull { it.toIntOrNull() }.distinct().filter { it !in staleSet }.forEach { id ->
             val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull()
             if (info == null) {
                 android.util.Log.w("EtherealWidget", "restore: provider info null for $id (keep id for retry)")
@@ -271,6 +271,7 @@ class WidgetHostManager(private val context: Context) {
     }
 
     fun discard(id: Int) {
+        if (hidden.remove(id)) persistHidden()
         ids.remove(id)
         pendingRestoreIds.remove(id)
         hostViews.removeIf { it.appWidgetId == id }
