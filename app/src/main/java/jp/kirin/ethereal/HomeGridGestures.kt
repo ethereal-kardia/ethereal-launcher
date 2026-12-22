@@ -130,6 +130,7 @@ internal fun Modifier.homeGridCanvasGestures(
                         val cand = metrics.computeWidgetDragCandidate(st, dx, dy, latestColumns[0])
                         val cRes = evaluateWidgetConflict(cand, wid, latestRects, iconCells, sub)
                         dragLastCand[wid] = cand
+                        wState.dragPreviewCandState.value = cand
                         if (cRes.hasConflict) {
                             dragConflictWidget = wid
                             dragConflictPartner = cRes.partnerId
@@ -148,6 +149,7 @@ internal fun Modifier.homeGridCanvasGestures(
                     lockedMenuWidget = null
                     dragConflictWidget = null
                     dragConflictPartner = null
+                    wState.dragPreviewCandState.value = null
                     dragLastCand.remove(wid)
                     dragFreeW.remove(wid)
                     val origGrid = shieldStartRects[wid]
@@ -164,6 +166,7 @@ internal fun Modifier.homeGridCanvasGestures(
                     val partnerOld = dragConflictPartner?.let { pid -> latestRects[pid]?.let { pid to it } }
                     dragConflictWidget = null
                     dragConflictPartner = null
+                    wState.dragPreviewCandState.value = null
                     dragLastCand.remove(wid)
                     if (st != null && conflict && lastCand != null) {
                         // 重なり → 相手を空きマスへ押しのけて確定を試みる。アイコン衝突なら押しのけず元位置へ戻す
@@ -189,6 +192,7 @@ internal fun Modifier.homeGridCanvasGestures(
                         dragOverTrash = false
                         if (draggingWidget == wid) draggingWidget = null
                         if (dragConflictWidget == wid) { dragConflictWidget = null; dragConflictPartner = null }
+                        wState.dragPreviewCandState.value = null
                         dragFreeW.remove(wid); dragLastCand.remove(wid); shieldStartRects.remove(wid)
                     }
                 }

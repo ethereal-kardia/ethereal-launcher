@@ -138,7 +138,7 @@ internal fun BoxScope.WidgetResizeHandle(
                             clampResizeToNeighbors(
                                 st, wanted, dirH, dirV,
                                 latestRects.filterKeys { it != id }.values.toList(),
-                                cols, vPageEnd
+                                pageEnd, vPageEnd
                             )
                         } else wanted
                         val partner = findConflictPartner(cand, id, latestRects)

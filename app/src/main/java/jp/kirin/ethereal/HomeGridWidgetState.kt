@@ -34,6 +34,7 @@ internal class HomeGridWidgetState(
     val pendingConflictState: MutableState<Int?>,
     val pendingCandState: MutableState<WidgetGrid?>,
     val pendingCoordsState: MutableState<LayoutCoordinates?>,
+    val dragPreviewCandState: MutableState<WidgetGrid?>,
     val dragRects: MutableMap<Int, WidgetGrid>,
     val dragFreeW: MutableMap<Int, Offset>,
     val shieldStartRects: MutableMap<Int, WidgetGrid>,
@@ -68,6 +69,7 @@ internal fun rememberHomeGridWidgetState(
     val pendingConflictState = remember { mutableStateOf<Int?>(null) }
     val pendingCandState = remember { mutableStateOf<WidgetGrid?>(null) }
     val pendingCoordsState = remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val dragPreviewCandState = remember { mutableStateOf<WidgetGrid?>(null) }
     val dragRects = remember { mutableStateMapOf<Int, WidgetGrid>() }
     val dragFreeW = remember { mutableStateMapOf<Int, Offset>() }
     val shieldStartRects = remember { mutableMapOf<Int, WidgetGrid>() }
@@ -79,7 +81,7 @@ internal fun rememberHomeGridWidgetState(
             undoDeletedGridState, dragOverTrashState, draggingWidgetState, widgetTouchActiveState,
             dragConflictWidgetState, dragConflictPartnerState, lockedMenuWidgetState, resizingWidgetState,
             pendingRectState, pendingFreeState, pendingDragState, pendingConflictState,
-            pendingCandState, pendingCoordsState, dragRects, dragFreeW, shieldStartRects,
+            pendingCandState, pendingCoordsState, dragPreviewCandState, dragRects, dragFreeW, shieldStartRects,
             widgetRootOrigin, widgetCoords, latestRects, latestColumns, iconCells
         )
     }

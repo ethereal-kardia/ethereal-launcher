@@ -241,9 +241,10 @@ internal fun HomeGridWidgetLayer(
                                 RoundedCornerShape(8.dp)
                             ).padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
+                            val disp = wState.dragPreviewCandState.value ?: r
                             Text(
                                 if (dragConflictWidget == id) "ここには置けない"
-                                else "列${fmtUnits(r.col / sub.toFloat() + 1f)} 行${fmtUnits(r.row / sub.toFloat() + 1f)}  ${fmtUnits(r.spanX / sub.toFloat())}×${fmtUnits(r.spanY / sub.toFloat())}",
+                                else "列${fmtUnits(disp.col / sub.toFloat() + 1f)} 行${fmtUnits(disp.row / sub.toFloat() + 1f)}  ${fmtUnits(disp.spanX / sub.toFloat())}×${fmtUnits(disp.spanY / sub.toFloat())}",
                                 color = Color.White
                             )
                         }
@@ -333,6 +334,7 @@ internal fun HomeGridWidgetLayer(
                                     val cRes = evaluateWidgetConflict(cand, id, latestRects, iconCells, sub)
                                     if (cand != lastCand) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     lastCand = cand
+                                    wState.dragPreviewCandState.value = cand
                                     if (cRes.hasConflict) {
                                         dragConflictWidget = id
                                         dragConflictPartner = cRes.partnerId
@@ -343,6 +345,7 @@ internal fun HomeGridWidgetLayer(
                                 }
                                 fun onEnd() {
                                     draggingWidget = null
+                                    wState.dragPreviewCandState.value = null
                                     dragFreeW.remove(id)
                                     if (dragOverTrash) {
                                         // ゴミ箱へドロップ→削除（6秒Undo付き）
@@ -383,6 +386,7 @@ internal fun HomeGridWidgetLayer(
                                 }
                                 fun onCancel() {
                                     draggingWidget = null
+                                    wState.dragPreviewCandState.value = null
                                     dragFreeW.remove(id)
                                     dragOverTrash = false
                                     dragConflictWidget = null
@@ -449,9 +453,10 @@ internal fun HomeGridWidgetLayer(
                                 )
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
+                            val disp = (if (draggingWidget == id) wState.dragPreviewCandState.value else null) ?: r
                             Text(
                                 if (dragConflictWidget == id) "ここには置けない"
-                                else "列${fmtUnits(r.col / sub.toFloat() + 1f)} 行${fmtUnits(r.row / sub.toFloat() + 1f)}  ${fmtUnits(r.spanX / sub.toFloat())}×${fmtUnits(r.spanY / sub.toFloat())}",
+                                else "列${fmtUnits(disp.col / sub.toFloat() + 1f)} 行${fmtUnits(disp.row / sub.toFloat() + 1f)}  ${fmtUnits(disp.spanX / sub.toFloat())}×${fmtUnits(disp.spanY / sub.toFloat())}",
                                 color = Color.White
                             )
                         }
