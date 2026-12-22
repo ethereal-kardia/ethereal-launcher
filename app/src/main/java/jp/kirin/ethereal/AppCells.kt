@@ -1,6 +1,7 @@
 package jp.kirin.ethereal
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -97,12 +98,12 @@ fun AppCell(
     val labelSp = LABEL_SP_STEPS[idx]
     val padV = if (compact) 1.dp else 4.dp
     val labelTopPad = if (compact) 1.dp else 4.dp
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "appPress")
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(Modifier.fillMaxWidth()) {
-        val clickModifier = if (interactive) {
+        val cellModifier = if (interactive) {
+            val interaction = remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "appPress")
             Modifier.fillMaxWidth().combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -113,12 +114,12 @@ fun AppCell(
                         if (longPressToggles) onToggleSelect()
                     } else onLongPress(app)
                 }
-            )
+            ).padding(vertical = padV).graphicsLayer { scaleX = pressScale; scaleY = pressScale }
         } else {
-            Modifier.fillMaxWidth()
+            Modifier.fillMaxWidth().padding(vertical = padV)
         }
         Column(
-            clickModifier.padding(vertical = padV).graphicsLayer { scaleX = pressScale; scaleY = pressScale },
+            cellModifier,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val custom = LocalItemCustom.current
@@ -176,16 +177,20 @@ fun FolderCell(
     val padV = if (compact) 1.dp else 4.dp
     val labelTopPad = if (compact) 1.dp else 4.dp
     val members = remember(folder.keys, appsByKey) { folder.keys.mapNotNull { appsByKey[it] }.take(4) }
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "folderPress")
-    Column(
-        (if (interactive) Modifier.fillMaxWidth().clickable(
+    val cellModifier = if (interactive) {
+        val interaction = remember { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val pressScale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "folderPress")
+        Modifier.fillMaxWidth().clickable(
             interactionSource = interaction,
             indication = null,
             onClick = onOpen
-        ) else Modifier.fillMaxWidth())
-            .padding(vertical = padV).graphicsLayer { scaleX = pressScale; scaleY = pressScale },
+        ).padding(vertical = padV).graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+    } else {
+        Modifier.fillMaxWidth().padding(vertical = padV)
+    }
+    Column(
+        cellModifier,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -265,6 +270,7 @@ fun AppDialog(
     var modeInput by remember(appKey) { mutableIntStateOf(custom.labelMode(appKey)) }
     val isVirtual = AppRepository.isVirtualAction(app)
     ScrimDialog(onDismiss = onDismiss) {
+        BackHandler(enabled = editingCustom) { editingCustom = false }
         Box(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(20.dp),
             contentAlignment = Alignment.Center
