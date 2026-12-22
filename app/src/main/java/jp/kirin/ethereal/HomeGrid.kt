@@ -196,7 +196,7 @@ fun HomeGrid(
         fun displaceOnDrop(selfId: Int, selfCand: WidgetGrid): Boolean {
             val pid = findConflictPartner(selfCand, selfId, latestRects) ?: return false
             val partnerRect = latestRects[pid] ?: return false
-            val iconCells = latestItemPositions.values.mapTo(HashSet()) { (c, r) -> r * 1000L + c }
+            val iconCells = latestItemPositions.values.mapTo(HashSet()) { (c, r) -> cellKey(r, c) }
             val spot = findDisplaceSpot(
                 selfId, selfCand, pid, partnerRect, latestColumns[0], latestRects, sub,
                 perPageUnits = metrics.perPageUnits,
@@ -246,7 +246,7 @@ fun HomeGrid(
         latestItemPositions.clear()
         placements.forEach { (_, k, pos) -> latestItemPositions[k] = pos[0] to pos[1] }
         iconCells.clear()
-        placements.forEach { (_, _, pos) -> iconCells.add(pos[1] * 1000L + pos[0]) }
+        placements.forEach { (_, _, pos) -> iconCells.add(cellKey(pos[1], pos[0])) }
         fun rectHitsIcon(g: WidgetGrid): Boolean = rectHitsIcons(g, iconCells, sub)
 
         val vPageCountState = rememberUpdatedState(vPageCount)

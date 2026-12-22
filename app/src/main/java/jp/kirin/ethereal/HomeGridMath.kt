@@ -200,7 +200,7 @@ internal fun rectHitsIcons(g: WidgetGrid, iconCells: Set<Long>, sub: Int): Boole
     val r1 = (g.row + g.spanY - 1) / sub
     for (rr in r0..r1) {
         for (cc in c0..c1) {
-            if (iconCells.contains(rr * 1000L + cc)) return true
+            if (iconCells.contains(cellKey(rr, cc))) return true
         }
     }
     return false

@@ -59,8 +59,8 @@ class HomeGridMathTest {
         assertFalse(widgetsOverlap(WidgetGrid(0, 0, 4, 4), WidgetGrid(4, 0, 4, 4)))
         assertFalse(widgetsOverlap(WidgetGrid(0, 0, 4, 4), WidgetGrid(0, 4, 4, 4)))
 
-        // セル (col=1, row=2) にアイコンがある -> key = 2 * 1000L + 1
-        val icons = setOf(2001L)
+        // セル (col=1, row=2) にアイコンがある
+        val icons = setOf(cellKey(2, 1))
         assertTrue(rectHitsIcons(WidgetGrid(4, 8, 4, 4), icons, sub = 4))
         assertFalse(rectHitsIcons(WidgetGrid(0, 8, 4, 4), icons, sub = 4))
         assertFalse(rectHitsIcons(WidgetGrid(4, 4, 4, 4), icons, sub = 4))
@@ -75,7 +75,7 @@ class HomeGridMathTest {
         // さらに page0 左側 (col=0..8, row=0..4) にアイコンを置くと、そこも避けて別行か page1 に退避する。
         val selfCand = WidgetGrid(8, 0, 8, 4)
         val partner = WidgetGrid(8, 0, 8, 4)
-        val iconCells = setOf(0L, 1L) // row=0, col=0..1 (sub 0..8)
+        val iconCells = setOf(cellKey(0, 0), cellKey(0, 1)) // row=0, col=0..1 (sub 0..8)
         val spot = findDisplaceSpot(
             selfId = 1,
             selfCand = selfCand,
@@ -134,7 +134,7 @@ class HomeGridMathTest {
             1 to WidgetGrid(0, 0, 4, 4),
             2 to WidgetGrid(4, 0, 4, 4)
         )
-        val icons = setOf(1000L) // row=1, col=0
+        val icons = setOf(cellKey(1, 0)) // row=1, col=0
         val hitWidget = evaluateWidgetConflict(WidgetGrid(4, 0, 4, 4), selfId = 1, rects = rects, iconCells = icons, sub = 4)
         assertTrue(hitWidget.hasConflict)
         assertEquals(2, hitWidget.partnerId)
@@ -162,7 +162,7 @@ class HomeGridMathTest {
             1 to WidgetGrid(0, 0, 8, 8),
             2 to WidgetGrid(8, 0, 8, 8)
         )
-        val icons = setOf(2L * 1000L + 0L) // cell (0, 2) => sub col 0..3, row 8..11
+        val icons = setOf(cellKey(2, 0)) // cell (0, 2) => sub col 0..3, row 8..11
         val hitPartner = evaluateWidgetConflict(WidgetGrid(6, 0, 4, 4), selfId = 1, rects = rects, iconCells = icons, sub = 4)
         assertEquals(true, hitPartner.hasConflict)
         assertEquals(2, hitPartner.partnerId)
