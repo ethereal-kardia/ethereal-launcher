@@ -200,8 +200,7 @@ fun EtherealApp(
             updateMsg = null
             updateCheckMsg = "ダウンロード中…"
             scope.launch {
-                val file = withContext(Dispatchers.IO) { UpdateChecker.download(activity, info.url) }
-                updateBusy = false
+                val file = try { withContext(Dispatchers.IO) { UpdateChecker.download(activity, info.url) } } finally { updateBusy = false }
                 if (file != null) {
                     val ok = runCatching { activity.startActivity(UpdateChecker.installIntent(activity, file)) }.isSuccess
                     updateMsg = if (ok) "インストール画面を開きました" else "インストール画面を開けませんでした"
@@ -215,12 +214,13 @@ fun EtherealApp(
     var lastAutoUpdateCheckMs by rememberSaveable { mutableLongStateOf(0L) }
     LaunchedEffect(resumeTick) {
         val now = System.currentTimeMillis()
-        // 6時間クールダウン（onResumeのたびに未認証GitHub APIの60req/h制限を踏み抜かないため）
+        // 6時間クールダウン（通信失敗時は消費せずオンライン復帰後に再試行）
         if (now - lastAutoUpdateCheckMs >= 6L * 60L * 60L * 1000L) {
-            lastAutoUpdateCheckMs = now
-            val ver = currentVersion()
-            updateInfo = withContext(Dispatchers.IO) { UpdateChecker.checkUpdate(ver) }
-                ?.takeIf { it.version != SettingsStore.dismissedUpdateVersion(activity) }
+            val res = withContext(Dispatchers.IO) { UpdateChecker.checkDetailed(currentVersion()) }
+            if (res.status != UpdateStatus.FAILED) {
+                lastAutoUpdateCheckMs = now
+                updateInfo = res.info?.takeIf { it.version != SettingsStore.dismissedUpdateVersion(activity) }
+            }
         }
         // 失敗メッセージは再表示時にリセットして再試行可能に
         updateMsg = null
@@ -451,7 +451,7 @@ fun EtherealApp(
                 } else {
                     Favorites.setFavorite(activity, key, true)
                     FolderStore.removeKeyFromAll(activity, "home", key)
-                    HomeLayoutStore.clearBoth(activity, "app:$key")
+                    HomeLayoutStore.clear(activity, "app:$key", landscape)
                     homeDropSerial += 1
                     homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
                     favTick++
@@ -460,7 +460,7 @@ fun EtherealApp(
             },
             onFolderDragToHome = { folder, pos ->
                 FolderStore.setDrawerFolderOnHome(activity, folder.id, true)
-                HomeLayoutStore.clearBoth(activity, "dfolder:${folder.id}")
+                HomeLayoutStore.clear(activity, "dfolder:${folder.id}", landscape)
                 homeDropSerial += 1
                 homeDrop = HomeDropRequest("dfolder:${folder.id}", pos, homeDropSerial)
                 folderTick++
