@@ -155,7 +155,7 @@ internal fun HomeGridPendingWidgetLayer(
                             )
                             .pointerInput(pendId, unitWpx, unitHpx, subgridStep, density, landscape, metrics) {
                                 var startRect: WidgetGrid? = null
-                                var startRootPt = Offset.Zero
+                                var startRootPt: Offset? = null
                                 var scroll0 = 0
                                 var hscroll0 = 0
                                 var accX = 0f
@@ -167,7 +167,6 @@ internal fun HomeGridPendingWidgetLayer(
                                         if (st != null) {
                                             startRect = st
                                             startRootPt = pendingCoords?.takeIf { it.isAttached }?.localToRoot(off)
-                                                ?: Offset.Zero
                                             scroll0 = scrollState.value
                                             hscroll0 = hScroll.value
                                             accX = 0f
@@ -183,9 +182,10 @@ internal fun HomeGridPendingWidgetLayer(
                                         val st = startRect ?: return@detectDragGesturesAfterLongPress
                                         change.consume()
                                         val rc = pendingCoords?.takeIf { it.isAttached }?.localToRoot(change.position)
-                                        if (rc != null) {
-                                            accX = rc.x - startRootPt.x
-                                            accY = rc.y - startRootPt.y
+                                        val sr = startRootPt
+                                        if (rc != null && sr != null) {
+                                            accX = rc.x - sr.x
+                                            accY = rc.y - sr.y
                                             val overNow = overTrash(rc.x, rc.y)
                                             if (overNow && !dragOverTrash) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             dragOverTrash = overNow

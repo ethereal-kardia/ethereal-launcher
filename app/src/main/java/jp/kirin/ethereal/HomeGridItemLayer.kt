@@ -234,10 +234,14 @@ internal fun HomeGridItemLayer(
                             )
                             var lastFingerX = startRootX
                             var lastFingerY = startRootY
+                            var released = false
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!c.pressed) break
+                                if (!c.pressed) {
+                                    released = true
+                                    break
+                                }
                                 c.consume()
                                 // 画面端にアイコンを運ぶと次のページへ自動スクロール（Nova風）
                                 val fp = cellCoords[itemKey]?.takeIf { it.isAttached }?.localToRoot(c.position)
@@ -314,22 +318,27 @@ internal fun HomeGridItemLayer(
                                     }
                                 }
                                 val scrollDeltaY = (scrollState.value - startScrollY).toFloat()
-                                val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
+                                val safeCellW = cellWpx.coerceAtLeast(1f)
+                                val safeCellH = cellHpx.coerceAtLeast(1f)
+                                val rawCol = startPos.first + (accX / safeCellW).roundToInt() + pageShift * columns
                                 val nc = rawCol.coerceIn(0, (columns * pageCountState.value - 1).coerceAtLeast(0))
                                 val maxRowIdx = if (vPagesNow > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage * vPagesNow - 1 else Int.MAX_VALUE
-                                val nr = (startPos.second + ((accY + scrollDeltaY) / cellHpx).roundToInt()).coerceIn(0, maxRowIdx)
-                                if (abs(accX) > cellWpx * 0.25f || abs(accY + scrollDeltaY) > cellHpx * 0.25f) moved = true
+                                val nr = (startPos.second + ((accY + scrollDeltaY) / safeCellH).roundToInt()).coerceIn(0, maxRowIdx)
+                                if (abs(accX) > safeCellW * 0.25f || abs(accY + scrollDeltaY) > safeCellH * 0.25f) moved = true
                                 if (nc != startPos.first || nr != startPos.second) moved = true
                                 // グリッドにスナップさせず指に自由に追従（横/縦ページを跨いだ分はオフセットで補正）
                                 dragFree[itemKey] = Offset(accX + pageShift * pageWpx, accY + scrollDeltaY)
                             }
+                            if (!released) return@awaitEachGesture
                             val finalScrollDeltaY = (scrollState.value - startScrollY).toFloat()
                             val cur = run {
-                                val rawCol = startPos.first + (accX / cellWpx).roundToInt() + pageShift * columns
+                                val safeCellW = cellWpx.coerceAtLeast(1f)
+                                val safeCellH = cellHpx.coerceAtLeast(1f)
+                                val rawCol = startPos.first + (accX / safeCellW).roundToInt() + pageShift * columns
                                 val c0 = rawCol.coerceIn(0, (columns * pageCountState.value - 1).coerceAtLeast(0))
                                 val vPagesEnd = vPageCountState.value
                                 val maxRowEnd = if (vPagesEnd > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage * vPagesEnd - 1 else Int.MAX_VALUE
-                                val r0 = (startPos.second + ((accY + finalScrollDeltaY) / cellHpx).roundToInt()).coerceIn(0, maxRowEnd)
+                                val r0 = (startPos.second + ((accY + finalScrollDeltaY) / safeCellH).roundToInt()).coerceIn(0, maxRowEnd)
                                 c0 to r0
                             }
                             dragFree.remove(itemKey)
