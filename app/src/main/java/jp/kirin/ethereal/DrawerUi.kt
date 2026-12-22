@@ -226,7 +226,7 @@ fun DrawerContent(
                 keyboardActions = KeyboardActions(onSearch = {
                     // 検索キーで先頭候補をそのまま起動（空クエリ時の誤起動を防止）
                     if (!editMode && tokens.isNotEmpty()) {
-                        filtered.firstOrNull()?.let { AppRepository.launch(ctx, it, sourceView = hostView); onClose() }
+                        filtered.firstOrNull { !AppRepository.isDrawerAction(it) }?.let { AppRepository.launch(ctx, it, sourceView = hostView); onClose() }
                     }
                 }),
                 modifier = Modifier.weight(1f).focusRequester(focusRequester)
@@ -341,6 +341,7 @@ fun DrawerContent(
                 if (indexGroups.isNotEmpty() && !editMode) {
                     var activeIndexChar by remember { mutableStateOf<String?>(null) }
                     var indexBarHeight by remember { mutableIntStateOf(1) }
+                    androidx.compose.runtime.DisposableEffect(indexGroups) { onDispose { activeIndexChar = null } }
                     Column(
                         Modifier.align(Alignment.CenterEnd).padding(end = 2.dp)
                             .background(Color(0x99000000), RoundedCornerShape(8.dp))

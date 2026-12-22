@@ -398,6 +398,8 @@ fun AppDialog(
                                 sc.label,
                                 color = Color.White,
                                 fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(start = if (bmp != null) 12.dp else 0.dp)
                             )
                         }
@@ -413,9 +415,12 @@ fun AppDialog(
                 AppDialogRow(Icons.Default.Dock, if (inDock) "ドックから外す" else "ドックに追加", accent) { onToggleDock(); onDismiss() }
                 AppDialogRow(Icons.AutoMirrored.Filled.DriveFileMove, "${scopeLabel}のフォルダへ移動", accent) { onMoveFolder(); onDismiss() }
                 if (!isVirtual) {
+                    val isSelf = app.component.packageName == ctx.packageName
                     AppDialogRow(Icons.Default.Info, "アプリ情報", accent) { AppRepository.openAppInfo(ctx, app); onDismiss() }
-                    AppDialogRow(Icons.Default.VisibilityOff, "非表示にする", accent) { onHide(); onDismiss() }
-                    AppDialogRow(Icons.Default.Delete, "アンインストール", Color(0xFFE57373)) { AppRepository.uninstall(ctx, app); onDismiss() }
+                    if (!isSelf) {
+                        AppDialogRow(Icons.Default.VisibilityOff, "非表示にする", accent) { onHide(); onDismiss() }
+                        AppDialogRow(Icons.Default.Delete, "アンインストール", Color(0xFFE57373)) { AppRepository.uninstall(ctx, app); onDismiss() }
+                    }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(end = 12.dp)) {
                     Text("閉じる", color = Color.White.copy(alpha = 0.7f))
