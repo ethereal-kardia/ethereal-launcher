@@ -104,9 +104,9 @@ class LauncherSettingsState(
         systemBarStyle = SettingsStore.systemBarStyle(ctx)
     }
 
-    fun updateColumns(v: Int) { columns = v; SettingsStore.setGridColumns(ctx, v, landscape) }
-    fun updateGridRows(v: Int) { gridRows = v; SettingsStore.setGridRows(ctx, v, landscape) }
-    fun updateDrawerColumns(v: Int) { drawerColumns = v; SettingsStore.setDrawerColumns(ctx, v, landscape) }
+    fun updateColumns(v: Int) { val c = v.coerceIn(SettingsStore.MIN_COLUMNS, SettingsStore.MAX_COLUMNS); columns = c; SettingsStore.setGridColumns(ctx, c, landscape) }
+    fun updateGridRows(v: Int) { val c = v.coerceIn(SettingsStore.MIN_ROWS, SettingsStore.MAX_ROWS); gridRows = c; SettingsStore.setGridRows(ctx, c, landscape) }
+    fun updateDrawerColumns(v: Int) { val c = v.coerceIn(SettingsStore.MIN_COLUMNS, SettingsStore.MAX_COLUMNS); drawerColumns = c; SettingsStore.setDrawerColumns(ctx, c, landscape) }
     fun updateClockVisible(v: Boolean) { clockVisible = v; SettingsStore.setClockVisible(ctx, v, landscape) }
     fun updateDoubleTapLock(v: Boolean) { doubleTapLock = v; SettingsStore.setDoubleTapLock(ctx, v) }
     fun updateNavBarVisible(v: Boolean) { navBarVisible = v; SettingsStore.setNavBarVisible(ctx, v) }
@@ -115,16 +115,17 @@ class LauncherSettingsState(
     fun updateDrawerRecent(v: Boolean) { drawerRecent = v; SettingsStore.setDrawerRecentVisible(ctx, v) }
     fun updateHomeLabelsVisible(v: Boolean) { homeLabelsVisible = v; SettingsStore.setHomeLabelsVisible(ctx, v, landscape) }
     fun updateDrawerLabelsVisible(v: Boolean) { drawerLabelsVisible = v; SettingsStore.setDrawerLabelsVisible(ctx, v) }
-    fun updateIconScale(v: Int) { iconScale = v; SettingsStore.setIconScale(ctx, v, landscape) }
+    fun updateIconScale(v: Int) { val c = v.coerceIn(SettingsStore.MIN_ICON_SCALE, SettingsStore.MAX_ICON_SCALE); iconScale = c; SettingsStore.setIconScale(ctx, c, landscape) }
     fun updateWidgetPadding(v: Int) { widgetPadding = v; SettingsStore.setWidgetPadding(ctx, v, landscape) }
     fun updateSubgridStep(v: Int) { subgridStep = v; SettingsStore.setSubgridStep(ctx, v, landscape) }
     fun updateSearchVisible(v: Boolean) { searchVisible = v; SettingsStore.setSearchVisible(ctx, v, landscape) }
-    fun updateHomePages(v: Int) { homePages = v; SettingsStore.setHomePages(ctx, v, landscape) }
-    fun updateHomeVerticalPages(v: Int) { homeVerticalPages = v; SettingsStore.setHomeVerticalPages(ctx, v, landscape) }
+    fun updateHomePages(v: Int) { val c = v.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES); homePages = c; SettingsStore.setHomePages(ctx, c, landscape) }
+    fun updateHomeVerticalPages(v: Int) { val c = v.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES); homeVerticalPages = c; SettingsStore.setHomeVerticalPages(ctx, c, landscape) }
 
     fun updateDockRows(v: Int) {
-        dockRows = v
-        SettingsStore.setDockRows(ctx, v, landscape)
+        val c = v.coerceIn(SettingsStore.MIN_DOCK_ROWS, SettingsStore.MAX_DOCK_ROWS)
+        dockRows = c
+        SettingsStore.setDockRows(ctx, c, landscape)
         // 段数を変えたら太さは自動に戻す
         dockThickness = 0
         SettingsStore.setDockThickness(ctx, 0, landscape)

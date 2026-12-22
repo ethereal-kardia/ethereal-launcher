@@ -12,6 +12,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -186,66 +187,75 @@ fun HomeContent(
                     var startDist = 0f
                     var pinching = false
                     var triggered = false
+                    var restoreLaunched = false
                     var twoStartMid: Offset? = null
                     var lastMid = Offset.Zero
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val pts = event.changes.filter { it.pressed }
-                        if (pts.isEmpty()) break
-                        if (pts.size == 2) {
-                            // 2本指の間は子（アイコン等）にイベントを渡さない（長押し誤爆防止）
-                            event.changes.forEach { it.consume() }
-                            val a = pts[0].position
-                            val b = pts[1].position
-                            val mid = (a + b) / 2f
-                            if (twoStartMid == null) twoStartMid = mid
-                            lastMid = mid
-                            val dist = (a - b).getDistance().coerceAtLeast(1f)
-                            if (startDist == 0f) startDist = dist
-                            val ratio = dist / startDist
-                            // 2本指が広がる向きは無視
-                            if (!pinching && ratio < 0.94f) pinching = true
-                            if (pinching) {
-                                pinchZoom = ratio.coerceIn(0.84f, 1f)
-                                if (homeBoxSize.width > 0 && homeBoxSize.height > 0) {
-                                    val mid = (a + b) / 2f
-                                    pinchOrigin = TransformOrigin(
-                                        (mid.x / homeBoxSize.width).coerceIn(0f, 1f),
-                                        (mid.y / homeBoxSize.height).coerceIn(0f, 1f)
-                                    )
-                                }
-                                if (!triggered && ratio < 0.87f) {
-                                    triggered = true
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                }
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val pts = event.changes.filter { it.pressed }
+                            if (pts.isEmpty()) break
+                            if (pts.size == 2) {
+                                // 2本指の間は子（アイコン等）にイベントを渡さない（長押し誤爆防止）
                                 event.changes.forEach { it.consume() }
+                                val a = pts[0].position
+                                val b = pts[1].position
+                                val mid = (a + b) / 2f
+                                if (twoStartMid == null) twoStartMid = mid
+                                lastMid = mid
+                                val dist = (a - b).getDistance().coerceAtLeast(1f)
+                                if (startDist == 0f) startDist = dist
+                                val ratio = dist / startDist
+                                // 2本指が広がる向きは無視
+                                if (!pinching && ratio < 0.94f) pinching = true
+                                if (pinching) {
+                                    pinchZoom = ratio.coerceIn(0.84f, 1f)
+                                    if (homeBoxSize.width > 0 && homeBoxSize.height > 0) {
+                                        val midPt = (a + b) / 2f
+                                        pinchOrigin = TransformOrigin(
+                                            (midPt.x / homeBoxSize.width).coerceIn(0f, 1f),
+                                            (midPt.y / homeBoxSize.height).coerceIn(0f, 1f)
+                                        )
+                                    }
+                                    if (!triggered && ratio < 0.87f) {
+                                        triggered = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                    event.changes.forEach { it.consume() }
+                                }
+                            } else if (pts.size > 2 && pinching) {
+                                break
                             }
-                        } else if (pts.size > 2 && pinching) {
-                            break
                         }
-                    }
-                    if (pinching) {
-                        val from = pinchZoom
-                        val fire = triggered
-                        pinchScope.launch {
-                            animate(
-                                initialValue = from,
-                                targetValue = 1f,
-                                animationSpec = tween(140, easing = FastOutSlowInEasing)
-                            ) { v, _ -> pinchZoom = v }
+                        if (pinching) {
+                            val from = pinchZoom
+                            val fire = triggered
+                            restoreLaunched = true
+                            pinchScope.launch {
+                                animate(
+                                    initialValue = from,
+                                    targetValue = 1f,
+                                    animationSpec = tween(140, easing = FastOutSlowInEasing)
+                                ) { v, _ -> pinchZoom = v }
+                                pinchZoom = 1f
+                                pinchOrigin = TransformOrigin.Center
+                                if (fire) onPinchCb()
+                            }
+                        } else {
+                            // ピンチでない2本指は上下スワイプでジェスチャ（Nova風: 下=通知シェード / 上=ドロワー）
+                            val sm = twoStartMid
+                            if (sm != null) {
+                                val dx = lastMid.x - sm.x
+                                val dy = lastMid.y - sm.y
+                                if (kotlin.math.abs(dy) > kotlin.math.abs(dx) && kotlin.math.abs(dy) > 90f) {
+                                    if (dy > 0) expandNotificationPanel(ctx) else swipeOpenCb()
+                                }
+                            }
+                        }
+                    } finally {
+                        if (pinching && !restoreLaunched) {
                             pinchZoom = 1f
                             pinchOrigin = TransformOrigin.Center
-                            if (fire) onPinchCb()
-                        }
-                    } else {
-                        // ピンチでない2本指は上下スワイプでジェスチャ（Nova風: 下=通知シェード / 上=ドロワー）
-                        val sm = twoStartMid
-                        if (sm != null) {
-                            val dx = lastMid.x - sm.x
-                            val dy = lastMid.y - sm.y
-                            if (kotlin.math.abs(dy) > kotlin.math.abs(dx) && kotlin.math.abs(dy) > 90f) {
-                                if (dy > 0) expandNotificationPanel(ctx) else swipeOpenCb()
-                            }
                         }
                     }
                 }
@@ -436,7 +446,11 @@ fun HomeContent(
             .padding(8.dp)
     )
     if (navBarVisible) {
-        val darkNavIcons = SettingsStore.sanitizeSystemBarStyle(systemBarStyle) == SettingsStore.SYSTEM_BAR_DARK_ICONS
+        val darkNavIcons = when (SettingsStore.sanitizeSystemBarStyle(systemBarStyle)) {
+            SettingsStore.SYSTEM_BAR_DARK_ICONS -> true
+            SettingsStore.SYSTEM_BAR_AUTO -> !isSystemInDarkTheme()
+            else -> false
+        }
         HomeNavigationBar(
             ctx = ctx,
             barHeight = navBarHeightDp,
