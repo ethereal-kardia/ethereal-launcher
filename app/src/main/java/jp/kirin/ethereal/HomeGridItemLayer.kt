@@ -100,6 +100,7 @@ internal fun HomeGridItemLayer(
 
     val rootOriginState = rememberUpdatedState(rootOrigin)
     val rootSizeState = rememberUpdatedState(rootSize)
+    val dockBoundsState = rememberUpdatedState(dockBounds)
     val overTrashState = rememberUpdatedState(overTrash)
     val getDragOverTrashState = rememberUpdatedState(getDragOverTrash)
     val onDragOverTrashChangeState = rememberUpdatedState(onDragOverTrashChange)
@@ -184,7 +185,7 @@ internal fun HomeGridItemLayer(
                     if (dragPositions.containsKey(itemKey)) Color.White.copy(alpha = 0.18f) else Color.Transparent,
                     RoundedCornerShape(12.dp)
                 )
-                .pointerInput(itemKey, cellWpx, cellHpx, landscape, columns, dockBounds) {
+                .pointerInput(itemKey, landscape, metrics) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         onPressedKeyChangeState.value(itemKey)
@@ -197,7 +198,7 @@ internal fun HomeGridItemLayer(
                             if (!stillPressed) onTap()
                         } else {
                             val startPos = dragPositions[itemKey] ?: latestItemPositions[itemKey]
-                            if (startPos == null) return@awaitEachGesture
+                            if (startPos == null || cellWpx <= 0f || cellHpx <= 0f) return@awaitEachGesture
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                             onDragOverTrashChangeState.value(false)
                             dragPositions[itemKey] = startPos
@@ -252,7 +253,7 @@ internal fun HomeGridItemLayer(
                                 onDragOverTrashChangeState.value(overNow)
                                 val curItemNow = itemState.value
                                 // ドックの上に来たらドックへ追加できる（アイコンだけ・Nova風）
-                                val dockHit = !overNow && curItemNow is GridItem.AppItem && dockBounds?.contains(Offset(fingerX, fingerY)) == true
+                                val dockHit = !overNow && curItemNow is GridItem.AppItem && dockBoundsState.value?.contains(Offset(fingerX, fingerY)) == true
                                 if (dockHit != overDockNow) {
                                     if (dockHit) hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onDockHoverState.value(dockHit)
@@ -369,12 +370,16 @@ internal fun HomeGridItemLayer(
                                 if (!isBusy(cur)) {
                                     HomeLayoutStore.setPosition(ctx, itemKey, cur.first, cur.second, landscape)
                                 } else {
-                                    // 重なったら同じページ内の一番近い空きマスへ（置けないで戻るのを減らす・Nova風）
+                                    // 重なったら同じページ内の一番近い空きマスへ（縦複数ページ時は総行数の範囲内に制限）
                                     val pageStart = (cur.first / columns) * columns
+                                    val vPagesEnd = vPageCountState.value
+                                    val maxSearchRow = if (vPagesEnd > 1 && metrics.rowsPerVPage > 0) {
+                                        (metrics.rowsPerVPage * vPagesEnd - 1).coerceAtLeast(0)
+                                    } else 39
                                     var bestC = -1
                                     var bestR = -1
                                     var bestD = Int.MAX_VALUE
-                                    for (r in 0 until 40) {
+                                    for (r in 0..maxSearchRow) {
                                         for (c in pageStart until pageStart + columns) {
                                             if (!isBusy(c to r)) {
                                                 val d = kotlin.math.abs(c - cur.first) + kotlin.math.abs(r - cur.second)
