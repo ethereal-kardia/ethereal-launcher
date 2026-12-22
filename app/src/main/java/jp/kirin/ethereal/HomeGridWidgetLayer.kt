@@ -359,6 +359,7 @@ internal fun HomeGridWidgetLayer(
                                         shieldStartRects.remove(id)
                                         wState.scheduleWidgetDelete(id, latestRects[id], widgetManager)
                                         onWidgetsChanged()
+                                        lastCand = null; start = null
                                         return
                                     }
                                     val st = start
@@ -383,7 +384,7 @@ internal fun HomeGridWidgetLayer(
                                         widgetManager.setGridRect(id, cur, landscape)
                                         pendingGridUndo = GridUndo(listOf(id to st), "移動")
                                     }
-                                    lastCand = null
+                                    lastCand = null; start = null
                                 }
                                 fun onCancel() {
                                     draggingWidget = null
@@ -394,6 +395,7 @@ internal fun HomeGridWidgetLayer(
                                     dragConflictPartner = null
                                     val st = start
                                     if (st != null) dragRects[id] = st
+                                    lastCand = null; start = null
                                 }
                                 // タップ（スロップ未満で離す）＝編集モード終了、動けばそのまま移動ドラッグ
                                 awaitEachGesture {
@@ -413,11 +415,10 @@ internal fun HomeGridWidgetLayer(
                                             while (true) {
                                                 val ev = awaitPointerEvent()
                                                 val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                if (!c.pressed) { onMove(c); break }
+                                                if (!c.pressed) { onMove(c); clean = true; break }
                                                 c.consume()
                                                 onMove(c)
                                             }
-                                            clean = true
                                         } finally {
                                             if (clean) onEnd() else onCancel()
                                         }
