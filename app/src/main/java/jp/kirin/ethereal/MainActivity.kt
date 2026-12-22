@@ -70,7 +70,8 @@ class MainActivity : ComponentActivity() {
                 widgetConfigureResult = widgetConfigureResultState,
                 shortcutTick = shortcutTickState,
                 onReloadApps = {
-                    lifecycleScope.launch {
+                    resumeLoadJob?.cancel()
+                    resumeLoadJob = lifecycleScope.launch {
                         appsState.value = withContext(Dispatchers.IO) { AppRepository.load(this@MainActivity) }
                     }
                 }

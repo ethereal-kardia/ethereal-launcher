@@ -166,6 +166,7 @@ internal fun HomeGridEffects(
     LaunchedEffect(pendingNewWidget) {
         val pid = pendingNewWidget
         pendingConflict = null
+        pendingCand = null
         pendingDrag = false
         pendingFree = Offset.Zero
         dragOverTrash = false
@@ -262,18 +263,21 @@ internal fun HomeGridEffects(
             rowsPerVPage = metrics.rowsPerVPage
         )
     }
-    // オーバービューでページをタップされたらそのページへスライド
+    // オーバービューでページをタップされたらそのページへスライド（ページ追加直後は上の pageCount 監視へ委ねる）
     LaunchedEffect(HomeOverviewBus.jumpRequest) {
+        if (pageCount > prevPageCount) return@LaunchedEffect
         val pg = HomeOverviewBus.jumpRequest ?: return@LaunchedEffect
         HomeOverviewBus.jumpRequest = null
+        val clamped = pg.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         if (pageWpx > 0f) dotScope.launch {
-            hScroll.animateScrollTo((pg * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue))
+            hScroll.animateScrollTo((clamped * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue))
         }
     }
     LaunchedEffect(HomeOverviewBus.verticalJumpRequest) {
         val vp = HomeOverviewBus.verticalJumpRequest ?: return@LaunchedEffect
         HomeOverviewBus.verticalJumpRequest = null
-        val target = if (vp <= 0) 0 else (vp * viewportHpx).roundToInt().coerceIn(0, scrollState.maxValue)
+        val clampedVp = vp.coerceIn(0, (vPageCount - 1).coerceAtLeast(0))
+        val target = if (clampedVp <= 0) 0 else (clampedVp * viewportHpx).roundToInt().coerceIn(0, scrollState.maxValue)
         dotScope.launch { scrollState.animateScrollTo(target) }
     }
     // 新しく追加されたウィジェットまで自動スクロールして見えるようにする
