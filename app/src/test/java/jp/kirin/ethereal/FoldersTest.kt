@@ -15,6 +15,9 @@ class FoldersTest {
         assertEquals(1001L, created.id)
         assertEquals("フォルダ", created.name)
         assertEquals(listOf("a", "b"), created.keys)
+
+        val (_, trimmed) = FolderStore.applyCreate(updated, "  仕事  ", listOf("c"), nowMs = 2000L)
+        assertEquals("仕事", trimmed.name)
     }
 
     @Test

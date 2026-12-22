@@ -66,9 +66,9 @@ internal fun WidgetPickerDialog(
     val q = pickerQuery.trim()
     val qt = SearchUtil.tokens(q)
     val loadedGroups = groups
-    val filtered = if (loadedGroups == null) emptyList() else if (q.isEmpty()) loadedGroups else loadedGroups.mapNotNull { (pkg, appLabel, list) ->
+    val filtered = if (loadedGroups == null) emptyList() else if (qt.isEmpty()) loadedGroups else loadedGroups.mapNotNull { (pkg, appLabel, list) ->
         val l2 = list.filter { (_, wLabel) ->
-            SearchUtil.matches(appLabel, qt) || SearchUtil.matches(wLabel, qt)
+            SearchUtil.matches("$appLabel $wLabel", qt)
         }
         if (l2.isEmpty()) null else Triple(pkg, appLabel, l2)
     }
@@ -95,7 +95,7 @@ internal fun WidgetPickerDialog(
             )
         } else if (filtered.isEmpty()) {
             Text(
-                if (q.isEmpty()) "ウィジェットが見つからなかった" else "「$q」に一致するウィジェットはない",
+                if (qt.isEmpty()) "ウィジェットが見つからなかった" else "「$q」に一致するウィジェットはない",
                 color = DDim,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(vertical = 12.dp)

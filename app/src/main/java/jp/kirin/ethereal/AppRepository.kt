@@ -153,6 +153,7 @@ object AppRepository {
     }
 
     /** 前回の結果。onResume ごとにアイコンを再デコード＆全リスト再コンポーズしないよう使い回す */
+    @Volatile
     private var cached: List<AppEntry> = emptyList()
 
     /** 全UI（ホーム/ドロワー/ドック/ダイアログ）で共有するアイコン Bitmap キャッシュ */
@@ -160,9 +161,10 @@ object AppRepository {
 
     /** 共有キャッシュ経由で ImageBitmap を取得（重複 toBitmap() を根絶） */
     fun iconBitmap(entry: AppEntry, sizePx: Int = 128): ImageBitmap {
-        val key = "${entry.component.flattenToString()}_$sizePx"
+        val safeSize = sizePx.coerceAtLeast(1)
+        val key = "${entry.component.flattenToString()}_$safeSize"
         bitmapCache.get(key)?.let { return it }
-        val bmp = entry.icon.toBitmap(sizePx, sizePx).asImageBitmap()
+        val bmp = entry.icon.toBitmap(safeSize, safeSize).asImageBitmap()
         bitmapCache.put(key, bmp)
         return bmp
     }
@@ -235,7 +237,6 @@ object AppRepository {
             expandQuickSettingsPanel(context)
             return
         }
-        RecentStore.record(context, entry.component.flattenToString())
         val intent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(entry.component)
@@ -270,6 +271,7 @@ object AppRepository {
         }
         try {
             context.startActivity(intent, options)
+            RecentStore.record(context, entry.component.flattenToString())
         } catch (e: Exception) {
             android.widget.Toast.makeText(context, "アプリを開けませんでした", android.widget.Toast.LENGTH_SHORT).show()
         }

@@ -87,7 +87,7 @@ object FolderStore {
         // 同じアプリが別フォルダにも入らないよう除去し、空になった他フォルダも自動掃除
         val stripped = cur.map { it.copy(keys = it.keys.filter { k -> k !in cleanKeys }) }
             .filter { it.keys.isNotEmpty() }
-        val folder = AppFolder(nextId, name.ifBlank { "フォルダ" }, cleanKeys)
+        val folder = AppFolder(nextId, name.trim().ifBlank { "フォルダ" }, cleanKeys)
         return (stripped + folder) to folder
     }
 
@@ -117,7 +117,7 @@ object FolderStore {
     }
 
     fun rename(ctx: Context, scope: String, id: Long, name: String) {
-        save(ctx, scope, list(ctx, scope).map { if (it.id == id) it.copy(name = name.ifBlank { it.name }) else it })
+        save(ctx, scope, list(ctx, scope).map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }) else it })
     }
 
     fun delete(ctx: Context, scope: String, id: Long) {
