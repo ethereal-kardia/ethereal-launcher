@@ -182,7 +182,9 @@ internal fun HomeGridPendingWidgetLayer(
                                         if (rc != null) {
                                             accX = rc.x - startRootPt.x
                                             accY = rc.y - startRootPt.y
-                                            dragOverTrash = overTrash(rc.x, rc.y)
+                                            val overNow = overTrash(rc.x, rc.y)
+                                            if (overNow && !dragOverTrash) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            dragOverTrash = overNow
                                             // 画面端でホームを自動スクロール（3系統共通ヘルパー）
                                             val rOrigin = getRootOrigin()
                                             autoScrollOnEdge(

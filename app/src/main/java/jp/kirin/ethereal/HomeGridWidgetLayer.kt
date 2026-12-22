@@ -308,11 +308,15 @@ internal fun HomeGridWidgetLayer(
                                         accY += drag.y
                                     }
                                     // 画面端に近づいたら縦・横ページを自動スクロール（3系統共通ヘルパー）
-                                    val vpY = ((latestRects[id]?.row ?: st.row) * unitHpx) + startOff.y + accY - scrollState.value
-                                    dragOverTrash = if (rc != null) overTrash(rc.x, rc.y)
+                                    val rOrigin = getRootOrigin()
+                                    val vpY = rc?.let { it.y - rOrigin.y }
+                                        ?: (((latestRects[id]?.row ?: st.row) * unitHpx) + startOff.y + accY - scrollState.value)
+                                    val overNow = if (rc != null) overTrash(rc.x, rc.y)
                                         else overTrash(startRoot.x + startOff.x + accX, startRoot.y + startOff.y + accY)
+                                    if (overNow && !dragOverTrash) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    dragOverTrash = overNow
                                     autoScrollOnEdge(
-                                        vx = rc?.let { it.x - getRootOrigin().x },
+                                        vx = rc?.let { it.x - rOrigin.x },
                                         vy = vpY,
                                         pageWpx = pageWpx,
                                         viewportHpx = viewportHpx,
