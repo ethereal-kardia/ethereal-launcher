@@ -72,7 +72,7 @@ private fun HiddenAppRow(
             overflow = TextOverflow.Ellipsis,
             fontSize = 14.sp,
             modifier = Modifier.weight(1f).padding(start = 8.dp)
-                .then(if (!selecting && !isDisabled) Modifier.clickable { onToggleHidden(!hidden) } else Modifier)
+                .then(if (!selecting && !isDisabled && manageable) Modifier.clickable { onToggleHidden(!hidden) } else Modifier)
         )
         if (isDisabled) {
             Text("無効", fontSize = 10.sp, color = DDanger, modifier = Modifier.padding(end = 4.dp))
@@ -91,7 +91,7 @@ private fun HiddenAppRow(
                     modifier = Modifier.height(30.dp)
                 ) { Text("アンインストール", color = DDanger, fontSize = 11.sp, maxLines = 1) }
             }
-            if (!isDisabled) {
+            if (!isDisabled && manageable) {
                 Checkbox(checked = hidden, onCheckedChange = onToggleHidden, colors = DarkCheckboxColors)
             }
         }
@@ -270,10 +270,10 @@ fun HiddenAppsDialog(
                     Text("終了", color = DAccent, fontSize = 12.sp)
                 }
             } else {
-                TextButton(onClick = { selecting = true; selected = emptySet() }) {
-                    Text("選択", color = DAccent, fontSize = 12.sp)
+                TextButton(enabled = !busy, onClick = { selecting = true; selected = emptySet() }) {
+                    Text("選択", color = if (busy) DDim else DAccent, fontSize = 12.sp)
                 }
-                TextButton(onClick = onShowAll) { Text("すべて戻す", color = DAccent, fontSize = 12.sp) }
+                TextButton(enabled = !busy, onClick = onShowAll) { Text("すべて戻す", color = if (busy) DDim else DAccent, fontSize = 12.sp) }
             }
         }
         if (selecting) {

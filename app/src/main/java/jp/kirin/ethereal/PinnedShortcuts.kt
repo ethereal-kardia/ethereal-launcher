@@ -123,6 +123,7 @@ object PinnedShortcutStore {
     }
 
     fun add(ctx: Context, item: PinnedShortcut) {
+        if (item.packageName.isBlank() || item.shortcutId.isBlank()) return
         val cur = list(ctx).filterNot { it.key == item.key }
         save(ctx, cur + item)
         val dismissed = dismissedKeys(ctx)
