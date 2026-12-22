@@ -396,4 +396,18 @@ class HomeGridMathTest {
         val across = vm.computeWidgetDragCandidate(WidgetGrid(0, 0, 4, 8), 0f, 20f * vm.unitHpx, 16)
         assertEquals(across.row / 24, (across.row + across.spanY - 1) / 24)
     }
+
+    @Test
+    fun clampResizeToNeighbors_respectsPageAndVerticalPageBounds() {
+        val start = WidgetGrid(col = 0, row = 0, spanX = 4, spanY = 4)
+        val neighborRight = WidgetGrid(col = 8, row = 0, spanX = 4, spanY = 4)
+        val wantedRight = WidgetGrid(col = 0, row = 0, spanX = 12, spanY = 4)
+        val clampedH = clampResizeToNeighbors(start, wantedRight, dirH = 1, dirV = 0, others = listOf(neighborRight), maxColUnits = 16, maxRowsUnits = 24)
+        assertEquals(WidgetGrid(col = 0, row = 0, spanX = 8, spanY = 4), clampedH)
+
+        val neighborBelow = WidgetGrid(col = 0, row = 12, spanX = 4, spanY = 4)
+        val wantedDown = WidgetGrid(col = 0, row = 0, spanX = 4, spanY = 20)
+        val clampedV = clampResizeToNeighbors(start, wantedDown, dirH = 0, dirV = 1, others = listOf(neighborBelow), maxColUnits = 16, maxRowsUnits = 24)
+        assertEquals(WidgetGrid(col = 0, row = 0, spanX = 4, spanY = 12), clampedV)
+    }
 }

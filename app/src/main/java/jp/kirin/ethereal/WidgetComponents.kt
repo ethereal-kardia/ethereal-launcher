@@ -159,13 +159,18 @@ internal fun BoxScope.WidgetResizeHandle(
                     onDragEnd = {
                         latestOnConflict(false, null)
                         latestOnEnd()
+                        val st = start
+                        start = null
+                        startRoot = null
                         val cur = dragRects[id]
-                        if (cur != null && cur != start) latestOnCommit(start, cur)
+                        if (cur != null && cur != st) latestOnCommit(st, cur)
                     },
                     onDragCancel = {
                         latestOnConflict(false, null)
                         latestOnEnd()
                         start?.let { dragRects[id] = it }
+                        start = null
+                        startRoot = null
                     }
                 )
             }
@@ -317,7 +322,10 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // 2本指以上のピンチ/ジェスチャー中は長押しを発火させず、親へジェスチャを解放する
                 disarm()
-                if (!fired && gestureMode == 0) {
+                if (suppressed) {
+                    suppressedMoved = true
+                } else if (!fired && gestureMode == 0) {
+                    gestureMode = 1
                     cancelChild(ev)
                     onTouchActive?.invoke(false)
                     parent?.requestDisallowInterceptTouchEvent(false)
@@ -419,6 +427,10 @@ internal class WidgetTouchShield(context: Context) : FrameLayout(context) {
     override fun onDetachedFromWindow() {
         disarm()
         recycleVelocityTracker()
+        gestureMode = 0
+        fired = false
+        suppressed = false
+        suppressedMoved = false
         onTouchActive?.invoke(false)
         super.onDetachedFromWindow()
     }
