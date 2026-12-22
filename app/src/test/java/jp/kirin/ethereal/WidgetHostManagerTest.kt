@@ -18,6 +18,19 @@ class WidgetHostManagerTest {
         assertEquals(WidgetGrid(4, 8, 8, 4), parseWidgetGrid("1,2,2,1"))
         assertNull(parseWidgetGrid(null))
         assertNull(parseWidgetGrid("bad,data"))
+        assertNull(parseWidgetGrid("u,-1,0,4,4"))
+        assertNull(parseWidgetGrid("u,0,0,0,4"))
+        assertNull(parseWidgetGrid("0,0,2,0"))
+    }
+
+    @Test
+    fun resolveWidgetMinSizeDp_fallsBackToTargetCellAndGuardsZeroDensity() {
+        // minWidth/minHeight が 0 でも API31+ の targetCell 指定からサイズを算出
+        assertEquals(280 to 140, resolveWidgetMinSizeDp(0, 0, targetCellWidth = 4, targetCellHeight = 2, density = 2f))
+        // 通常 px 指定は density で割って dp 化、40dp 未満は 40dp へ丸め
+        assertEquals(150 to 40, resolveWidgetMinSizeDp(300, 20, targetCellWidth = 0, targetCellHeight = 0, density = 2f))
+        // density <= 0 でもクラッシュせず 1f 扱いで安全に算出
+        assertEquals(100 to 100, resolveWidgetMinSizeDp(0, 0, targetCellWidth = 0, targetCellHeight = 0, density = 0f))
     }
 
     @Test

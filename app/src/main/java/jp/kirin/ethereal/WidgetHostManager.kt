@@ -314,7 +314,9 @@ class WidgetHostManager(private val context: Context) {
     fun infoMinSizeDp(id: Int): Pair<Int, Int> {
         val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return Pair(100, 100)
         val d = context.resources.displayMetrics.density
-        return Pair((info.minWidth / d).toInt(), (info.minHeight / d).toInt())
+        val tcW = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) info.targetCellWidth else 0
+        val tcH = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) info.targetCellHeight else 0
+        return resolveWidgetMinSizeDp(info.minWidth, info.minHeight, tcW, tcH, d)
     }
 
     /** レイアウト上の実サイズをウィジェットへ通知（API 31+ は OPTION_APPWIDGET_SIZES も併せて通知し二重発火を防ぐ） */
@@ -359,7 +361,9 @@ class WidgetHostManager(private val context: Context) {
 
     fun defaultHeightDp(info: AppWidgetProviderInfo): Int {
         val density = context.resources.displayMetrics.density
-        val h = (info.minHeight / density).toInt()
+        val tcW = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) info.targetCellWidth else 0
+        val tcH = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) info.targetCellHeight else 0
+        val h = resolveWidgetMinSizeDp(info.minWidth, info.minHeight, tcW, tcH, density).second
         return h.coerceIn(60, 600)
     }
 
@@ -427,6 +431,28 @@ internal fun shiftWidgetColForInsertedPage(
 internal fun mergePersistedWidgetIds(activeIds: List<Int>, pendingRestoreIds: List<Int>): String =
     (activeIds + pendingRestoreIds).distinct().joinToString(",")
 
+/** 提供元の minWidth/minHeight(px) と API31+ targetCellWidth/Height から最小サイズ(dp)を算出する純粋関数 */
+internal fun resolveWidgetMinSizeDp(
+    minWidthPx: Int,
+    minHeightPx: Int,
+    targetCellWidth: Int,
+    targetCellHeight: Int,
+    density: Float
+): Pair<Int, Int> {
+    val d = if (density > 0f) density else 1f
+    val w = when {
+        minWidthPx > 0 -> (minWidthPx / d).toInt()
+        targetCellWidth > 0 -> targetCellWidth * 70
+        else -> 100
+    }.coerceAtLeast(40)
+    val h = when {
+        minHeightPx > 0 -> (minHeightPx / d).toInt()
+        targetCellHeight > 0 -> targetCellHeight * 70
+        else -> 100
+    }.coerceAtLeast(40)
+    return w to h
+}
+
 /** SharedPreferences の保存文字列から WidgetGrid を復元する純粋関数（現行 "u,..." / 旧セル単位両対応） */
 internal fun parseWidgetGrid(raw: String?): WidgetGrid? {
     if (raw == null) return null
@@ -436,6 +462,7 @@ internal fun parseWidgetGrid(raw: String?): WidgetGrid? {
         val r = p[2].toIntOrNull() ?: return null
         val sx = p[3].toIntOrNull() ?: return null
         val sy = p[4].toIntOrNull() ?: return null
+        if (c < 0 || r < 0 || sx <= 0 || sy <= 0) return null
         return WidgetGrid(c, r, sx, sy)
     }
     if (p.size == 4) {
@@ -443,6 +470,7 @@ internal fun parseWidgetGrid(raw: String?): WidgetGrid? {
         val r = p[1].toIntOrNull() ?: return null
         val sx = p[2].toIntOrNull() ?: return null
         val sy = p[3].toIntOrNull() ?: return null
+        if (c < 0 || r < 0 || sx <= 0 || sy <= 0) return null
         return WidgetGrid(c * GRID_SUB, r * GRID_SUB, sx * GRID_SUB, sy * GRID_SUB)
     }
     return null
