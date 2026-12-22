@@ -29,8 +29,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.roundToInt
 
 
 
@@ -93,10 +95,12 @@ internal fun HomeGridPendingWidgetLayer(
                 val pConflict = pendingConflict != null
                 val pCand = pendingCand ?: pend
                 Box(
-                    Modifier.offset(
-                        x = (colXdp(pend.col) + pendingFree.x / density).dp,
-                        y = (unitHdp * pend.row + pendingFree.y / density).dp
-                    )
+                    Modifier.offset {
+                        IntOffset(
+                            (colXdp(pend.col) * density + pendingFree.x).roundToInt(),
+                            (unitHdp * pend.row * density + pendingFree.y).roundToInt()
+                        )
+                    }
                         .width((unitWdp * pend.spanX).dp)
                         .height((unitHdp * pend.spanY).dp)
                         .zIndex(20f)

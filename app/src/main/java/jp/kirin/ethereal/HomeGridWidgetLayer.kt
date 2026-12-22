@@ -363,9 +363,10 @@ internal fun HomeGridWidgetLayer(
                                     }
                                     val st = start
                                     val conflict = dragConflictWidget == id
+                                    val lc = lastCand
                                     // 自由追従の結果をここでサブグリッドへスナップ
-                                    if (!conflict && st != null && lastCand != null && lastCand != st) {
-                                        dragRects[id] = lastCand!!
+                                    if (!conflict && st != null && lc != null && lc != st) {
+                                        dragRects[id] = lc
                                     }
                                     val cur = dragRects[id]
                                     val partnerOld = dragConflictPartner?.let { pid -> latestRects[pid]?.let { pid to it } }
@@ -373,7 +374,6 @@ internal fun HomeGridWidgetLayer(
                                     dragConflictPartner = null
                                     if (conflict) {
                                         // 重なり → 相手を空きマスへ押しのけて確定を試みる。アイコン衝突なら押しのけず元位置へ戻す
-                                        val lc = lastCand
                                         if (lc != null && !rectHitsIcon(lc) && displaceOnDrop(id, lc)) {
                                             if (st != null) pendingGridUndo = GridUndo(listOfNotNull(id to st, partnerOld), "移動")
                                         } else {

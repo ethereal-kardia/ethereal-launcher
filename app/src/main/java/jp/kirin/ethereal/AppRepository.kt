@@ -12,7 +12,6 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
-import android.os.Build
 import android.provider.Settings
 import android.util.LruCache
 import android.view.View
@@ -252,20 +251,12 @@ object AppRepository {
                 val sy = (sourceBounds.top - loc[1]).coerceAtLeast(0)
                 val sw = sourceBounds.width().coerceAtLeast(1)
                 val sh = sourceBounds.height().coerceAtLeast(1)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    ActivityOptions.makeClipRevealAnimation(sourceView, sx, sy, sw, sh).toBundle()
-                } else {
-                    ActivityOptions.makeScaleUpAnimation(sourceView, sx, sy, sw, sh).toBundle()
-                }
+                ActivityOptions.makeClipRevealAnimation(sourceView, sx, sy, sw, sh).toBundle()
             }
             sourceView != null -> {
                 val cx = sourceView.width / 2
                 val cy = sourceView.height / 2
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    ActivityOptions.makeClipRevealAnimation(sourceView, cx, cy, 48, 48).toBundle()
-                } else {
-                    ActivityOptions.makeScaleUpAnimation(sourceView, cx, cy, 48, 48).toBundle()
-                }
+                ActivityOptions.makeClipRevealAnimation(sourceView, cx, cy, 48, 48).toBundle()
             }
             else -> null
         }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,11 +39,11 @@ fun EtherealApp(
 ) {
     val drawerOpenState = rememberSaveable { mutableStateOf(false) }; var drawerOpen by drawerOpenState
     // ホームの上スワイプ中にドロワーを指へ追従させる進捗（0..1）
-    val drawerPullState = remember { mutableStateOf(0f) }; var drawerPull by drawerPullState
+    val drawerPullState = remember { mutableFloatStateOf(0f) }; var drawerPull by drawerPullState
     // ドロワーから長押しドラッグでホーム配置中（ドロワーを透過させつつマウント維持してジェスチャを生かす）
     var drawerDragGhost by remember { mutableStateOf<DrawerDragGhost?>(null) }
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
-    var rootWidth by remember { mutableStateOf(0f) }
+    var rootWidth by remember { mutableFloatStateOf(0f) }
     // ホームの検索バーから開いたときだけ検索欄にフォーカスしてキーボードを出す
     var drawerFocusSearch by remember { mutableStateOf(false) }
     val queryState = rememberSaveable { mutableStateOf("") }; var query by queryState
@@ -51,9 +52,8 @@ fun EtherealApp(
     // widgetTick が変わるたびにホストビュー一覧を取り直す
     val widgetViews = remember(widgetTick, resumeTick) { widgetManager.views() }
     val pickerOpenState = remember { mutableStateOf(false) }; var pickerOpen by pickerOpenState
-    val pendingIdState = rememberSaveable { mutableStateOf(-1) }
-    // 追加した直後に「長押しドラッグで配置」待ちになっているウィジェットID。
-    // 自動配置せず浮かせておき、ユーザーが置き場所を決めるまで他のアイコン/ウィジェットを動かさない。
+    val pendingIdState = rememberSaveable { mutableIntStateOf(-1) }
+    // 追加直後に「長押しドラッグで配置」待ちになっているウィジェットID（置き場所確定まで浮かせて他要素を動かさない）
     val pendingNewWidgetState = rememberSaveable { mutableStateOf<Int?>(null) }; var pendingNewWidget by pendingNewWidgetState
     // 設定（SettingsStore に永続化）
     val settingsOpenState = remember { mutableStateOf(false) }; var settingsOpen by settingsOpenState
@@ -273,7 +273,7 @@ fun EtherealApp(
             onDockThicknessPreview = { settings.previewDockThickness(it) },
             onDockThicknessCommit = { settings.commitDockThickness() },
             onDockSlotsChange = { newSlots -> DockStore.setSlots(activity, newSlots); dockTick++ },
-            externalDockHover = drawerDragGhost?.app != null && dockBounds?.contains(drawerDragGhost!!.pos) == true,
+            externalDockHover = drawerDragGhost?.let { it.app != null && dockBounds?.contains(it.pos) == true } == true,
             onDockBoundsChange = { dockBounds = it },
             onDockDragOut = { key, pos ->
                 // ドックから外してホームへ（Nova風: 指を離した場所にそのまま着地する）
