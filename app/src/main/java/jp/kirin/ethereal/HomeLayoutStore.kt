@@ -26,8 +26,10 @@ object HomeLayoutStore {
     }
 
     fun setPosition(ctx: Context, key: String, col: Int, row: Int, landscape: Boolean = false) {
+        val c = col.coerceAtLeast(0)
+        val r = row.coerceAtLeast(0)
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(prefKey(key, landscape), "$col,$row").apply()
+            .edit().putString(prefKey(key, landscape), "$c,$r").apply()
     }
 
     fun clear(ctx: Context, key: String, landscape: Boolean = false) {
@@ -90,7 +92,7 @@ object HomeLayoutStore {
         currentItems.forEach { item ->
             val pk = prefKey(item.key, landscape)
             if (pk !in shiftedSavedKeys && item.col >= threshold) {
-                ed.putString(pk, "${item.col + columns},${item.row}")
+                ed.putString(pk, "${item.col + columns},${item.row.coerceAtLeast(0)}")
             }
         }
         ed.apply()

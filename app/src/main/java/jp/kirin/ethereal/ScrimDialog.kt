@@ -4,8 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,7 +44,7 @@ fun ScrimDialog(
     }
     Box(
         Modifier.fillMaxSize()
-            .background(Color.Black.copy(alpha = scrimAlpha * enter.value))
+            .drawBehind { drawRect(Color.Black.copy(alpha = scrimAlpha * enter.value)) }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

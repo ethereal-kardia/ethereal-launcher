@@ -297,7 +297,11 @@ class WidgetHostManager(private val context: Context) {
         parseWidgetGrid(prefs.getString(gridKey(id, landscape), null))
 
     fun setGridRect(id: Int, g: WidgetGrid, landscape: Boolean = false) {
-        prefs.edit().putString(gridKey(id, landscape), "u,${g.col},${g.row},${g.spanX},${g.spanY}").apply()
+        val c = g.col.coerceAtLeast(0)
+        val r = g.row.coerceAtLeast(0)
+        val sx = g.spanX.coerceAtLeast(1)
+        val sy = g.spanY.coerceAtLeast(1)
+        prefs.edit().putString(gridKey(id, landscape), "u,$c,$r,$sx,$sy").apply()
     }
 
     /** 指定位置(insertAtPage)に横ページを挿入するため、それ以降のウィジェット列を1ページ分右へシフトする */
@@ -394,9 +398,7 @@ class WidgetHostManager(private val context: Context) {
         val w = widthDp.coerceIn(MIN_WIDTH_DP, screenWidthDp())
         val h = heightDp.coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP)
         saveSize(id, w, h)
-        val opts = options(w, h)
-        runCatching { manager.updateAppWidgetOptions(id, opts) }
-        runCatching { hostViews.firstOrNull { it.appWidgetId == id }?.updateAppWidgetOptions(opts) }
+        updateWidgetOptions(id, w, h)
     }
 
     fun heightDp(id: Int): Int = sizeOf(id).second
