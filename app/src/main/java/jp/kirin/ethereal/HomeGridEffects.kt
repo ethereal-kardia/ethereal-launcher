@@ -17,8 +17,11 @@ import androidx.compose.animation.core.spring
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collectLatest
 
 
 @Composable
@@ -204,22 +207,32 @@ internal fun HomeGridEffects(
         prevVPageCount = vPageCount
     }
     // 横ページはスナップ（遅延なし・スプリング吸着）
-    // hScroll.value を監視すると dispatchRawDelta / animateScrollTo 中に自己キャンセルループするため isScrollInProgress のみ監視
+    // collectLatest は animateScrollTo による isScrollInProgress=true で自己キャンセル無限ループ(ANR)を起こすため collect を使用
     LaunchedEffect(pageCount, pageWpx) {
         if (pageCount > 1 && pageWpx > 0f) {
+            var lastSnapFrom = -1
             snapshotFlow { hScroll.isScrollInProgress }
-                .collectLatest { scrolling ->
-                    if (!scrolling) {
-                        val p = (hScroll.value / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
+                .distinctUntilChanged()
+                .collect { scrolling ->
+                    if (scrolling) {
+                        lastSnapFrom = -1
+                    } else {
+                        val cur = hScroll.value
+                        val p = (cur / pageWpx).roundToInt().coerceIn(0, pageCount - 1)
                         val target = (p * pageWpx).roundToInt().coerceIn(0, hScroll.maxValue)
-                        if (hScroll.value != target) {
-                            hScroll.animateScrollTo(
-                                target,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
+                        if (abs(cur - target) > 1 && cur != lastSnapFrom) {
+                            lastSnapFrom = cur
+                            try {
+                                hScroll.animateScrollTo(
+                                    target,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
                                 )
-                            )
+                            } catch (e: CancellationException) {
+                                if (!coroutineContext.isActive) throw e
+                            }
                         }
                     }
                 }
@@ -228,19 +241,29 @@ internal fun HomeGridEffects(
     // 縦ページが2枚以上のときは縦方向も1画面単位でスプリング吸着（1枚なら従来の連続スクロール）
     LaunchedEffect(vPageCount, viewportHpx) {
         if (vPageCount > 1 && viewportHpx > 0f) {
+            var lastSnapFrom = -1
             snapshotFlow { scrollState.isScrollInProgress }
-                .collectLatest { scrolling ->
-                    if (!scrolling) {
-                        val vp = (scrollState.value / viewportHpx).roundToInt().coerceIn(0, vPageCount - 1)
+                .distinctUntilChanged()
+                .collect { scrolling ->
+                    if (scrolling) {
+                        lastSnapFrom = -1
+                    } else {
+                        val cur = scrollState.value
+                        val vp = (cur / viewportHpx).roundToInt().coerceIn(0, vPageCount - 1)
                         val target = (vp * viewportHpx).roundToInt().coerceIn(0, scrollState.maxValue)
-                        if (scrollState.value != target) {
-                            scrollState.animateScrollTo(
-                                target,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
+                        if (abs(cur - target) > 1 && cur != lastSnapFrom) {
+                            lastSnapFrom = cur
+                            try {
+                                scrollState.animateScrollTo(
+                                    target,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
                                 )
-                            )
+                            } catch (e: CancellationException) {
+                                if (!coroutineContext.isActive) throw e
+                            }
                         }
                     }
                 }
