@@ -234,9 +234,12 @@ internal fun LauncherDialogs(
             overview = {
                 HomeOverviewStrip(
                     appsByKey = appsByKey,
-                    onSelectPage = { p ->
+                    onSelectPage = { p, vp ->
                         homeMenuOpen = false
                         HomeOverviewBus.jumpRequest = p
+                        if (settings.homeVerticalPages > 1) {
+                            HomeOverviewBus.verticalJumpRequest = vp
+                        }
                     },
                     canAddPage = settings.homePages < SettingsStore.MAX_HOME_PAGES,
                     onInsertPage = { insertAt ->

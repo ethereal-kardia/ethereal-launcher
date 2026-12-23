@@ -83,4 +83,36 @@ class OverviewMathTest {
         assertEquals(0, pageAfterHorizontalSwap(currentPage = 1, pageA = 0, pageB = 1))
         assertEquals(2, pageAfterHorizontalSwap(currentPage = 2, pageA = 0, pageB = 1))
     }
+
+    @Test
+    fun overviewVerticalRowRange_splitsByRowsPerVPageWhenMultiple() {
+        assertEquals(0..7, overviewVerticalRowRange(vPage = 0, vPageCount = 1, rowsPerVPage = 6, totalRows = 8))
+        assertEquals(0..5, overviewVerticalRowRange(vPage = 0, vPageCount = 3, rowsPerVPage = 6, totalRows = 18))
+        assertEquals(6..11, overviewVerticalRowRange(vPage = 1, vPageCount = 3, rowsPerVPage = 6, totalRows = 18))
+        assertEquals(12..17, overviewVerticalRowRange(vPage = 2, vPageCount = 3, rowsPerVPage = 6, totalRows = 18))
+    }
+
+    @Test
+    fun filterOverviewItemsAndWidgetsForCell_isolatesVerticalPages() {
+        val items = listOf(
+            OverviewItem("app:top", col = 0, row = 2),
+            OverviewItem("app:second", col = 1, row = 7),
+            OverviewItem("app:otherH", col = 4, row = 7)
+        )
+        val widgets = listOf(
+            OverviewWidget(col = 0, row = 0, spanX = 8, spanY = 8),   // subRow 0..8 -> vPage 0
+            OverviewWidget(col = 0, row = 24, spanX = 8, spanY = 8),  // subRow 24..32 -> vPage 1 (row 6..8)
+            OverviewWidget(col = 16, row = 24, spanX = 8, spanY = 8)  // hPage 1, vPage 1
+        )
+        val vp0Range = overviewVerticalRowRange(vPage = 0, vPageCount = 2, rowsPerVPage = 6, totalRows = 12)
+        val vp1Range = overviewVerticalRowRange(vPage = 1, vPageCount = 2, rowsPerVPage = 6, totalRows = 12)
+
+        assertEquals(listOf("app:top"), filterOverviewItemsForCell(items, hPage = 0, columns = 4, rowRange = vp0Range).map { it.key })
+        assertEquals(listOf("app:second"), filterOverviewItemsForCell(items, hPage = 0, columns = 4, rowRange = vp1Range).map { it.key })
+        assertEquals(listOf("app:otherH"), filterOverviewItemsForCell(items, hPage = 1, columns = 4, rowRange = vp1Range).map { it.key })
+
+        assertEquals(1, filterOverviewWidgetsForCell(widgets, hPage = 0, columns = 4, sub = 4, rowRange = vp0Range).size)
+        assertEquals(24, filterOverviewWidgetsForCell(widgets, hPage = 0, columns = 4, sub = 4, rowRange = vp1Range).single().row)
+        assertEquals(16, filterOverviewWidgetsForCell(widgets, hPage = 1, columns = 4, sub = 4, rowRange = vp1Range).single().col)
+    }
 }

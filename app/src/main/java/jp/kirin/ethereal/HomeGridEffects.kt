@@ -95,6 +95,7 @@ internal fun HomeGridEffects(
     scale: Int,
     widgetPadding: Int,
     currentPage: Int,
+    currentVPage: Int = 0,
     vPageCount: Int = 1,
     viewportHpx: Float,
     pendingNewWidget: Int?,
@@ -272,8 +273,8 @@ internal fun HomeGridEffects(
     // ピンチインのページ俯瞰（オーバービュー）用に現在のレイアウトを書き出す
     val snapshotSig = placements.joinToString(",") { it.second + ":" + it.third[0] + "," + it.third[1] } +
         "|" + effective.values.joinToString(";") { "${it.col},${it.row},${it.spanX},${it.spanY}" } +
-        "|" + landscape + "|" + pageCount + "|" + columns + "|" + rowsMin + "|" + metrics.rowsPerVPage + "|" + sub
-    LaunchedEffect(snapshotSig, currentPage) {
+        "|" + landscape + "|" + pageCount + "|" + vPageCount + "|" + columns + "|" + rowsMin + "|" + metrics.rowsPerVPage + "|" + sub
+    LaunchedEffect(snapshotSig, currentPage, currentVPage) {
         HomeOverviewBus.snapshot = OverviewSnapshot(
             pageCount = pageCount,
             columns = columns,
@@ -283,7 +284,9 @@ internal fun HomeGridEffects(
             currentPage = currentPage,
             items = placements.map { OverviewItem(it.second, it.third[0], it.third[1]) },
             widgets = effective.values.map { OverviewWidget(it.col, it.row, it.spanX, it.spanY) },
-            rowsPerVPage = metrics.rowsPerVPage
+            rowsPerVPage = metrics.rowsPerVPage,
+            vPageCount = vPageCount,
+            currentVPage = currentVPage
         )
     }
     // オーバービューでページをタップされたらそのページへスライド（ページ追加直後は上の pageCount 監視へ委ねる）

@@ -273,6 +273,7 @@ fun HomeGrid(
             scale = s,
             widgetPadding = widgetPadding,
             currentPage = currentPage,
+            currentVPage = currentVPage,
             vPageCount = vPageCount,
             viewportHpx = viewportHpx,
             pendingNewWidget = pendingNewWidget,
