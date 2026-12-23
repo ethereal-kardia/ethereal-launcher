@@ -222,16 +222,6 @@ fun SettingsDialog(
                             SettingCard {
                                 StepperRow("段数", "$dockRows", dockRows > SettingsStore.MIN_DOCK_ROWS, dockRows < SettingsStore.MAX_DOCK_ROWS, { onDockRowsChange(dockRows - 1) }, { onDockRowsChange(dockRows + 1) })
                                 StepperRow("1段のアイコン数", "$dockSlots", dockSlots > SettingsStore.MIN_DOCK_SLOTS, dockSlots < SettingsStore.MAX_DOCK_SLOTS, { onDockSlotsChange(dockSlots - 1) }, { onDockSlotsChange(dockSlots + 1) })
-                                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("太さ", fontSize = 15.sp, color = Color.White, modifier = Modifier.weight(1f))
-                                    Text(if (dockThickness > 0) "${dockThickness}dp" else "自動", color = SDim, fontSize = 13.sp)
-                                    if (dockThickness > 0) {
-                                        TextButton(onClick = onDockThicknessReset) {
-                                            Text("自動に戻す", color = SAccent)
-                                        }
-                                    }
-                                }
-                                RowDivider()
                                 ToggleRow("アプリ名を表示", checked = dockLabelsVisible, onCheckedChange = onDockLabelsVisibleChange)
                                 ChoiceField("背景色", listOf("白","黒","濃紺","シアン","透明"), selected = SettingsStore.sanitizeDockBgColor(dockBgColor)) { onDockBgColorChange(it) }
                                 if (SettingsStore.sanitizeDockBgColor(dockBgColor) != SettingsStore.DOCK_BG_NONE) {

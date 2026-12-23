@@ -184,15 +184,10 @@ fun HomeDock(
     val gridRows = if (horizontal) safeRows else safePerRow
     val totalSlots = safeRows * safePerRow
 
-    val autoThickness = dockAutoThicknessDp(horizontal, safeRows, iconDp, labelsVisible)
-    val effectiveThickness = if (thicknessCustom > 0) thicknessCustom else autoThickness
+    val effectiveThickness = dockAutoThicknessDp(horizontal, safeRows, iconDp, labelsVisible)
     val density = LocalDensity.current.density
     val screenPxLatest by rememberUpdatedState(LocalConfiguration.current.screenHeightDp * density)
     val haptic = LocalHapticFeedback.current
-    var resizing by remember { mutableStateOf(false) }
-    val curThickness by rememberUpdatedState(effectiveThickness)
-    val previewCb by rememberUpdatedState(onThicknessPreview)
-    val commitCb by rememberUpdatedState(onThicknessCommit)
     // pointerInput コルーチンに古いラムダを掴ませない（設定OFFの反映に必要）
     val openDrawerCb = rememberUpdatedState(onOpenDrawer)
     val drawerPullCb = rememberUpdatedState(onDrawerPull)
@@ -238,8 +233,8 @@ fun HomeDock(
                 if (horizontal) Modifier.fillMaxWidth().height(effectiveThickness.dp)
                 else Modifier.fillMaxHeight().width(effectiveThickness.dp)
             )
-            .background(resolveDockBackgroundColor(bgColor, bgAlpha, resizing, highlight), shape)
-            .then(if (resizing || highlight) Modifier.border(2.dp, Color(0xFF7FE3EE), shape) else Modifier)
+            .background(resolveDockBackgroundColor(bgColor, bgAlpha, resizing = false, highlight = highlight), shape)
+            .then(if (highlight) Modifier.border(2.dp, Color(0xFF7FE3EE), shape) else Modifier)
             .onGloballyPositioned {
                 dockRoot = it.localToRoot(Offset.Zero)
                 dockSize = it.size
@@ -247,22 +242,14 @@ fun HomeDock(
                 // ホーム・ドロワーのアイコンをドックへドラッグできるように、ドックの画面上の矩形を親へ通知
                 onBoundsChange(dockRect)
             }
-            // 長押し→ドラッグ: アイコン上なら自由スロット移動/入れ替え、余白なら太さ変更。通常タップ/スクロールは子へ通す
+            // 長押し→ドラッグ: アイコン上なら自由スロット移動/入れ替え。通常タップ・上スワイプでドロワー開きに対応
             .pointerInput(position) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val startT = curThickness
                     val downRoot = dockRoot + down.position
-                    val edgePx = 16f * density
-                    val onResizeEdge = when (position) {
-                        SettingsStore.DOCK_BOTTOM -> down.position.y <= edgePx
-                        SettingsStore.DOCK_TOP -> down.position.y >= dockSize.height - edgePx
-                        SettingsStore.DOCK_LEFT -> down.position.x >= dockSize.width - edgePx
-                        else -> down.position.x <= edgePx
-                    }
                     val curSlots = slotsLatest
                     val hitHalf = cellPxLatest * 0.55f
-                    val hitSlot = if (onResizeEdge) null else slotBounds.entries.firstOrNull { (idx, b) ->
+                    val hitSlot = slotBounds.entries.firstOrNull { (idx, b) ->
                         val k = curSlots.getOrNull(idx) ?: return@firstOrNull false
                         if (k !in appsByKeyLatest) return@firstOrNull false
                         val c = b.center
@@ -273,7 +260,7 @@ fun HomeDock(
                     var pullActive = false
                     var drawerOpened = false
                     try {
-                        val lp = if (onResizeEdge) null else awaitLongPressOrCancellation(down.id)
+                        val lp = awaitLongPressOrCancellation(down.id)
                         if (lp != null && hitSlot != null && hitKey != null) {
                             // ドックアイコンの自由配置（空きスロット移動・他アイコンと入れ替え・自動整列なし）
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -311,60 +298,7 @@ fun HomeDock(
                                 // 動かさず離した＝長押しメニュー（アプリ情報・非表示・ドックから外す）
                                 appsByKeyLatest[hitKey]?.let(longPressAppCb)
                             }
-                        } else if (lp != null) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            resizing = true
-                            while (true) {
-                                val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                c.consume()
-                                val finger = dockRoot + c.position
-                                val next = computeDockResizeThickness(
-                                    position = position,
-                                    startThicknessDp = startT,
-                                    deltaRootX = finger.x - downRoot.x,
-                                    deltaRootY = finger.y - downRoot.y,
-                                    density = density
-                                )
-                                previewCb(next)
-                                if (!c.pressed) break
-                            }
-                            resizing = false
-                            commitCb()
-                        } else if (onResizeEdge) {
-                            var active = false
-                            while (true) {
-                                val ev = awaitPointerEvent(PointerEventPass.Initial)
-                                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!active) {
-                                    if (kotlin.math.abs(c.position.x - down.position.x) +
-                                        kotlin.math.abs(c.position.y - down.position.y) < viewConfiguration.touchSlop
-                                    ) {
-                                        if (!c.pressed) break
-                                        continue
-                                    }
-                                    active = true
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    resizing = true
-                                }
-                                c.consume()
-                                val finger = dockRoot + c.position
-                                previewCb(
-                                    computeDockResizeThickness(
-                                        position = position,
-                                        startThicknessDp = startT,
-                                        deltaRootX = finger.x - downRoot.x,
-                                        deltaRootY = finger.y - downRoot.y,
-                                        density = density
-                                    )
-                                )
-                                if (!c.pressed) break
-                            }
-                            if (active) {
-                                resizing = false
-                                commitCb()
-                            }
-                        } else {
+                        } else if (lp == null) {
                             val lastCh = currentEvent.changes.firstOrNull { it.id == down.id }
                             val stillPressed = lastCh?.pressed == true
                             val initDx = (lastCh?.position?.x ?: down.position.x) - down.position.x
@@ -399,7 +333,7 @@ fun HomeDock(
                         }
                     } finally {
                         if (pullActive && !drawerOpened) drawerPullCb.value(0f)
-                        pressedSlot = null; dragFromSlot = null; hoverSlot = null; dragOffset = Offset.Zero; resizing = false
+                        pressedSlot = null; dragFromSlot = null; hoverSlot = null; dragOffset = Offset.Zero
                     }
                 }
             }
@@ -408,7 +342,7 @@ fun HomeDock(
     ) {
         if (!hasAnyApp) {
             Text(
-                "ドック\n長押しで太さ変更",
+                "ドック",
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center,
@@ -469,31 +403,6 @@ fun HomeDock(
                     }
                 }
             }
-        }
-        Box(
-            Modifier
-                .align(
-                    when (position) {
-                        SettingsStore.DOCK_BOTTOM -> Alignment.TopCenter
-                        SettingsStore.DOCK_TOP -> Alignment.BottomCenter
-                        SettingsStore.DOCK_LEFT -> Alignment.CenterEnd
-                        else -> Alignment.CenterStart
-                    }
-                )
-                .then(
-                    if (horizontal) Modifier.width(44.dp).height(14.dp)
-                    else Modifier.width(14.dp).height(44.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                Modifier
-                    .then(
-                        if (horizontal) Modifier.width(32.dp).height(3.dp)
-                        else Modifier.width(3.dp).height(32.dp)
-                    )
-                    .background(resolveDockHandleColor(bgColor, bgAlpha, resizing), RoundedCornerShape(2.dp))
-            )
         }
     }
 }

@@ -147,8 +147,7 @@ fun HomeContent(
     val dockIconDp = listOf(22, 28, 36, 44, 52, 62, 72)[(iconScale + 2).coerceIn(0, 6)]
     val dockHorizontal = dockIsHorizontal(dockPos)
     val dockAutoThick = dockAutoThicknessDp(dockHorizontal, dockRows, dockIconDp, dockLabelsVisible)
-    val dockEffThick = if (dockThickness > 0) dockThickness else dockAutoThick
-    val dockInsetDp = dockEffThick + 12
+    val dockInsetDp = dockAutoThick + 12
     val density = LocalDensity.current
     val sysNavBottomDp = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val navBarHeightDp = maxOf(48.dp, sysNavBottomDp)
