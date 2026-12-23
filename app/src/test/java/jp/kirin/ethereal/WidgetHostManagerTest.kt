@@ -65,4 +65,32 @@ class WidgetHostManagerTest {
         assertEquals(WidgetGrid(2, 1, 2, 3), shiftWidgetColForSwappedPages(WidgetGrid(18, 1, 2, 3), 0, 1, 4))
         assertEquals(WidgetGrid(34, 1, 2, 3), shiftWidgetColForSwappedPages(WidgetGrid(34, 1, 2, 3), 0, 1, 4))
     }
+
+    @Test
+    fun remapWidgetColForColumnsChange_preservesPageOnExpandAndShrink() {
+        // 4列(16sub) -> 5列(20sub): page1 先頭(col=16) -> page1 先頭(col=20)
+        assertEquals(
+            WidgetGrid(0, 0, 8, 8),
+            remapWidgetColForColumnsChange(WidgetGrid(0, 0, 8, 8), oldColumns = 4, newColumns = 5)
+        )
+        assertEquals(
+            WidgetGrid(20, 4, 8, 8),
+            remapWidgetColForColumnsChange(WidgetGrid(16, 4, 8, 8), oldColumns = 4, newColumns = 5)
+        )
+        // 5列(20sub) -> 4列(16sub): page0 右端(col=16,spanX=4) -> page0 右端(col=12,spanX=4)
+        assertEquals(
+            WidgetGrid(12, 0, 4, 4),
+            remapWidgetColForColumnsChange(WidgetGrid(16, 0, 4, 4), oldColumns = 5, newColumns = 4)
+        )
+        // 5列全幅(spanX=20) -> 4列全幅(spanX=16)に収める
+        assertEquals(
+            WidgetGrid(0, 0, 16, 4),
+            remapWidgetColForColumnsChange(WidgetGrid(0, 0, 20, 4), oldColumns = 5, newColumns = 4)
+        )
+        // page1 先頭(col=20) -> page1 先頭(col=16)
+        assertEquals(
+            WidgetGrid(16, 2, 8, 4),
+            remapWidgetColForColumnsChange(WidgetGrid(20, 2, 8, 4), oldColumns = 5, newColumns = 4)
+        )
+    }
 }

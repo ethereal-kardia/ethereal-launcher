@@ -371,7 +371,7 @@ internal fun LauncherDialogs(
             onDrawerSortAlphaChange = { settings.updateDrawerSortAlpha(it) },
             drawerRecent = settings.drawerRecent,
             onDrawerRecentChange = { settings.updateDrawerRecent(it) },
-            onColumnsChange = { settings.updateColumns(it) },
+            onColumnsChange = { if (applyColumnsChange(activity, settings, widgetManager, it)) favTick++ },
             onGridRowsChange = { settings.updateGridRows(it) },
             onDrawerColumnsChange = { settings.updateDrawerColumns(it) },
             onClockVisibleChange = { settings.updateClockVisible(it) },

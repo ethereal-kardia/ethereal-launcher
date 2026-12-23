@@ -186,6 +186,124 @@ object HomeLayoutStore {
         ed.apply()
     }
 
+    /**
+     * 列数変更時にアイコン座標マップを所属ページを保って新列数へ変換する純粋関数。
+     * 第1パスで新列数に収まり非衝突のアイテムを確定し、
+     * 第2パスではみ出し・衝突アイテムを同じページ内の最寄り空きセルへ収める。
+     */
+    internal fun remapPositionsForColumnsChange(
+        positions: Map<String, Pair<Int, Int>>,
+        oldColumns: Int,
+        newColumns: Int,
+        blockedCells: Set<Long> = emptySet()
+    ): Map<String, Pair<Int, Int>> {
+        if (oldColumns <= 0 || newColumns <= 0 || oldColumns == newColumns) return positions
+        val occupied = HashSet<Long>(blockedCells)
+        val result = LinkedHashMap<String, Pair<Int, Int>>()
+        data class Pending(val key: String, val page: Int, val targetLocalCol: Int, val targetRow: Int)
+        val overflow = ArrayList<Pending>()
+
+        val sorted = positions.entries.sortedWith(
+            compareBy<Map.Entry<String, Pair<Int, Int>>>({ it.value.first }, { it.value.second }, { it.key })
+        )
+
+        // 第1パス: そのまま新列数に収まり非衝突のアイテムを優先固定
+        for ((key, pos) in sorted) {
+            val col = pos.first.coerceAtLeast(0)
+            val row = pos.second.coerceAtLeast(0)
+            val page = col / oldColumns
+            val localCol = col % oldColumns
+            if (localCol < newColumns) {
+                val newCol = page * newColumns + localCol
+                val ck = cellKey(row, newCol)
+                if (!occupied.contains(ck)) {
+                    result[key] = newCol to row
+                    occupied.add(ck)
+                    continue
+                }
+            }
+            overflow.add(Pending(key, page, localCol.coerceAtMost(newColumns - 1), row))
+        }
+
+        // 第2パス: はみ出し・衝突アイテムを同じページ内の最寄り空きセルへ配置
+        for (p in overflow) {
+            val pageStart = p.page * newColumns
+            val pageEnd = pageStart + newColumns - 1
+            val targetCol = pageStart + p.targetLocalCol
+            var bestC = -1
+            var bestR = -1
+            var bestDist = Float.MAX_VALUE
+            val maxScanR = maxOf(p.targetRow + 12, 32)
+            for (r in 0..maxScanR) {
+                for (c in pageStart..pageEnd) {
+                    if (occupied.contains(cellKey(r, c))) continue
+                    val dc = (c - targetCol).toFloat()
+                    val dr = (r - p.targetRow).toFloat()
+                    val dist = dc * dc + dr * dr * 1.4f
+                    if (dist < bestDist) {
+                        bestDist = dist
+                        bestC = c
+                        bestR = r
+                    }
+                }
+            }
+            if (bestC < 0) {
+                var r = maxScanR + 1
+                outer@ while (r < maxScanR + 500) {
+                    for (c in pageStart..pageEnd) {
+                        if (!occupied.contains(cellKey(r, c))) {
+                            bestC = c
+                            bestR = r
+                            break@outer
+                        }
+                    }
+                    r++
+                }
+            }
+            val fc = if (bestC >= 0) bestC else targetCol
+            val fr = if (bestR >= 0) bestR else p.targetRow
+            result[p.key] = fc to fr
+            occupied.add(cellKey(fr, fc))
+        }
+
+        return result
+    }
+
+    /**
+     * 列数変更時に該当向きの全アイコン（保存済み＋未保存の現在配置）を
+     * 所属ページを保ったまま新列数へリマップして保存する。
+     */
+    fun remapForColumnChange(
+        ctx: Context,
+        oldColumns: Int,
+        newColumns: Int,
+        landscape: Boolean,
+        currentItems: List<OverviewItem> = emptyList(),
+        blockedCells: Set<Long> = emptySet()
+    ) {
+        if (oldColumns <= 0 || newColumns <= 0 || oldColumns == newColumns) return
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val combined = LinkedHashMap<String, Pair<Int, Int>>()
+        for ((k, v) in prefs.all) {
+            if (!isOrientationKey(k, landscape)) continue
+            val pos = parsePosition(v as? String) ?: continue
+            combined[k] = pos
+        }
+        currentItems.forEach { item ->
+            val pk = prefKey(item.key, landscape)
+            if (pk !in combined) {
+                combined[pk] = item.col.coerceAtLeast(0) to item.row.coerceAtLeast(0)
+            }
+        }
+        if (combined.isEmpty()) return
+        val remapped = remapPositionsForColumnsChange(combined, oldColumns, newColumns, blockedCells)
+        val ed = prefs.edit()
+        for ((pk, pos) in remapped) {
+            ed.putString(pk, "${pos.first},${pos.second}")
+        }
+        ed.apply()
+    }
+
     /** 保存済みのアイコン配置をすべて消して自動整列に戻す */
     fun clearAll(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()

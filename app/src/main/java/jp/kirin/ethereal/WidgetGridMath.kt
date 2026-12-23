@@ -38,6 +38,49 @@ internal fun shiftWidgetColForSwappedPages(
     }
 }
 
+/** 列数変更時にウィジェットの所属ページとページ内位置を保ったまま新列数へ変換する純粋関数 */
+internal fun remapWidgetColForColumnsChange(
+    g: WidgetGrid,
+    oldColumns: Int,
+    newColumns: Int,
+    sub: Int = GRID_SUB
+): WidgetGrid {
+    if (oldColumns <= 0 || newColumns <= 0 || sub <= 0 || oldColumns == newColumns) return g
+    val oldPerPage = oldColumns * sub
+    val newPerPage = newColumns * sub
+    val page = g.col / oldPerPage
+    val localCol = g.col % oldPerPage
+    val newSpanX = g.spanX.coerceIn(1, newPerPage)
+    val newLocalCol = localCol.coerceIn(0, (newPerPage - newSpanX).coerceAtLeast(0))
+    return g.copy(col = page * newPerPage + newLocalCol, spanX = newSpanX)
+}
+
+/** リマップ後のウィジェットが既配置と重なる場合、同じページ内の空き位置を探す純粋関数 */
+internal fun resolveWidgetOverlapInPage(
+    remapped: WidgetGrid,
+    placed: List<WidgetGrid>,
+    newColumns: Int,
+    sub: Int = GRID_SUB
+): WidgetGrid {
+    if (placed.none { widgetsOverlap(remapped, it) }) return remapped
+    val newPerPage = (newColumns * sub).coerceAtLeast(1)
+    val page = remapped.col / newPerPage
+    val pageStart = page * newPerPage
+    val pageMaxCol = pageStart + (newPerPage - remapped.spanX).coerceAtLeast(0)
+    val maxRow = maxOf(remapped.row + 24 * sub, 48 * sub)
+    var rr = 0
+    while (rr <= maxRow) {
+        var cc = pageStart
+        while (cc <= pageMaxCol) {
+            val cand = remapped.copy(col = cc, row = rr)
+            if (placed.none { widgetsOverlap(cand, it) }) return cand
+            cc += sub
+        }
+        rr += sub
+    }
+    return remapped
+}
+
 /** 復元済みIDと再試行待ちIDを重複なく結合して永続化文字列を作る純粋関数 */
 internal fun mergePersistedWidgetIds(activeIds: List<Int>, pendingRestoreIds: List<Int>): String =
     (activeIds + pendingRestoreIds).distinct().joinToString(",")

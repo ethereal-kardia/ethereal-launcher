@@ -335,6 +335,26 @@ class WidgetHostManager(private val context: Context) {
         }
     }
 
+    /** 列数変更時に全ウィジェットの所属ページを保って再配置し、占有セル集合(cellKey)を返す */
+    fun remapForColumnChange(oldColumns: Int, newColumns: Int, landscape: Boolean): Set<Long> {
+        val occupiedCells = HashSet<Long>()
+        if (oldColumns <= 0 || newColumns <= 0 || oldColumns == newColumns) return occupiedCells
+        val placed = ArrayList<WidgetGrid>()
+        (ids + pendingRestoreIds).distinct().forEach { id ->
+            val g = gridRect(id, landscape) ?: return@forEach
+            val remapped = remapWidgetColForColumnsChange(g, oldColumns, newColumns, GRID_SUB)
+            val resolved = resolveWidgetOverlapInPage(remapped, placed, newColumns, GRID_SUB)
+            if (resolved != g) setGridRect(id, resolved, landscape)
+            placed.add(resolved)
+            for (r in (resolved.row / GRID_SUB)..((resolved.row + resolved.spanY - 1) / GRID_SUB)) {
+                for (c in (resolved.col / GRID_SUB)..((resolved.col + resolved.spanX - 1) / GRID_SUB)) {
+                    occupiedCells.add(cellKey(r, c))
+                }
+            }
+        }
+        return occupiedCells
+    }
+
     /** 提供元の最小サイズ(dp) */
     fun infoMinSizeDp(id: Int): Pair<Int, Int> {
         val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return Pair(100, 100)

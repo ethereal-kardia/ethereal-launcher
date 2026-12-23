@@ -80,7 +80,8 @@ internal fun computeHomeGridLayout(
         val baseRect = dragged ?: widgetManager.gridRect(id, landscape)
         val rect: WidgetGrid = if (baseRect != null) {
             val fixed = clampWidgetRect(baseRect, columns, totalCols, sub, metrics.rowsPerVPage, metrics.vPageCount)
-            if (dragged != null || fitsFree(fixed)) fixed else findFree(fixed.spanX, fixed.spanY, currentPage)
+            val basePage = (fixed.col / (columns * sub).coerceAtLeast(1)).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+            if (dragged != null || fitsFree(fixed)) fixed else findFree(fixed.spanX, fixed.spanY, basePage)
         } else {
             findFree(defSX, defSY, currentPage)
         }
