@@ -297,35 +297,38 @@ fun SettingsDialog(
                             }
                         }
 
-                        // 診断（クラッシュログ）
+                        // 診断（クラッシュログ＋OSプロセス終了履歴）
                         Section("診断") {
                             val diagCtx = LocalContext.current
                             var crashLog by remember { mutableStateOf(CrashLogger.read(diagCtx)) }
+                            val exitSummary = remember(crashLog) { CrashLogger.readExitHistory(diagCtx, maxNum = 3) }
                             SettingCard {
-                                val logText = crashLog
-                                if (logText != null) {
-                                    Text(
-                                        logText.lines().take(6).joinToString("\n"),
-                                        fontSize = 11.sp,
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        maxLines = 6,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
-                                    )
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(bottom = 10.dp)
+                                val preview = crashLog?.lines()?.take(5)?.joinToString("\n")
+                                    ?: exitSummary.lines().take(5).joinToString("\n")
+                                Text(
+                                    preview,
+                                    fontSize = 11.sp,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    maxLines = 5,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(bottom = 10.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            val report = CrashLogger.buildDiagnosticsReport(diagCtx)
+                                            val cm = diagCtx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(ClipData.newPlainText("EtherealDiagnostics", report))
+                                            Toast.makeText(diagCtx, "診断ログをコピーした", Toast.LENGTH_SHORT).show()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = SAccent, contentColor = SOnAccent)
                                     ) {
-                                        Button(
-                                            onClick = {
-                                                val cm = diagCtx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                cm?.setPrimaryClip(ClipData.newPlainText("EtherealCrashLog", logText))
-                                                Toast.makeText(diagCtx, "クラッシュログをコピーした", Toast.LENGTH_SHORT).show()
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = SAccent, contentColor = SOnAccent)
-                                        ) {
-                                            Text("クラッシュログをコピー")
-                                        }
+                                        Text("診断ログをコピー")
+                                    }
+                                    if (crashLog != null) {
                                         OutlinedButton(onClick = {
                                             CrashLogger.clear(diagCtx)
                                             crashLog = null
@@ -333,13 +336,6 @@ fun SettingsDialog(
                                             Text("消去", color = Color.White)
                                         }
                                     }
-                                } else {
-                                    Text(
-                                        "直前のクラッシュログはありません",
-                                        fontSize = 12.sp,
-                                        color = SDim,
-                                        modifier = Modifier.padding(vertical = 12.dp)
-                                    )
                                 }
                             }
                         }
