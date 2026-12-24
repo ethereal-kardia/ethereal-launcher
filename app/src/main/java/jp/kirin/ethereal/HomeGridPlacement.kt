@@ -207,3 +207,24 @@ internal fun findNextFreeCellInBands(
     }
     return null
 }
+
+/** 列数変更時にウィジェットとアイコンの座標をページ境界を保ってリマップし設定を更新する */
+internal fun applyColumnsChange(
+    ctx: Context,
+    settings: LauncherSettingsState,
+    widgetManager: WidgetHostManager,
+    newCols: Int
+): Boolean {
+    val clamped = newCols.coerceIn(SettingsStore.MIN_COLUMNS, SettingsStore.MAX_COLUMNS)
+    val oldCols = settings.columns
+    if (clamped == oldCols) return false
+    val snapItems = HomeOverviewBus.snapshot
+        ?.takeIf { it.landscape == settings.landscape && it.columns == oldCols }
+        ?.items.orEmpty()
+    val blockedWidgetCells = widgetManager.remapForColumnChange(oldCols, clamped, settings.landscape)
+    HomeLayoutStore.remapForColumnChange(
+        ctx, oldCols, clamped, settings.landscape, snapItems, blockedWidgetCells
+    )
+    settings.updateColumns(clamped)
+    return true
+}

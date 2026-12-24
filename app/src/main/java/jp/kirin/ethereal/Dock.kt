@@ -78,6 +78,28 @@ internal fun computeDockResizeThickness(
         .coerceIn(SettingsStore.MIN_DOCK_THICKNESS, SettingsStore.MAX_DOCK_THICKNESS)
 }
 
+/** 1段に多数(最大20個)並べたときもセル内に収まるアイコンサイズ(dp)を算出する純粋関数 */
+internal fun fitDockIconDp(
+    iconDp: Int,
+    dockWidthDp: Float,
+    dockHeightDp: Float,
+    horizontal: Boolean,
+    cols: Int,
+    gridRows: Int,
+    labelsVisible: Boolean
+): Int {
+    if (dockWidthDp <= 0f || dockHeightDp <= 0f || cols <= 0 || gridRows <= 0) return iconDp
+    val innerW = (dockWidthDp - 16f).coerceAtLeast(16f)
+    val innerH = (dockHeightDp - 16f).coerceAtLeast(16f)
+    val maxForCell = if (horizontal) {
+        (innerW / cols - 4f).toInt()
+    } else {
+        val labelReserve = if (labelsVisible) 18f else 4f
+        (innerH / gridRows - labelReserve).toInt()
+    }
+    return iconDp.coerceAtMost(maxForCell.coerceAtLeast(16))
+}
+
 /** 画面ルート座標からドック内の対象スロット番号（0..rows*slotsPerRow-1）を算出する */
 internal fun dockSlotAtPoint(
     pos: Offset,
@@ -252,8 +274,10 @@ fun HomeDock(
                     val hitSlot = slotBounds.entries.firstOrNull { (idx, b) ->
                         val k = curSlots.getOrNull(idx) ?: return@firstOrNull false
                         if (k !in appsByKeyLatest) return@firstOrNull false
+                        val hx = minOf(hitHalf, b.width * 0.5f)
+                        val hy = minOf(hitHalf, b.height * 0.5f)
                         val c = b.center
-                        kotlin.math.abs(downRoot.x - c.x) <= hitHalf && kotlin.math.abs(downRoot.y - c.y) <= hitHalf
+                        kotlin.math.abs(downRoot.x - c.x) <= hx && kotlin.math.abs(downRoot.y - c.y) <= hy
                     }?.key
                     val hitKey = hitSlot?.let { curSlots.getOrNull(it) }
                     pressedSlot = hitSlot
@@ -349,6 +373,15 @@ fun HomeDock(
                 lineHeight = 14.sp
             )
         }
+        val fittedIconDp = fitDockIconDp(
+            iconDp = iconDp,
+            dockWidthDp = dockSize.width / density,
+            dockHeightDp = dockSize.height / density,
+            horizontal = horizontal,
+            cols = cols,
+            gridRows = gridRows,
+            labelsVisible = labelsVisible
+        )
         // 固定スロットグリッド（空きスロットもそのまま維持し、自動整列しない）
         Column(Modifier.fillMaxSize()) {
             for (r in 0 until gridRows) {
@@ -394,7 +427,7 @@ fun HomeDock(
                                         onLaunch = onLaunch,
                                         showLabel = labelsVisible,
                                         scale = s,
-                                        maxIconDp = iconDp,
+                                        maxIconDp = fittedIconDp,
                                         interactive = false
                                     )
                                 }

@@ -31,7 +31,7 @@ object SettingsStore {
     const val MAX_DOCK_ROWS = 4
     const val DEFAULT_DOCK_ROWS = 1
     const val MIN_DOCK_SLOTS = 2
-    const val MAX_DOCK_SLOTS = 12
+    const val MAX_DOCK_SLOTS = 20
     const val DEFAULT_DOCK_SLOTS = 5
     const val DEFAULT_DOCK_SLOTS_LANDSCAPE = 8
     const val MIN_DOCK_THICKNESS = 56

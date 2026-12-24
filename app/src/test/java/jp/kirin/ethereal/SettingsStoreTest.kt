@@ -46,4 +46,9 @@ class SettingsStoreTest {
         assertEquals(99, SettingsStore.MAX_HOME_PAGES)
         assertEquals(1, SettingsStore.DEFAULT_HOME_VERTICAL_PAGES)
     }
+
+    @Test
+    fun maxDockSlots_allowsUpToTwenty() {
+        assertEquals(20, SettingsStore.MAX_DOCK_SLOTS)
+    }
 }

@@ -127,4 +127,21 @@ class DockMathTest {
         assertTrue(drawerCellScale(pressed = true, longPressed = true, draggingOut = false) > 1f)
         assertTrue(drawerCellScale(pressed = true, longPressed = true, draggingOut = true) < 1f)
     }
+
+    @Test
+    fun dockSlotAtPoint_supportsTwentySlotsPerRow() {
+        val hBounds = Rect(0f, 1000f, 2000f, 1100f)
+        assertEquals(0, dockSlotAtPoint(Offset(10f, 1050f), hBounds, horizontal = true, rows = 1, slotsPerRow = 20))
+        assertEquals(19, dockSlotAtPoint(Offset(1990f, 1050f), hBounds, horizontal = true, rows = 1, slotsPerRow = 20))
+    }
+
+    @Test
+    fun fitDockIconDp_clampsWhenDenseAndPreservesWhenSpacious() {
+        // 800dp幅に20個並べると1セル約39dp → 44dpアイコンは35dpへ縮小される
+        val dense = fitDockIconDp(iconDp = 44, dockWidthDp = 800f, dockHeightDp = 80f, horizontal = true, cols = 20, gridRows = 1, labelsVisible = false)
+        assertTrue("dense icon should shrink below 44dp, got $dense", dense in 16..39)
+        // 800dp幅に5個なら十分余裕があるので44dpのまま維持
+        val spacious = fitDockIconDp(iconDp = 44, dockWidthDp = 800f, dockHeightDp = 80f, horizontal = true, cols = 5, gridRows = 1, labelsVisible = false)
+        assertEquals(44, spacious)
+    }
 }
