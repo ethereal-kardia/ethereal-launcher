@@ -1,9 +1,13 @@
 package jp.kirin.ethereal
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -142,6 +146,7 @@ private fun OverviewInsertSlot(insertAt: Int, thumbH: Float, onClick: () -> Unit
  * ページサムネイルの横並び。アイコン配置とウィジェット矩形を縮小して描き、
  * タップでそのページへ移動、前後・間の「＋」タップで好きな位置に新ページを挿入する。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeOverviewStrip(
     appsByKey: Map<String, AppEntry>,
@@ -153,6 +158,7 @@ fun HomeOverviewStrip(
     onSwapPages: ((Int, Int) -> Unit)? = null
 ) {
     val snap = HomeOverviewBus.snapshot ?: return
+    val haptic = LocalHapticFeedback.current
     val (thumbW, thumbH) = overviewThumbSize(snap.landscape)
     val cols = snap.columns.coerceAtLeast(1)
     val totalRows = snap.rows.coerceAtLeast(1)
@@ -202,7 +208,15 @@ fun HomeOverviewStrip(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Color(0xFF1B2329))
                                 .border(1.5.dp, if (sel) Color(0xFF3FB8C9) else Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                                .clickable { onSelectPage(p, vp) }
+                                .combinedClickable(
+                                    onClick = { onSelectPage(p, vp) },
+                                    onLongClick = if (canRemovePage && onRemovePage != null) {
+                                        {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onRemovePage(p)
+                                        }
+                                    } else null
+                                )
                         ) {
                             val isCellEmpty = cellWidgets.isEmpty() && cellItems.isEmpty()
                             if (isCellEmpty) {

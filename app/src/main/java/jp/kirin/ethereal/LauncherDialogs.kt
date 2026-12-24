@@ -183,6 +183,29 @@ internal fun LauncherDialogs(
     }
 
     if (homeMenuOpen) {
+        val curHomePage = (HomeOverviewBus.snapshot?.takeIf { it.landscape == settings.landscape }?.currentPage ?: 0)
+            .coerceIn(0, (settings.homePages - 1).coerceAtLeast(0))
+        val removeHorizontalPageAt: (Int) -> Unit = { removeAt ->
+            if (settings.homePages > 1) {
+                val clamped = removeAt.coerceIn(0, settings.homePages - 1)
+                if (pageHasItems(clamped)) {
+                    android.widget.Toast.makeText(activity, "${clamped + 1}ページ目にアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    val snap = HomeOverviewBus.snapshot?.takeIf { it.landscape == settings.landscape }
+                    val newPages = settings.homePages - 1
+                    val nextPage = pageAfterHorizontalRemoval(snap?.currentPage ?: 0, clamped, newPages)
+                    if (clamped < settings.homePages - 1) {
+                        HomeLayoutStore.removeHorizontalPage(activity, clamped, settings.columns, settings.landscape, snap?.items.orEmpty())
+                        widgetManager.removeHorizontalPage(clamped, settings.columns, settings.landscape)
+                        favTick++
+                    }
+                    HomeOverviewBus.jumpRequest = nextPage
+                    settings.updateHomePages(newPages)
+                    android.widget.Toast.makeText(activity, "${clamped + 1}ページ目を削除した", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            homeMenuOpen = false
+        }
         HomeMenu(
             onOpenSettings = { homeMenuOpen = false; settingsOpen = true },
             onAddWidget = { homeMenuOpen = false; pickerOpen = true },
@@ -202,6 +225,9 @@ internal fun LauncherDialogs(
             },
             onSelectDockApps = { homeMenuOpen = false; dockPickerOpen = true },
             onManageHidden = { homeMenuOpen = false; hiddenDialogOpen = true },
+            homePages = settings.homePages,
+            currentPage = curHomePage,
+            onRemoveCurrentPage = { removeHorizontalPageAt(curHomePage) },
             homeVerticalPages = settings.homeVerticalPages,
             maxHomePages = SettingsStore.MAX_HOME_PAGES,
             onAddVerticalPage = {
@@ -262,29 +288,7 @@ internal fun LauncherDialogs(
                         homeMenuOpen = false
                     },
                     canRemovePage = settings.homePages > 1,
-                    onRemovePage = { removeAt ->
-                        if (settings.homePages > 1) {
-                            val clamped = removeAt.coerceIn(0, settings.homePages - 1)
-                            if (pageHasItems(clamped)) {
-                                android.widget.Toast.makeText(activity, "${clamped + 1}ページ目にアプリかウィジェットがあります。先に移動するか削除してください", android.widget.Toast.LENGTH_SHORT).show()
-                            } else {
-                                val snap = HomeOverviewBus.snapshot?.takeIf { it.landscape == settings.landscape }
-                                val newPages = settings.homePages - 1
-                                val nextPage = pageAfterHorizontalRemoval(snap?.currentPage ?: 0, clamped, newPages)
-                                if (clamped < settings.homePages - 1) {
-                                    HomeLayoutStore.removeHorizontalPage(
-                                        activity, clamped, settings.columns, settings.landscape, snap?.items.orEmpty()
-                                    )
-                                    widgetManager.removeHorizontalPage(clamped, settings.columns, settings.landscape)
-                                    favTick++
-                                }
-                                HomeOverviewBus.jumpRequest = nextPage
-                                settings.updateHomePages(newPages)
-                                android.widget.Toast.makeText(activity, "${clamped + 1}ページ目を削除した", android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        homeMenuOpen = false
-                    },
+                    onRemovePage = removeHorizontalPageAt,
                     onSwapPages = { fromPage, toPage ->
                         if (fromPage != toPage && fromPage in 0 until settings.homePages && toPage in 0 until settings.homePages) {
                             val snap = HomeOverviewBus.snapshot?.takeIf { it.landscape == settings.landscape }

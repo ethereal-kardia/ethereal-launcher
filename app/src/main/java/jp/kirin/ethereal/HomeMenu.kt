@@ -26,6 +26,9 @@ fun HomeMenu(
     onAddDrawerIcon: () -> Unit = {},
     onSelectDockApps: () -> Unit,
     onManageHidden: () -> Unit,
+    homePages: Int = 1,
+    currentPage: Int = 0,
+    onRemoveCurrentPage: () -> Unit = {},
     homeVerticalPages: Int = 1,
     maxHomePages: Int = 99,
     onAddVerticalPage: () -> Unit = {},
@@ -123,7 +126,17 @@ fun HomeMenu(
                     Icon(Icons.Default.VisibilityOff, contentDescription = null, tint = Color(0xFF3FB8C9), modifier = Modifier.size(22.dp))
                     Text("非表示のアプリを選択", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
                 }
-                
+
+                if (homePages > 1) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = onRemoveCurrentPage).padding(horizontal = 24.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFF9A9A), modifier = Modifier.size(22.dp))
+                        Text("このページを削除（${currentPage + 1}ページ目）", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                    }
+                }
+
                 Row(
                     Modifier.fillMaxWidth()
                         .clickable(enabled = homeVerticalPages < maxHomePages, onClick = onAddVerticalPage)
