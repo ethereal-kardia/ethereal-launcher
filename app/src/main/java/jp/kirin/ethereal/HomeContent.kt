@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +90,7 @@ fun HomeContent(
     pages: Int = 1,
     verticalPages: Int = 1,
     landscape: Boolean = false,
+    dockVisible: Boolean = true,
     dockSlots: List<String?> = emptyList(),
     dockRows: Int = 1,
     dockSlotsPerRow: Int = SettingsStore.DEFAULT_DOCK_SLOTS,
@@ -158,6 +160,13 @@ fun HomeContent(
     // ドックの画面上の矩形（ホームのアイコンをドックへドラッグして追加する判定用）
     var dockBounds by remember { mutableStateOf<Rect?>(null) }
     var dockHover by remember { mutableStateOf(false) }
+    LaunchedEffect(dockVisible) {
+        if (!dockVisible) {
+            dockBounds = null
+            dockHover = false
+            onDockBoundsChange(null)
+        }
+    }
     val onPinchCb by rememberUpdatedState(onPinch)
     // 2本指ピンチ中のホーム縮小（1.0→0.84）と拡大中心
     var pinchZoom by remember { mutableFloatStateOf(1f) }
@@ -167,11 +176,15 @@ fun HomeContent(
     Column(
         Modifier.fillMaxSize().statusBarsPadding()
             .then(
-                when (dockPos) {
-                    SettingsStore.DOCK_BOTTOM -> Modifier.padding(bottom = dockInsetDp.dp + extraNavPad)
-                    SettingsStore.DOCK_TOP -> Modifier.padding(top = dockInsetDp.dp, bottom = extraNavPad)
-                    SettingsStore.DOCK_LEFT -> Modifier.padding(start = dockInsetDp.dp, bottom = extraNavPad)
-                    else -> Modifier.padding(end = dockInsetDp.dp, bottom = extraNavPad)
+                if (!dockVisible) {
+                    Modifier.padding(bottom = extraNavPad)
+                } else {
+                    when (dockPos) {
+                        SettingsStore.DOCK_BOTTOM -> Modifier.padding(bottom = dockInsetDp.dp + extraNavPad)
+                        SettingsStore.DOCK_TOP -> Modifier.padding(top = dockInsetDp.dp, bottom = extraNavPad)
+                        SettingsStore.DOCK_LEFT -> Modifier.padding(start = dockInsetDp.dp, bottom = extraNavPad)
+                        else -> Modifier.padding(end = dockInsetDp.dp, bottom = extraNavPad)
+                    }
                 }
             )
             .graphicsLayer {
@@ -389,7 +402,7 @@ fun HomeContent(
                     onOpenDrawer = swipeOpenDrawer,
                     onDrawerPull = swipeDrawerPull,
                     homeDrop = homeDrop,
-                    dockBounds = dockBounds,
+                    dockBounds = if (dockVisible) dockBounds else null,
                     onAddToDock = onAddToDock,
                     onDropOnItem = onDropOnItem,
                     onDockHover = { dockHover = it },
@@ -404,54 +417,56 @@ fun HomeContent(
             }
         }
     }
-    // ドック（片側に配置。長押しドラッグで太さ変更、設定で縦/横の位置を別々に選べる）
-    val dockAlign = when (dockPos) {
-        SettingsStore.DOCK_BOTTOM -> Alignment.BottomCenter
-        SettingsStore.DOCK_TOP -> Alignment.TopCenter
-        SettingsStore.DOCK_LEFT -> Alignment.CenterStart
-        else -> Alignment.CenterEnd
-    }
-    val dockEdgePadding = when (dockPos) {
-        SettingsStore.DOCK_BOTTOM -> Modifier.navigationBarsPadding().padding(bottom = extraNavPad)
-        SettingsStore.DOCK_TOP -> Modifier.statusBarsPadding()
-        else -> Modifier.statusBarsPadding().navigationBarsPadding().padding(bottom = extraNavPad)
-    }
-    HomeDock(
-        slots = dockSlots,
-        appsByKey = appsByKey,
-        position = dockPos,
-        rows = dockRows,
-        slotsPerRow = dockSlotsPerRow,
-        thicknessCustom = dockThickness,
-        labelsVisible = dockLabelsVisible,
-        scale = iconScale,
-        scrollOffsetProvider = { if (dockScrollWith) homeScroll.value else 0 },
-        onThicknessPreview = onDockThicknessPreview,
-        onThicknessCommit = onDockThicknessCommit,
-        onSlotsChange = onDockSlotsChange,
-        onDragOut = onDockDragOut,
-        onLongPressApp = onLongPress,
-        onBoundsChange = { b ->
-            // Rect の equals 差異で毎レイアウト更新→再コンポジションのループを避けるため明示比較
-            if (b != null) {
-                val cur = dockBounds
-                if (cur == null || cur.left != b.left || cur.top != b.top || cur.right != b.right || cur.bottom != b.bottom) {
-                    dockBounds = b
-                    onDockBoundsChange(b)
+    // ドック（片側に配置。設定で無効化可能、縦/横の位置を別々に選べる）
+    if (dockVisible) {
+        val dockAlign = when (dockPos) {
+            SettingsStore.DOCK_BOTTOM -> Alignment.BottomCenter
+            SettingsStore.DOCK_TOP -> Alignment.TopCenter
+            SettingsStore.DOCK_LEFT -> Alignment.CenterStart
+            else -> Alignment.CenterEnd
+        }
+        val dockEdgePadding = when (dockPos) {
+            SettingsStore.DOCK_BOTTOM -> Modifier.navigationBarsPadding().padding(bottom = extraNavPad)
+            SettingsStore.DOCK_TOP -> Modifier.statusBarsPadding()
+            else -> Modifier.statusBarsPadding().navigationBarsPadding().padding(bottom = extraNavPad)
+        }
+        HomeDock(
+            slots = dockSlots,
+            appsByKey = appsByKey,
+            position = dockPos,
+            rows = dockRows,
+            slotsPerRow = dockSlotsPerRow,
+            thicknessCustom = dockThickness,
+            labelsVisible = dockLabelsVisible,
+            scale = iconScale,
+            scrollOffsetProvider = { if (dockScrollWith) homeScroll.value else 0 },
+            onThicknessPreview = onDockThicknessPreview,
+            onThicknessCommit = onDockThicknessCommit,
+            onSlotsChange = onDockSlotsChange,
+            onDragOut = onDockDragOut,
+            onLongPressApp = onLongPress,
+            onBoundsChange = { b ->
+                // Rect の equals 差異で毎レイアウト更新→再コンポジションのループを避けるため明示比較
+                if (b != null) {
+                    val cur = dockBounds
+                    if (cur == null || cur.left != b.left || cur.top != b.top || cur.right != b.right || cur.bottom != b.bottom) {
+                        dockBounds = b
+                        onDockBoundsChange(b)
+                    }
                 }
-            }
-        },
-        highlight = dockHover || externalDockHover,
-        bgColor = dockBgColor,
-        bgAlpha = dockBgAlpha,
-        onLaunch = { if (AppRepository.isDrawerAction(it)) onOpenDrawer() else AppRepository.launch(ctx, it) },
-        onOpenDrawer = swipeOpenDrawer,
-        onDrawerPull = swipeDrawerPull,
-        modifier = Modifier
-            .align(dockAlign)
-            .then(dockEdgePadding)
-            .padding(8.dp)
-    )
+            },
+            highlight = dockHover || externalDockHover,
+            bgColor = dockBgColor,
+            bgAlpha = dockBgAlpha,
+            onLaunch = { if (AppRepository.isDrawerAction(it)) onOpenDrawer() else AppRepository.launch(ctx, it) },
+            onOpenDrawer = swipeOpenDrawer,
+            onDrawerPull = swipeDrawerPull,
+            modifier = Modifier
+                .align(dockAlign)
+                .then(dockEdgePadding)
+                .padding(8.dp)
+        )
+    }
     if (navBarVisible) {
         val darkNavIcons = when (SettingsStore.sanitizeSystemBarStyle(systemBarStyle)) {
             SettingsStore.SYSTEM_BAR_DARK_ICONS -> true

@@ -54,6 +54,7 @@ fun SettingsDialog(
     subgridStep: Int,
     homePages: Int = SettingsStore.DEFAULT_HOME_PAGES,
     homeVerticalPages: Int = SettingsStore.DEFAULT_HOME_VERTICAL_PAGES,
+    dockVisible: Boolean = true,
     dockRows: Int = SettingsStore.DEFAULT_DOCK_ROWS,
     dockSlots: Int = SettingsStore.DEFAULT_DOCK_SLOTS,
     dockThickness: Int = 0,
@@ -77,6 +78,7 @@ fun SettingsDialog(
     onNavBarVisibleChange: (Boolean) -> Unit = {},
     onHomePagesChange: (Int) -> Unit = {},
     onHomeVerticalPagesChange: (Int) -> Unit = {},
+    onDockVisibleChange: (Boolean) -> Unit = {},
     onDockRowsChange: (Int) -> Unit = {},
     onDockSlotsChange: (Int) -> Unit = {},
     onDockThicknessReset: () -> Unit = {},
@@ -220,16 +222,19 @@ fun SettingsDialog(
                         // ドック
                         Section("ドック") {
                             SettingCard {
-                                StepperRow("段数", "$dockRows", dockRows > SettingsStore.MIN_DOCK_ROWS, dockRows < SettingsStore.MAX_DOCK_ROWS, { onDockRowsChange(dockRows - 1) }, { onDockRowsChange(dockRows + 1) })
-                                StepperRow("1段のアイコン数", "$dockSlots", dockSlots > SettingsStore.MIN_DOCK_SLOTS, dockSlots < SettingsStore.MAX_DOCK_SLOTS, { onDockSlotsChange(dockSlots - 1) }, { onDockSlotsChange(dockSlots + 1) })
-                                ToggleRow("アプリ名を表示", checked = dockLabelsVisible, onCheckedChange = onDockLabelsVisibleChange)
-                                ChoiceField("背景色", listOf("白","黒","濃紺","シアン","透明"), selected = SettingsStore.sanitizeDockBgColor(dockBgColor)) { onDockBgColorChange(it) }
-                                if (SettingsStore.sanitizeDockBgColor(dockBgColor) != SettingsStore.DOCK_BG_NONE) {
-                                    ChoiceField("背景の濃さ", listOf("薄め","中","濃め","不透明"), selected = SettingsStore.sanitizeDockBgAlpha(dockBgAlpha)) { onDockBgAlphaChange(it) }
+                                ToggleRow("ドックを表示", sub = "OFFにするとドックを非表示にしてホームを広く使える", checked = dockVisible, onCheckedChange = onDockVisibleChange)
+                                if (dockVisible) {
+                                    StepperRow("段数", "$dockRows", dockRows > SettingsStore.MIN_DOCK_ROWS, dockRows < SettingsStore.MAX_DOCK_ROWS, { onDockRowsChange(dockRows - 1) }, { onDockRowsChange(dockRows + 1) })
+                                    StepperRow("1段のアイコン数", "$dockSlots", dockSlots > SettingsStore.MIN_DOCK_SLOTS, dockSlots < SettingsStore.MAX_DOCK_SLOTS, { onDockSlotsChange(dockSlots - 1) }, { onDockSlotsChange(dockSlots + 1) })
+                                    ToggleRow("アプリ名を表示", checked = dockLabelsVisible, onCheckedChange = onDockLabelsVisibleChange)
+                                    ChoiceField("背景色", listOf("白","黒","濃紺","シアン","透明"), selected = SettingsStore.sanitizeDockBgColor(dockBgColor)) { onDockBgColorChange(it) }
+                                    if (SettingsStore.sanitizeDockBgColor(dockBgColor) != SettingsStore.DOCK_BG_NONE) {
+                                        ChoiceField("背景の濃さ", listOf("薄め","中","濃め","不透明"), selected = SettingsStore.sanitizeDockBgAlpha(dockBgAlpha)) { onDockBgAlphaChange(it) }
+                                    }
+                                    ChoiceField("縦画面の位置", listOf("下","上","左","右"), selected = SettingsStore.sanitizeDockPos(dockPosPortrait)) { onDockPosPortraitChange(it) }
+                                    ChoiceField("横画面の位置", listOf("下","上","左","右"), selected = SettingsStore.sanitizeDockPos(dockPosLandscape, SettingsStore.DOCK_LEFT)) { onDockPosLandscapeChange(it) }
+                                    ChoiceField("スクロール", listOf("固定","ドックごと追従"), selected = if (dockScrollWith) 1 else 0) { onDockScrollWithChange(it == 1) }
                                 }
-                                ChoiceField("縦画面の位置", listOf("下","上","左","右"), selected = SettingsStore.sanitizeDockPos(dockPosPortrait)) { onDockPosPortraitChange(it) }
-                                ChoiceField("横画面の位置", listOf("下","上","左","右"), selected = SettingsStore.sanitizeDockPos(dockPosLandscape, SettingsStore.DOCK_LEFT)) { onDockPosLandscapeChange(it) }
-                                ChoiceField("スクロール", listOf("固定","ドックごと追従"), selected = if (dockScrollWith) 1 else 0) { onDockScrollWithChange(it == 1) }
                             }
                         }
                         

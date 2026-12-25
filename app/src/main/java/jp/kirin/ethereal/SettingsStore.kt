@@ -70,6 +70,7 @@ object SettingsStore {
     private const val KEY_DOCK_POS_PORTRAIT = "dock_pos_portrait"
     private const val KEY_DOCK_POS_LANDSCAPE = "dock_pos_landscape"
     private const val KEY_DOCK_SCROLL_WITH = "dock_scroll_with_content"
+    internal const val KEY_DOCK_VISIBLE = "dock_visible"
     internal const val KEY_DOCK_LABELS_VISIBLE = "dock_labels_visible"
     internal const val KEY_DOCK_BG_COLOR = "dock_bg_color"
     internal const val KEY_DOCK_BG_ALPHA = "dock_bg_alpha"

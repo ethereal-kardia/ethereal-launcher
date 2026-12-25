@@ -51,4 +51,10 @@ class SettingsStoreTest {
     fun maxDockSlots_allowsUpToTwenty() {
         assertEquals(20, SettingsStore.MAX_DOCK_SLOTS)
     }
+
+    @Test
+    fun dockVisibleKey_isOrientationIndependent() {
+        assertEquals("dock_visible", SettingsStore.orientedKey(SettingsStore.KEY_DOCK_VISIBLE, false))
+        assertEquals("dock_visible_landscape", SettingsStore.orientedKey(SettingsStore.KEY_DOCK_VISIBLE, true))
+    }
 }

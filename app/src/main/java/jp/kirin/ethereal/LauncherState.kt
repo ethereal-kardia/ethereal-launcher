@@ -52,6 +52,8 @@ class LauncherSettingsState(
         private set
     var homeVerticalPages by mutableIntStateOf(SettingsStore.homeVerticalPages(ctx, landscape))
         private set
+    var dockVisible by mutableStateOf(SettingsStore.dockVisible(ctx, landscape))
+        private set
     var dockRows by mutableIntStateOf(SettingsStore.dockRows(ctx, landscape))
         private set
     var dockSlots by mutableIntStateOf(SettingsStore.dockSlots(ctx, landscape))
@@ -92,6 +94,7 @@ class LauncherSettingsState(
         searchVisible = SettingsStore.searchVisible(ctx, landscape)
         homePages = SettingsStore.homePages(ctx, landscape)
         homeVerticalPages = SettingsStore.homeVerticalPages(ctx, landscape)
+        dockVisible = SettingsStore.dockVisible(ctx, landscape)
         dockRows = SettingsStore.dockRows(ctx, landscape)
         dockSlots = SettingsStore.dockSlots(ctx, landscape)
         dockThickness = SettingsStore.dockThickness(ctx, landscape)
@@ -121,6 +124,8 @@ class LauncherSettingsState(
     fun updateSearchVisible(v: Boolean) { searchVisible = v; SettingsStore.setSearchVisible(ctx, v, landscape) }
     fun updateHomePages(v: Int) { val c = v.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES); homePages = c; SettingsStore.setHomePages(ctx, c, landscape) }
     fun updateHomeVerticalPages(v: Int) { val c = v.coerceIn(SettingsStore.MIN_HOME_PAGES, SettingsStore.MAX_HOME_PAGES); homeVerticalPages = c; SettingsStore.setHomeVerticalPages(ctx, c, landscape) }
+
+    fun updateDockVisible(v: Boolean) { dockVisible = v; SettingsStore.setDockVisible(ctx, v, landscape) }
 
     fun updateDockRows(v: Int) {
         val c = v.coerceIn(SettingsStore.MIN_DOCK_ROWS, SettingsStore.MAX_DOCK_ROWS)

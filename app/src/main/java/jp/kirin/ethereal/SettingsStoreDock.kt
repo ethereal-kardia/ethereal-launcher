@@ -32,6 +32,18 @@ fun SettingsStore.setDrawerButtonPos(ctx: Context, xFrac: Float, yFrac: Float, l
         .edit().putString(key, serializeNormalizedPos(xFrac, yFrac)).apply()
 }
 
+/** ドックの表示有無（縦横独立。既定は true） */
+fun SettingsStore.dockVisible(ctx: Context, landscape: Boolean = false): Boolean {
+    val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+    val key = orientedKey(KEY_DOCK_VISIBLE, landscape)
+    return if (p.contains(key)) p.safeBool(key, true) else p.safeBool(KEY_DOCK_VISIBLE, true)
+}
+
+fun SettingsStore.setDockVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
+    ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
+        .edit().putBoolean(orientedKey(KEY_DOCK_VISIBLE, landscape), visible).apply()
+}
+
 /** ドックのアプリ名表示（縦横独立。未設定時はホームのアプリ名表示を継承） */
 fun SettingsStore.dockLabelsVisible(ctx: Context, landscape: Boolean = false): Boolean {
     val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)

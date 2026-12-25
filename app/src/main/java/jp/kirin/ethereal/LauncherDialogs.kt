@@ -334,6 +334,7 @@ internal fun LauncherDialogs(
             subgridStep = settings.subgridStep,
             homePages = settings.homePages,
             homeVerticalPages = settings.homeVerticalPages,
+            dockVisible = settings.dockVisible,
             dockRows = settings.dockRows,
             dockSlots = settings.dockSlots,
             dockThickness = settings.dockThickness,
@@ -357,6 +358,7 @@ internal fun LauncherDialogs(
                     settings.updateHomeVerticalPages(it)
                 }
             },
+            onDockVisibleChange = { settings.updateDockVisible(it) },
             onDockRowsChange = { settings.updateDockRows(it) },
             onDockSlotsChange = { settings.updateDockSlots(it) },
             onDockThicknessReset = { settings.resetDockThickness() },

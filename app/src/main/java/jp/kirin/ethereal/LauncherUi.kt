@@ -258,6 +258,7 @@ fun EtherealApp(
             pages = settings.homePages,
             verticalPages = settings.homeVerticalPages,
             landscape = landscape,
+            dockVisible = settings.dockVisible,
             dockSlots = dockSlots,
             dockRows = settings.dockRows,
             dockSlotsPerRow = settings.dockSlots,
@@ -271,7 +272,7 @@ fun EtherealApp(
             onDockThicknessPreview = { settings.previewDockThickness(it) },
             onDockThicknessCommit = { settings.commitDockThickness() },
             onDockSlotsChange = { newSlots -> DockStore.setSlots(activity, newSlots); dockTick++ },
-            externalDockHover = drawerDragGhost?.let { it.app != null && dockBounds?.contains(it.pos) == true } == true,
+            externalDockHover = settings.dockVisible && drawerDragGhost?.let { it.app != null && dockBounds?.contains(it.pos) == true } == true,
             onDockBoundsChange = { dockBounds = it },
             onDockDragOut = { key, pos ->
                 // ドックから外してホームへ（Nova風: 指を離した場所にそのまま着地する）
@@ -414,7 +415,7 @@ fun EtherealApp(
             drawerDragGhost = drawerDragGhost,
             rootOrigin = rootOrigin,
             rootWidth = rootWidth,
-            dockBounds = dockBounds,
+            dockBounds = if (settings.dockVisible) dockBounds else null,
             onAddHomePage = {
                 if (settings.homePages < SettingsStore.MAX_HOME_PAGES) {
                     settings.updateHomePages(settings.homePages + 1)
@@ -443,7 +444,7 @@ fun EtherealApp(
             onFocusConsumed = { drawerFocusSearch = false },
             onAppDragToHome = { app, pos ->
                 val key = app.component.flattenToString()
-                val b = dockBounds
+                val b = if (settings.dockVisible) dockBounds else null
                 if (b != null && b.contains(pos)) {
                     val slotIdx = dockSlotAtPoint(pos, b, dockIsHorizontal(activeDockPos), settings.dockRows, settings.dockSlots)
                     if (!DockStore.placeAt(activity, key, slotIdx, totalDockSlots)) {
