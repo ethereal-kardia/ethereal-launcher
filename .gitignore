@@ -7,3 +7,5 @@ local.properties
 keystore.properties
 tmp_shots/
 .kotlin/
+AGENTS.md
+.learnings/
