@@ -4,13 +4,14 @@ import android.content.Context
 
 object SettingsStore {
     const val MIN_COLUMNS = 2
-    const val MAX_COLUMNS = 20
+    const val MAX_COLUMNS = 100
+    const val MAX_DRAWER_COLUMNS = 20
     const val DEFAULT_COLUMNS = 4
     const val DEFAULT_COLUMNS_LANDSCAPE = 10
     const val DEFAULT_DRAWER_COLUMNS = 4
     const val DEFAULT_DRAWER_COLUMNS_LANDSCAPE = 8
     const val MIN_ROWS = 3
-    const val MAX_ROWS = 20
+    const val MAX_ROWS = 100
     const val DEFAULT_ROWS = 5
     const val DEFAULT_ROWS_LANDSCAPE = 6
     const val MIN_ICON_SCALE = -2
@@ -105,13 +106,13 @@ object SettingsStore {
         val defaultCols = if (landscape) DEFAULT_DRAWER_COLUMNS_LANDSCAPE else DEFAULT_DRAWER_COLUMNS
         return ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .safeInt(orientedKey(KEY_DRAWER_COLUMNS, landscape), defaultCols)
-            .coerceIn(MIN_COLUMNS, MAX_COLUMNS)
+            .coerceIn(MIN_COLUMNS, MAX_DRAWER_COLUMNS)
     }
 
     fun setDrawerColumns(ctx: Context, n: Int, landscape: Boolean = false) {
         ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
             .edit()
-            .putInt(orientedKey(KEY_DRAWER_COLUMNS, landscape), n.coerceIn(MIN_COLUMNS, MAX_COLUMNS))
+            .putInt(orientedKey(KEY_DRAWER_COLUMNS, landscape), n.coerceIn(MIN_COLUMNS, MAX_DRAWER_COLUMNS))
             .apply()
     }
 

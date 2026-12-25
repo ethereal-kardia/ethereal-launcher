@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -178,10 +180,10 @@ fun SettingsDialog(
                         Section("ホーム") {
                             Text("列数・行数・ページ数・アイコン大きさ・ドック・配置は縦向きと横向きで完全に別々に保存される", color = SDim, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                             SettingCard {
-                                StepperRow("列数", "$columns", columns > SettingsStore.MIN_COLUMNS, columns < SettingsStore.MAX_COLUMNS, { onColumnsChange(columns - 1) }, { onColumnsChange(columns + 1) })
-                                StepperRow("行数", "$gridRows", gridRows > SettingsStore.MIN_ROWS, gridRows < SettingsStore.MAX_ROWS, { onGridRowsChange(gridRows - 1) }, { onGridRowsChange(gridRows + 1) })
-                                StepperRow("横ページ数", "$homePages", homePages > SettingsStore.MIN_HOME_PAGES, homePages < SettingsStore.MAX_HOME_PAGES, { onHomePagesChange(homePages - 1) }, { onHomePagesChange(homePages + 1) })
-                                StepperRow("縦ページ数", "$homeVerticalPages", homeVerticalPages > SettingsStore.MIN_HOME_PAGES, homeVerticalPages < SettingsStore.MAX_HOME_PAGES, { onHomeVerticalPagesChange(homeVerticalPages - 1) }, { onHomeVerticalPagesChange(homeVerticalPages + 1) })
+                                StepperRow("列数", "$columns", columns > SettingsStore.MIN_COLUMNS, columns < SettingsStore.MAX_COLUMNS, { onColumnsChange(columns - 1) }, { onColumnsChange(columns + 1) }, SettingsStore.MIN_COLUMNS..SettingsStore.MAX_COLUMNS, onColumnsChange)
+                                StepperRow("行数", "$gridRows", gridRows > SettingsStore.MIN_ROWS, gridRows < SettingsStore.MAX_ROWS, { onGridRowsChange(gridRows - 1) }, { onGridRowsChange(gridRows + 1) }, SettingsStore.MIN_ROWS..SettingsStore.MAX_ROWS, onGridRowsChange)
+                                StepperRow("横ページ数", "$homePages", homePages > SettingsStore.MIN_HOME_PAGES, homePages < SettingsStore.MAX_HOME_PAGES, { onHomePagesChange(homePages - 1) }, { onHomePagesChange(homePages + 1) }, SettingsStore.MIN_HOME_PAGES..SettingsStore.MAX_HOME_PAGES, onHomePagesChange)
+                                StepperRow("縦ページ数", "$homeVerticalPages", homeVerticalPages > SettingsStore.MIN_HOME_PAGES, homeVerticalPages < SettingsStore.MAX_HOME_PAGES, { onHomeVerticalPagesChange(homeVerticalPages - 1) }, { onHomeVerticalPagesChange(homeVerticalPages + 1) }, SettingsStore.MIN_HOME_PAGES..SettingsStore.MAX_HOME_PAGES, onHomeVerticalPagesChange)
                                 ToggleRow("時計を表示", checked = clockVisible, onCheckedChange = onClockVisibleChange)
                                 ToggleRow("検索バーを表示", checked = searchVisible, onCheckedChange = onSearchVisibleChange)
                                 ToggleRow("アプリ名を表示", checked = homeLabelsVisible, onCheckedChange = onHomeLabelsVisibleChange)
@@ -211,7 +213,7 @@ fun SettingsDialog(
                                     { onIconScaleChange(iconScale - 1) },
                                     { onIconScaleChange(iconScale + 1) }
                                 )
-                                StepperRow("ドロワーの列数", "$drawerColumns", drawerColumns > SettingsStore.MIN_COLUMNS, drawerColumns < SettingsStore.MAX_COLUMNS, { onDrawerColumnsChange(drawerColumns - 1) }, { onDrawerColumnsChange(drawerColumns + 1) })
+                                StepperRow("ドロワーの列数", "$drawerColumns", drawerColumns > SettingsStore.MIN_COLUMNS, drawerColumns < SettingsStore.MAX_DRAWER_COLUMNS, { onDrawerColumnsChange(drawerColumns - 1) }, { onDrawerColumnsChange(drawerColumns + 1) }, SettingsStore.MIN_COLUMNS..SettingsStore.MAX_DRAWER_COLUMNS, onDrawerColumnsChange)
                                 ToggleRow("ドロワーでアプリ名を表示", checked = drawerLabelsVisible, onCheckedChange = onDrawerLabelsVisibleChange)
                                 ToggleRow("スワイプでドロワーを開く", sub = "上スワイプ・2本指スワイプ（ボタンとダブルタップは常に有効）", checked = drawerSwipeEnabled, onCheckedChange = onDrawerSwipeEnabledChange)
                                 ToggleRow("ドロワーを名前順に並べる", sub = "OFFなら保存した並び順（長押しドラッグで並び替え）", checked = drawerSortAlpha, onCheckedChange = onDrawerSortAlphaChange)
@@ -225,7 +227,7 @@ fun SettingsDialog(
                                 ToggleRow("ドックを表示", sub = "OFFにするとドックを非表示にしてホームを広く使える", checked = dockVisible, onCheckedChange = onDockVisibleChange)
                                 if (dockVisible) {
                                     StepperRow("段数", "$dockRows", dockRows > SettingsStore.MIN_DOCK_ROWS, dockRows < SettingsStore.MAX_DOCK_ROWS, { onDockRowsChange(dockRows - 1) }, { onDockRowsChange(dockRows + 1) })
-                                    StepperRow("1段のアイコン数", "$dockSlots", dockSlots > SettingsStore.MIN_DOCK_SLOTS, dockSlots < SettingsStore.MAX_DOCK_SLOTS, { onDockSlotsChange(dockSlots - 1) }, { onDockSlotsChange(dockSlots + 1) })
+                                    StepperRow("1段のアイコン数", "$dockSlots", dockSlots > SettingsStore.MIN_DOCK_SLOTS, dockSlots < SettingsStore.MAX_DOCK_SLOTS, { onDockSlotsChange(dockSlots - 1) }, { onDockSlotsChange(dockSlots + 1) }, SettingsStore.MIN_DOCK_SLOTS..SettingsStore.MAX_DOCK_SLOTS, onDockSlotsChange)
                                     ToggleRow("アプリ名を表示", checked = dockLabelsVisible, onCheckedChange = onDockLabelsVisibleChange)
                                     ChoiceField("背景色", listOf("白","黒","濃紺","シアン","透明"), selected = SettingsStore.sanitizeDockBgColor(dockBgColor)) { onDockBgColorChange(it) }
                                     if (SettingsStore.sanitizeDockBgColor(dockBgColor) != SettingsStore.DOCK_BG_NONE) {
@@ -358,7 +360,19 @@ fun SettingsDialog(
     HorizontalDivider(color = SDivider, modifier = Modifier.fillMaxWidth()) 
 }
 
-@Composable private fun StepperRow(label: String, value: String, canMinus: Boolean, canPlus: Boolean, onMinus: () -> Unit, onPlus: () -> Unit) {
+@Composable private fun StepperRow(
+    label: String,
+    value: String,
+    canMinus: Boolean,
+    canPlus: Boolean,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    directRange: IntRange? = null,
+    onDirectValue: ((Int) -> Unit)? = null
+) {
+    var inputOpen by remember { mutableStateOf(false) }
+    var draft by remember(value) { mutableStateOf(value) }
+    val canDirect = directRange != null && onDirectValue != null
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Row(
@@ -368,11 +382,56 @@ fun SettingsDialog(
             IconButton(onClick = onMinus, enabled = canMinus, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.Remove, contentDescription = "減らす", tint = if (canMinus) SAccent else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(18.dp))
             }
-            Text(value, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 40.dp))
+            Text(
+                value,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = if (canDirect) SAccent else Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .widthIn(min = 40.dp)
+                    .then(
+                        if (canDirect) Modifier.clip(RoundedCornerShape(8.dp)).clickable { draft = value; inputOpen = true }.padding(vertical = 4.dp)
+                        else Modifier
+                    )
+            )
             IconButton(onClick = onPlus, enabled = canPlus, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Default.Add, contentDescription = "増やす", tint = if (canPlus) SAccent else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(18.dp))
             }
         }
+    }
+    if (inputOpen && directRange != null && onDirectValue != null) {
+        AlertDialog(
+            onDismissRequest = { inputOpen = false },
+            containerColor = SSheet,
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
+            title = { Text("$label (${directRange.first}〜${directRange.last})", fontSize = 16.sp) },
+            text = {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { s -> draft = s.filter { it.isDigit() }.take(3) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = SAccent,
+                        unfocusedBorderColor = SDim,
+                        cursorColor = SAccent
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    draft.toIntOrNull()?.let { onDirectValue(it.coerceIn(directRange.first, directRange.last)) }
+                    inputOpen = false
+                }) { Text("決定", color = SAccent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { inputOpen = false }) { Text("キャンセル", color = SDim) }
+            }
+        )
     }
     RowDivider()
 }

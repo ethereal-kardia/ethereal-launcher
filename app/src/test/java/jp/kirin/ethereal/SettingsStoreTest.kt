@@ -57,4 +57,20 @@ class SettingsStoreTest {
         assertEquals("dock_visible", SettingsStore.orientedKey(SettingsStore.KEY_DOCK_VISIBLE, false))
         assertEquals("dock_visible_landscape", SettingsStore.orientedKey(SettingsStore.KEY_DOCK_VISIBLE, true))
     }
+
+    @Test
+    fun gridLimits_allow100OnHomeAndKeepDrawerAt20() {
+        assertEquals(100, SettingsStore.MAX_COLUMNS)
+        assertEquals(100, SettingsStore.MAX_ROWS)
+        assertEquals(20, SettingsStore.MAX_DRAWER_COLUMNS)
+    }
+
+    @Test
+    fun guideLineThinning_thinsDenseGrids() {
+        assertEquals(1, guideLineStep(40f))
+        assertEquals(2, guideLineStep(15f))
+        assertEquals(5, guideLineStep(8f))
+        assertEquals(true, shouldShowSubGuide(40f, step = 2, sub = 4))
+        assertEquals(false, shouldShowSubGuide(18f, step = 2, sub = 4))
+    }
 }

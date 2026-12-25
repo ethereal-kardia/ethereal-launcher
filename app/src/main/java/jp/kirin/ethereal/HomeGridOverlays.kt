@@ -37,35 +37,55 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 編集/ドラッグ中に表示するグリッドのガイド線（ページ毎の左右8dp余白を考慮） */
+/** 高密度グリッド時のガイド線間引き間隔（セル幅/高さが 10dp 未満なら 5 マスごと、20dp 未満なら 2 マスごと） */
+internal fun guideLineStep(cellDp: Float): Int = when {
+    cellDp < 10f -> 5
+    cellDp < 20f -> 2
+    else -> 1
+}
+
+/** サブグリッド線を描画するか（セル幅/高さが 24dp 未満の高密度時はサブ線を省略して見やすさを保つ） */
+internal fun shouldShowSubGuide(cellDp: Float, step: Int, sub: Int): Boolean =
+    step < sub && cellDp >= 24f
+
+/** 編集/ドラッグ中に表示するグリッドのガイド線（ページ毎の左右8dp余白と高密度時の間引きを考慮） */
 @Composable
 internal fun BoxScope.HomeGridGuideLines(metrics: HomeGridMetrics) {
     Canvas(Modifier.matchParentSize()) {
         val lineColor = Color.White.copy(alpha = 0.07f)
         val subColor = Color.White.copy(alpha = 0.03f)
-        val showSub = metrics.step < metrics.sub
+        val showSubX = shouldShowSubGuide(metrics.cellWdp, metrics.step, metrics.sub)
+        val colStep = guideLineStep(metrics.cellWdp)
         if (metrics.unitWpx > 0f) {
+            val inc = if (showSubX) 1 else metrics.sub * colStep
             for (pg in 0 until metrics.pageCount) {
                 val baseX = pg * metrics.pageWpx + 8f * metrics.density
-                for (i in 0..metrics.perPageUnits) {
+                var i = 0
+                while (i <= metrics.perPageUnits) {
                     val gx = baseX + i * metrics.unitWpx
                     drawLine(
-                        if (showSub && i % metrics.sub != 0) subColor else lineColor,
+                        if (showSubX && i % metrics.sub != 0) subColor else lineColor,
                         Offset(gx, 0f), Offset(gx, size.height), 1f
                     )
+                    i += inc
                 }
             }
         }
+        val showSubY = shouldShowSubGuide(metrics.cellHdp, metrics.step, metrics.sub)
+        val rowStep = guideLineStep(metrics.cellHdp)
         if (metrics.unitHpx <= 0f) return@Canvas
+        val incY = if (showSubY) 1 else metrics.sub * rowStep
+        val stepPxY = metrics.unitHpx * incY
+        if (stepPxY <= 0f) return@Canvas
         var gy = 0f
         var iy = 0
         while (gy <= size.height) {
             drawLine(
-                if (showSub && iy % metrics.sub != 0) subColor else lineColor,
+                if (showSubY && iy % metrics.sub != 0) subColor else lineColor,
                 Offset(0f, gy), Offset(size.width, gy), 1f
             )
-            gy += metrics.unitHpx
-            iy++
+            gy += stepPxY
+            iy += incY
         }
     }
 }

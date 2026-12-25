@@ -9,7 +9,7 @@ class HomeGridPlacementTest {
     @Test
     fun clampWidgetRect_enforcesBoundsAndSpans() {
         // columns=4, pageCount=2 => totalCols=8, sub=2 => pageWidth=8u, totalWidth=16u
-        val r = clampWidgetRect(WidgetGrid(col = 14, row = -3, spanX = 12, spanY = 50), columns = 4, totalCols = 8, sub = 2)
+        val r = clampWidgetRect(WidgetGrid(col = 14, row = -3, spanX = 12, spanY = SettingsStore.MAX_ROWS * 2 + 10), columns = 4, totalCols = 8, sub = 2)
         assertEquals(8, r.spanX)
         assertEquals(SettingsStore.MAX_ROWS * 2, r.spanY)
         assertEquals(8, r.col)

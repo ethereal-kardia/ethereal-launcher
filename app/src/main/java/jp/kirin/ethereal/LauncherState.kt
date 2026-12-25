@@ -109,7 +109,7 @@ class LauncherSettingsState(
 
     fun updateColumns(v: Int) { val c = v.coerceIn(SettingsStore.MIN_COLUMNS, SettingsStore.MAX_COLUMNS); columns = c; SettingsStore.setGridColumns(ctx, c, landscape) }
     fun updateGridRows(v: Int) { val c = v.coerceIn(SettingsStore.MIN_ROWS, SettingsStore.MAX_ROWS); gridRows = c; SettingsStore.setGridRows(ctx, c, landscape) }
-    fun updateDrawerColumns(v: Int) { val c = v.coerceIn(SettingsStore.MIN_COLUMNS, SettingsStore.MAX_COLUMNS); drawerColumns = c; SettingsStore.setDrawerColumns(ctx, c, landscape) }
+    fun updateDrawerColumns(v: Int) { val c = v.coerceIn(SettingsStore.MIN_COLUMNS, SettingsStore.MAX_DRAWER_COLUMNS); drawerColumns = c; SettingsStore.setDrawerColumns(ctx, c, landscape) }
     fun updateClockVisible(v: Boolean) { clockVisible = v; SettingsStore.setClockVisible(ctx, v, landscape) }
     fun updateDoubleTapLock(v: Boolean) { doubleTapLock = v; SettingsStore.setDoubleTapLock(ctx, v) }
     fun updateNavBarVisible(v: Boolean) { navBarVisible = v; SettingsStore.setNavBarVisible(ctx, v) }
