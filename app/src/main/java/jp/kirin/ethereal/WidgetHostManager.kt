@@ -15,6 +15,22 @@ const val GRID_SUB = 4
 
 data class WidgetGrid(val col: Int, val row: Int, val spanX: Int, val spanY: Int)
 
+/**
+ * ウィジェットIDが横画面所属かを判定する純粋関数。
+ * 明示保存された land_<id> があればそれを優先し、旧バージョンからの移行時は
+ * 縦座標(grid_<id>)があれば縦専用(false)、横座標(grid_L_<id>)のみなら横専用(true)、どちらも無ければ縦(false)とする。
+ */
+internal fun resolveWidgetLandscape(
+    savedLand: Boolean?,
+    hasPortraitGrid: Boolean,
+    hasLandscapeGrid: Boolean
+): Boolean = when {
+    savedLand != null -> savedLand
+    hasPortraitGrid -> false
+    hasLandscapeGrid -> true
+    else -> false
+}
+
 
 /**
  * システム既定のウィジェット外周パディング（getDefaultPaddingForWidget）を除去し、
@@ -125,7 +141,19 @@ class WidgetHostManager(private val context: Context) {
         return Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).setComponent(c).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
     }
 
-    fun addView(id: Int): Boolean {
+    private fun landKey(id: Int) = "land_$id"
+
+    /** このウィジェットIDが横画面所属か（縦横完全独立） */
+    fun isLandscapeWidget(id: Int): Boolean {
+        val saved = if (prefs.contains(landKey(id))) prefs.getBoolean(landKey(id), false) else null
+        return resolveWidgetLandscape(
+            savedLand = saved,
+            hasPortraitGrid = prefs.contains(gridKey(id, false)),
+            hasLandscapeGrid = prefs.contains(gridKey(id, true))
+        )
+    }
+
+    fun addView(id: Int, landscape: Boolean = false): Boolean {
         if (id in ids) return false
 
         val info = runCatching { manager.getAppWidgetInfo(id) }.getOrNull() ?: return false
@@ -146,6 +174,7 @@ class WidgetHostManager(private val context: Context) {
         pendingRestoreIds.remove(id)
         ids.add(id)
         hostViews.add(v)
+        prefs.edit().putBoolean(landKey(id), landscape).apply()
         save()
         return true
     }
@@ -159,7 +188,7 @@ class WidgetHostManager(private val context: Context) {
         val staleHidden = (prefs.getString("hidden_ids", "") ?: "").split(",").mapNotNull { it.toIntOrNull() }
         staleHidden.forEach { hid ->
             runCatching { host.deleteAppWidgetId(hid) }
-            prefs.edit().remove(sizeKey(hid)).remove(gridKey(hid, false)).remove(gridKey(hid, true)).remove(lockKey(hid)).apply()
+            prefs.edit().remove(sizeKey(hid)).remove(gridKey(hid, false)).remove(gridKey(hid, true)).remove(lockKey(hid)).remove(landKey(hid)).apply()
         }
         prefs.edit().remove("hidden_ids").apply()
         val idsStr = prefs.getString("ids", "") ?: ""
@@ -237,6 +266,10 @@ class WidgetHostManager(private val context: Context) {
 
     fun views(): List<AppWidgetHostView> = hostViews.filter { it.appWidgetId !in hidden }
 
+    /** 指定向き（縦または横）に所属するウィジェットのみ返す */
+    fun views(landscape: Boolean): List<AppWidgetHostView> =
+        hostViews.filter { it.appWidgetId !in hidden && isLandscapeWidget(it.appWidgetId) == landscape }
+
     // ---- 削除Undo: 6秒間は非表示にするだけで実体とバインドを保持する ----
     private val hidden = mutableSetOf<Int>()
 
@@ -266,7 +299,7 @@ class WidgetHostManager(private val context: Context) {
         pendingRestoreIds.remove(id)
         hostViews.removeIf { it.appWidgetId == id }
         runCatching { host.deleteAppWidgetId(id) }
-        prefs.edit().remove(sizeKey(id)).remove(gridKey(id, false)).remove(gridKey(id, true)).remove(lockKey(id)).apply()
+        prefs.edit().remove(sizeKey(id)).remove(gridKey(id, false)).remove(gridKey(id, true)).remove(lockKey(id)).remove(landKey(id)).apply()
         save()
     }
 
@@ -276,7 +309,7 @@ class WidgetHostManager(private val context: Context) {
         pendingRestoreIds.remove(id)
         hostViews.removeIf { it.appWidgetId == id }
         runCatching { host.deleteAppWidgetId(id) }
-        prefs.edit().remove(sizeKey(id)).remove(gridKey(id, false)).remove(gridKey(id, true)).remove(lockKey(id)).apply()
+        prefs.edit().remove(sizeKey(id)).remove(gridKey(id, false)).remove(gridKey(id, true)).remove(lockKey(id)).remove(landKey(id)).apply()
         save()
     }
 
@@ -309,6 +342,7 @@ class WidgetHostManager(private val context: Context) {
         if (columns <= 0 || insertAtPage < 0) return
         val allIds = (ids + pendingRestoreIds).distinct()
         allIds.forEach { id ->
+            if (isLandscapeWidget(id) != landscape) return@forEach
             val g = gridRect(id, landscape) ?: return@forEach
             val shifted = shiftWidgetColForInsertedPage(g, insertAtPage, columns, GRID_SUB)
             if (shifted != g) setGridRect(id, shifted, landscape)
@@ -319,6 +353,7 @@ class WidgetHostManager(private val context: Context) {
     fun removeHorizontalPage(removeAtPage: Int, columns: Int, landscape: Boolean) {
         if (columns <= 0 || removeAtPage < 0) return
         (ids + pendingRestoreIds).distinct().forEach { id ->
+            if (isLandscapeWidget(id) != landscape) return@forEach
             val g = gridRect(id, landscape) ?: return@forEach
             val shifted = shiftWidgetColForRemovedPage(g, removeAtPage, columns, GRID_SUB)
             if (shifted != g) setGridRect(id, shifted, landscape)
@@ -329,6 +364,7 @@ class WidgetHostManager(private val context: Context) {
     fun swapHorizontalPages(pageA: Int, pageB: Int, columns: Int, landscape: Boolean) {
         if (columns <= 0 || pageA < 0 || pageB < 0 || pageA == pageB) return
         (ids + pendingRestoreIds).distinct().forEach { id ->
+            if (isLandscapeWidget(id) != landscape) return@forEach
             val g = gridRect(id, landscape) ?: return@forEach
             val swapped = shiftWidgetColForSwappedPages(g, pageA, pageB, columns, GRID_SUB)
             if (swapped != g) setGridRect(id, swapped, landscape)
@@ -341,6 +377,7 @@ class WidgetHostManager(private val context: Context) {
         if (oldColumns <= 0 || newColumns <= 0 || oldColumns == newColumns) return occupiedCells
         val placed = ArrayList<WidgetGrid>()
         (ids + pendingRestoreIds).distinct().forEach { id ->
+            if (isLandscapeWidget(id) != landscape) return@forEach
             val g = gridRect(id, landscape) ?: return@forEach
             val remapped = remapWidgetColForColumnsChange(g, oldColumns, newColumns, GRID_SUB)
             val resolved = resolveWidgetOverlapInPage(remapped, placed, newColumns, GRID_SUB)

@@ -35,8 +35,7 @@ fun SettingsStore.setDrawerButtonPos(ctx: Context, xFrac: Float, yFrac: Float, l
 /** ドックの表示有無（縦横独立。既定は true） */
 fun SettingsStore.dockVisible(ctx: Context, landscape: Boolean = false): Boolean {
     val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-    val key = orientedKey(KEY_DOCK_VISIBLE, landscape)
-    return if (p.contains(key)) p.safeBool(key, true) else p.safeBool(KEY_DOCK_VISIBLE, true)
+    return p.safeBool(orientedKey(KEY_DOCK_VISIBLE, landscape), true)
 }
 
 fun SettingsStore.setDockVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
@@ -48,11 +47,7 @@ fun SettingsStore.setDockVisible(ctx: Context, visible: Boolean, landscape: Bool
 fun SettingsStore.dockLabelsVisible(ctx: Context, landscape: Boolean = false): Boolean {
     val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
     val key = orientedKey(KEY_DOCK_LABELS_VISIBLE, landscape)
-    return when {
-        p.contains(key) -> p.safeBool(key, true)
-        p.contains(KEY_DOCK_LABELS_VISIBLE) -> p.safeBool(KEY_DOCK_LABELS_VISIBLE, true)
-        else -> homeLabelsVisible(ctx, landscape)
-    }
+    return if (p.contains(key)) p.safeBool(key, true) else homeLabelsVisible(ctx, landscape)
 }
 
 fun SettingsStore.setDockLabelsVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
@@ -69,9 +64,7 @@ internal fun SettingsStore.sanitizeDockBgAlpha(v: Int): Int =
 /** ドックの背景色（0=白, 1=黒, 2=濃紺, 3=シアン, 4=透明。縦横独立） */
 fun SettingsStore.dockBgColor(ctx: Context, landscape: Boolean = false): Int {
     val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-    val key = orientedKey(KEY_DOCK_BG_COLOR, landscape)
-    val raw = if (p.contains(key)) p.safeInt(key, DOCK_BG_WHITE) else p.safeInt(KEY_DOCK_BG_COLOR, DOCK_BG_WHITE)
-    return sanitizeDockBgColor(raw)
+    return sanitizeDockBgColor(p.safeInt(orientedKey(KEY_DOCK_BG_COLOR, landscape), DOCK_BG_WHITE))
 }
 
 fun SettingsStore.setDockBgColor(ctx: Context, color: Int, landscape: Boolean = false) {
@@ -82,9 +75,7 @@ fun SettingsStore.setDockBgColor(ctx: Context, color: Int, landscape: Boolean = 
 /** ドック背景の濃さ（0=薄め, 1=中, 2=濃め, 3=不透明。縦横独立） */
 fun SettingsStore.dockBgAlpha(ctx: Context, landscape: Boolean = false): Int {
     val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-    val key = orientedKey(KEY_DOCK_BG_ALPHA, landscape)
-    val raw = if (p.contains(key)) p.safeInt(key, DOCK_ALPHA_LIGHT) else p.safeInt(KEY_DOCK_BG_ALPHA, DOCK_ALPHA_LIGHT)
-    return sanitizeDockBgAlpha(raw)
+    return sanitizeDockBgAlpha(p.safeInt(orientedKey(KEY_DOCK_BG_ALPHA, landscape), DOCK_ALPHA_LIGHT))
 }
 
 fun SettingsStore.setDockBgAlpha(ctx: Context, alpha: Int, landscape: Boolean = false) {

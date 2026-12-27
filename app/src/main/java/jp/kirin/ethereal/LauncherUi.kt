@@ -48,18 +48,18 @@ fun EtherealApp(
     var drawerFocusSearch by remember { mutableStateOf(false) }
     val queryState = rememberSaveable { mutableStateOf("") }; var query by queryState
     val selectedState = remember { mutableStateOf<SelectedApp?>(null) }; var selected by selectedState
+    // 縦向き/横向きでレイアウトプロファイル（列数・行数・アイコンサイズ・ページ数・ドック・中身すべて）を完全独立保存する
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val settings = rememberLauncherSettingsState(activity, landscape)
     val widgetTickState = remember { mutableIntStateOf(0) }; var widgetTick by widgetTickState
-    // widgetTick が変わるたびにホストビュー一覧を取り直す
-    val widgetViews = remember(widgetTick, resumeTick) { widgetManager.views() }
+    // widgetTick・向きが変わるたびに該当向きのホストビュー一覧を取り直す
+    val widgetViews = remember(widgetTick, resumeTick, landscape) { widgetManager.views(landscape) }
     val pickerOpenState = remember { mutableStateOf(false) }; var pickerOpen by pickerOpenState
     val pendingIdState = rememberSaveable { mutableIntStateOf(-1) }
     // 追加直後に「長押しドラッグで配置」待ちになっているウィジェットID（置き場所確定まで浮かせて他要素を動かさない）
     val pendingNewWidgetState = rememberSaveable { mutableStateOf<Int?>(null) }; var pendingNewWidget by pendingNewWidgetState
     // 設定（SettingsStore に永続化）
     val settingsOpenState = remember { mutableStateOf(false) }; var settingsOpen by settingsOpenState
-    // 縦向き/横向きでレイアウトプロファイル（列数・行数・アイコンサイズ・ページ数・ドック等）を完全独立保存する
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val settings = rememberLauncherSettingsState(activity, landscape)
     // ドロワー表示中は暗背景固定のため白アイコン、ホームではユーザー設定（白/黒/自動）を即反映
     LaunchedEffect(settings.systemBarStyle, drawerOpen, drawerDragGhost != null) {
         val effectiveBar = if (drawerOpen && drawerDragGhost == null) SettingsStore.SYSTEM_BAR_LIGHT_ICONS else settings.systemBarStyle
@@ -68,8 +68,8 @@ fun EtherealApp(
     val dockTickState = remember { mutableIntStateOf(0) }; var dockTick by dockTickState
     val activeDockPos = if (landscape) settings.dockPosLandscape else settings.dockPosPortrait
     val totalDockSlots = settings.dockRows * settings.dockSlots
-    val dockSlots = remember(dockTick, totalDockSlots) { DockStore.slots(activity, totalDockSlots) }
-    val dockKeys = remember(dockTick) { DockStore.list(activity) }
+    val dockSlots = remember(dockTick, totalDockSlots, landscape) { DockStore.slots(activity, totalDockSlots, landscape) }
+    val dockKeys = remember(dockTick, landscape) { DockStore.list(activity, landscape) }
     var dockBounds by remember { mutableStateOf<Rect?>(null) }
     val dockPickerOpenState = remember { mutableStateOf(false) }; var dockPickerOpen by dockPickerOpenState
     val startBind = rememberWidgetBindStarter(
@@ -78,6 +78,7 @@ fun EtherealApp(
         pendingIdState = pendingIdState,
         pendingNewWidgetState = pendingNewWidgetState,
         widgetTickState = widgetTickState,
+        landscape = landscape,
         widgetConfigureResult = widgetConfigureResult
     )
     // 非表示アプリ（AppVisibility の保存集合でフィルタ）とアイコン個別カスタマイズ
@@ -101,8 +102,8 @@ fun EtherealApp(
     // フォルダ（ドロワー / ホーム）
     val folderTickState = remember { mutableIntStateOf(0) }; var folderTick by folderTickState
     val drawerFolders = remember(folderTick) { FolderStore.list(activity, "drawer") }
-    val homeFolders = remember(folderTick) { FolderStore.list(activity, "home") }
-    val linkedDrawerFolderIds = remember(folderTick) { FolderStore.homeLinkedDrawerIds(activity) }
+    val homeFolders = remember(folderTick, landscape) { FolderStore.list(activity, FolderStore.homeScope(landscape)) }
+    val linkedDrawerFolderIds = remember(folderTick, landscape) { FolderStore.homeLinkedDrawerIds(activity, landscape) }
     val linkedDrawerFolders = remember(drawerFolders, linkedDrawerFolderIds) {
         drawerFolders.filter { it.id in linkedDrawerFolderIds }
     }
@@ -115,13 +116,13 @@ fun EtherealApp(
 
     // ホーム固定アプリ（初期状態は空。ドロワーから追加したアプリだけ並ぶ）
     val favTickState = remember { mutableIntStateOf(0) }; var favTick by favTickState
-    val favKeys = remember(favTick) { Favorites.list(activity) }
+    val favKeys = remember(favTick, landscape) { Favorites.list(activity, landscape) }
     LaunchedEffect(Unit) {
         if (!SettingsStore.drawerIconSeeded(activity)) {
             SettingsStore.setDrawerIconSeeded(activity, true)
             val key = AppRepository.DRAWER_ACTION_KEY
-            if (!Favorites.list(activity).contains(key) && !DockStore.list(activity).contains(key)) {
-                Favorites.setFavorite(activity, key, true)
+            if (!Favorites.list(activity, false).contains(key) && !DockStore.list(activity, false).contains(key)) {
+                Favorites.setFavorite(activity, key, true, false)
                 favTick++
             }
         }
@@ -271,47 +272,46 @@ fun EtherealApp(
             dockBgAlpha = settings.dockBgAlpha,
             onDockThicknessPreview = { settings.previewDockThickness(it) },
             onDockThicknessCommit = { settings.commitDockThickness() },
-            onDockSlotsChange = { newSlots -> DockStore.setSlots(activity, newSlots); dockTick++ },
+            onDockSlotsChange = { newSlots -> DockStore.setSlots(activity, newSlots, landscape); dockTick++ },
             externalDockHover = settings.dockVisible && drawerDragGhost?.let { it.app != null && dockBounds?.contains(it.pos) == true } == true,
             onDockBoundsChange = { dockBounds = it },
             onDockDragOut = { key, pos ->
                 // ドックから外してホームへ（Nova風: 指を離した場所にそのまま着地する）
-                DockStore.setInDock(activity, key, false)
-                Favorites.setFavorite(activity, key, true)
-                FolderStore.removeKeyFromAll(activity, "home", key); HomeLayoutStore.clear(activity, "app:$key", landscape)
+                DockStore.setInDock(activity, key, false, landscape)
+                Favorites.setFavorite(activity, key, true, landscape)
+                FolderStore.removeKeyFromAll(activity, FolderStore.homeScope(landscape), key); HomeLayoutStore.clear(activity, "app:$key", landscape)
                 homeDropSerial += 1
                 homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
                 dockTick++; favTick++; folderTick++
             },
             onDropOnItem = { draggedKey, targetItemKey ->
                 // ホームのアイコンを別のアイコンに重ねたらフォルダ作成、フォルダに重ねたらそのフォルダへ追加（Nova風）
+                val homeScope = FolderStore.homeScope(landscape)
                 if (targetItemKey.startsWith("folder:")) {
                     val fid = targetItemKey.removePrefix("folder:").toLongOrNull()
-                    Favorites.setFavorite(activity, draggedKey, true)
-                    FolderStore.removeKeyFromAll(activity, "home", draggedKey)
-                    if (fid != null) FolderStore.assign(activity, "home", draggedKey, fid)
+                    Favorites.setFavorite(activity, draggedKey, true, landscape)
+                    FolderStore.removeKeyFromAll(activity, homeScope, draggedKey)
+                    if (fid != null) FolderStore.assign(activity, homeScope, draggedKey, fid)
                 } else if (targetItemKey.startsWith("dfolder:")) {
                     val fid = targetItemKey.removePrefix("dfolder:").toLongOrNull()
                     if (fid != null) {
                         FolderStore.assign(activity, "drawer", draggedKey, fid)
-                        Favorites.setFavorite(activity, draggedKey, false)
-                        HomeLayoutStore.clearBoth(activity, "app:$draggedKey")
+                        Favorites.setFavorite(activity, draggedKey, false, landscape)
+                        HomeLayoutStore.clear(activity, "app:$draggedKey", landscape)
                     }
                 } else {
                     val targetKey = targetItemKey.removePrefix("app:")
                     if (targetKey.isNotBlank() && targetKey != draggedKey) {
                         // フォルダは重ねた相手（target）の位置を引き継ぐ（左上へ飛ばさない）
-                        val posPortrait = HomeLayoutStore.position(activity, "app:$targetKey", false)
-                        val posLandscape = HomeLayoutStore.position(activity, "app:$targetKey", true)
-                        Favorites.setFavorite(activity, draggedKey, true)
-                        Favorites.setFavorite(activity, targetKey, true)
-                        val created = FolderStore.create(activity, "home", "フォルダ", listOf(draggedKey, targetKey))
+                        val pos = HomeLayoutStore.position(activity, "app:$targetKey", landscape)
+                        Favorites.setFavorite(activity, draggedKey, true, landscape)
+                        Favorites.setFavorite(activity, targetKey, true, landscape)
+                        val created = FolderStore.create(activity, homeScope, "フォルダ", listOf(draggedKey, targetKey))
                         // Nova風: 作った直後にフォルダを開いて中身を確認・名前変更できるように
                         openFolderRef = "home" to created.id
-                        posPortrait?.let { HomeLayoutStore.setPosition(activity, "folder:${created.id}", it.first, it.second, false) }
-                        posLandscape?.let { HomeLayoutStore.setPosition(activity, "folder:${created.id}", it.first, it.second, true) }
-                        HomeLayoutStore.clearBoth(activity, "app:$draggedKey")
-                        HomeLayoutStore.clearBoth(activity, "app:$targetKey")
+                        pos?.let { HomeLayoutStore.setPosition(activity, "folder:${created.id}", it.first, it.second, landscape) }
+                        HomeLayoutStore.clear(activity, "app:$draggedKey", landscape)
+                        HomeLayoutStore.clear(activity, "app:$targetKey", landscape)
                     }
                 }
                 favTick++
@@ -321,13 +321,13 @@ fun EtherealApp(
                 val b = dockBounds
                 val placed = if (b != null) {
                     val slotIdx = dockSlotAtPoint(pos, b, dockIsHorizontal(activeDockPos), settings.dockRows, settings.dockSlots)
-                    DockStore.placeAt(activity, key, slotIdx, totalDockSlots)
-                } else { DockStore.setInDock(activity, key, true); true }
+                    DockStore.placeAt(activity, key, slotIdx, totalDockSlots, landscape)
+                } else { DockStore.setInDock(activity, key, true, landscape); true }
                 if (!placed) {
                     android.widget.Toast.makeText(activity, "ドックがいっぱいです", android.widget.Toast.LENGTH_SHORT).show()
                 } else {
-                    Favorites.setFavorite(activity, key, false); FolderStore.removeKeyFromAll(activity, "home", key)
-                    HomeLayoutStore.clearBoth(activity, "app:$key"); dockTick++; favTick++; folderTick++
+                    Favorites.setFavorite(activity, key, false, landscape); FolderStore.removeKeyFromAll(activity, FolderStore.homeScope(landscape), key)
+                    HomeLayoutStore.clear(activity, "app:$key", landscape); dockTick++; favTick++; folderTick++
                 }
             },
             clockVisible = settings.clockVisible,
@@ -379,19 +379,19 @@ fun EtherealApp(
                 }
             },
             onRemoveHomeApp = { key ->
-                Favorites.setFavorite(activity, key, false)
-                FolderStore.removeKeyFromAll(activity, "home", key)
-                HomeLayoutStore.clearBoth(activity, "app:$key")
+                Favorites.setFavorite(activity, key, false, landscape)
+                FolderStore.removeKeyFromAll(activity, FolderStore.homeScope(landscape), key)
+                HomeLayoutStore.clear(activity, "app:$key", landscape)
                 favTick++
                 folderTick++
             },
             onRemoveHomeFolder = { sc, id ->
                 if (sc == "drawer") {
-                    FolderStore.setDrawerFolderOnHome(activity, id, false)
-                    HomeLayoutStore.clearBoth(activity, "dfolder:$id")
+                    FolderStore.setDrawerFolderOnHome(activity, id, false, landscape)
+                    HomeLayoutStore.clear(activity, "dfolder:$id", landscape)
                 } else {
-                    FolderStore.delete(activity, "home", id)
-                    HomeLayoutStore.clearBoth(activity, "folder:$id")
+                    FolderStore.delete(activity, FolderStore.homeScope(landscape), id)
+                    HomeLayoutStore.clear(activity, "folder:$id", landscape)
                 }
                 folderTick++
             }
@@ -447,12 +447,12 @@ fun EtherealApp(
                 val b = if (settings.dockVisible) dockBounds else null
                 if (b != null && b.contains(pos)) {
                     val slotIdx = dockSlotAtPoint(pos, b, dockIsHorizontal(activeDockPos), settings.dockRows, settings.dockSlots)
-                    if (!DockStore.placeAt(activity, key, slotIdx, totalDockSlots)) {
+                    if (!DockStore.placeAt(activity, key, slotIdx, totalDockSlots, landscape)) {
                         android.widget.Toast.makeText(activity, "ドックがいっぱいです", android.widget.Toast.LENGTH_SHORT).show()
                     } else { dockTick++; closeDrawerReset() }
                 } else {
-                    Favorites.setFavorite(activity, key, true)
-                    FolderStore.removeKeyFromAll(activity, "home", key)
+                    Favorites.setFavorite(activity, key, true, landscape)
+                    FolderStore.removeKeyFromAll(activity, FolderStore.homeScope(landscape), key)
                     HomeLayoutStore.clear(activity, "app:$key", landscape)
                     homeDropSerial += 1
                     homeDrop = HomeDropRequest("app:$key", pos, homeDropSerial)
@@ -461,7 +461,7 @@ fun EtherealApp(
                 }
             },
             onFolderDragToHome = { folder, pos ->
-                FolderStore.setDrawerFolderOnHome(activity, folder.id, true)
+                FolderStore.setDrawerFolderOnHome(activity, folder.id, true, landscape)
                 HomeLayoutStore.clear(activity, "dfolder:${folder.id}", landscape)
                 homeDropSerial += 1
                 homeDrop = HomeDropRequest("dfolder:${folder.id}", pos, homeDropSerial)

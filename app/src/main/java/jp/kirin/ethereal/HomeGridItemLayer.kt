@@ -357,7 +357,7 @@ internal fun HomeGridItemLayer(
                             } else if (droppedOnTrash) {
                                 // ゴミ箱へドロップ→ホームから外す（Nova風）
                                 dragPositions.remove(itemKey)
-                                HomeLayoutStore.clearBoth(ctx, itemKey)
+                                HomeLayoutStore.clear(ctx, itemKey, landscape)
                                 when (curItemEnd) {
                                     is GridItem.AppItem -> onRemoveHomeAppState.value(curItemEnd.app.component.flattenToString())
                                     is GridItem.FolderItem -> onRemoveHomeFolderState.value(curItemEnd.scope, curItemEnd.folder.id)
@@ -367,7 +367,7 @@ internal fun HomeGridItemLayer(
                                 // 別のアイコンの上にドロップ→フォルダ作成 / フォルダなら中へ追加（Nova風）
                                 val target = latestItemPositions.entries.firstOrNull { (k, p) -> k != itemKey && p.first == cur.first && p.second == cur.second && (k.startsWith("app:") || k.startsWith("folder:") || k.startsWith("dfolder:")) }?.key ?: ""
                                 dragPositions.remove(itemKey)
-                                HomeLayoutStore.clearBoth(ctx, itemKey)
+                                HomeLayoutStore.clear(ctx, itemKey, landscape)
                                 onDropOnItemState.value(curItemEnd.app.component.flattenToString(), target)
                             } else {
                                 // アイコンはセル単位位置。ウィジェットのサブ単位矩形と重なるか（セルが矩形に重なるか）

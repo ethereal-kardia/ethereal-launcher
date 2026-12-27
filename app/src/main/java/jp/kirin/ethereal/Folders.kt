@@ -14,6 +14,13 @@ data class AppFolder(
 object FolderStore {
     private const val PREFS = "ethereal_folders"
     private const val HOME_LINKED_DRAWER_KEY = "home_linked_drawer_ids"
+    private const val HOME_LINKED_DRAWER_KEY_LANDSCAPE = "home_linked_drawer_ids_landscape"
+
+    /** ホームフォルダ用の向き別スコープ名（縦="home", 横="home_landscape"） */
+    fun homeScope(landscape: Boolean): String = if (landscape) "home_landscape" else "home"
+
+    internal fun linkedDrawerKey(landscape: Boolean): String =
+        if (landscape) HOME_LINKED_DRAWER_KEY_LANDSCAPE else HOME_LINKED_DRAWER_KEY
 
     internal fun parseLinkedIds(raw: String): Set<Long> {
         if (raw.isBlank()) return emptySet()
@@ -32,20 +39,20 @@ object FolderStore {
         return linkedIds.filterTo(HashSet()) { it in valid }
     }
 
-    /** ホームにリンク配置されているドロワーフォルダの ID 集合 */
-    fun homeLinkedDrawerIds(ctx: Context): Set<Long> {
+    /** ホームにリンク配置されているドロワーフォルダの ID 集合（縦横完全独立） */
+    fun homeLinkedDrawerIds(ctx: Context, landscape: Boolean = false): Set<Long> {
         val raw = runCatching {
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(HOME_LINKED_DRAWER_KEY, "")
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(linkedDrawerKey(landscape), "")
         }.getOrNull() ?: ""
         return parseLinkedIds(raw)
     }
 
-    /** ドロワーフォルダのホーム配置リンクを ON/OFF する */
-    fun setDrawerFolderOnHome(ctx: Context, id: Long, onHome: Boolean) {
-        val cur = homeLinkedDrawerIds(ctx)
+    /** ドロワーフォルダのホーム配置リンクを ON/OFF する（縦横完全独立） */
+    fun setDrawerFolderOnHome(ctx: Context, id: Long, onHome: Boolean, landscape: Boolean = false) {
+        val cur = homeLinkedDrawerIds(ctx, landscape)
         val next = if (onHome) cur + id else cur - id
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(HOME_LINKED_DRAWER_KEY, serializeLinkedIds(next)).apply()
+            .edit().putString(linkedDrawerKey(landscape), serializeLinkedIds(next)).apply()
     }
 
     fun list(ctx: Context, scope: String): List<AppFolder> {
@@ -77,9 +84,11 @@ object FolderStore {
         val ed = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(scope, arr.toString())
         if (scope == "drawer") {
-            val curLinked = homeLinkedDrawerIds(ctx)
-            val pruned = pruneLinkedIds(curLinked, folders)
-            if (pruned != curLinked) ed.putString(HOME_LINKED_DRAWER_KEY, serializeLinkedIds(pruned))
+            for (land in listOf(false, true)) {
+                val curLinked = homeLinkedDrawerIds(ctx, land)
+                val pruned = pruneLinkedIds(curLinked, folders)
+                if (pruned != curLinked) ed.putString(linkedDrawerKey(land), serializeLinkedIds(pruned))
+            }
         }
         ed.apply()
     }
@@ -127,7 +136,10 @@ object FolderStore {
 
     fun delete(ctx: Context, scope: String, id: Long) {
         save(ctx, scope, list(ctx, scope).filter { it.id != id })
-        if (scope == "drawer") setDrawerFolderOnHome(ctx, id, false)
+        if (scope == "drawer") {
+            setDrawerFolderOnHome(ctx, id, false, false)
+            setDrawerFolderOnHome(ctx, id, false, true)
+        }
     }
 
     /** フォルダのメンバーを丸ごと置き換え（別フォルダとの重複は除去し、空になったフォルダは自動削除） */

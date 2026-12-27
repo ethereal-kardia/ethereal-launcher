@@ -59,7 +59,15 @@ data class PinnedShortcut(
 object PinnedShortcutStore {
     private const val PREFS = "ethereal_pinned_shortcuts"
     private const val KEY_ITEMS = "items"
+    private const val KEY_ITEMS_LANDSCAPE = "items_landscape"
     private const val KEY_DISMISSED = "dismissed"
+    private const val KEY_DISMISSED_LANDSCAPE = "dismissed_landscape"
+
+    internal fun itemsKey(landscape: Boolean): String = if (landscape) KEY_ITEMS_LANDSCAPE else KEY_ITEMS
+    internal fun dismissedKey(landscape: Boolean): String = if (landscape) KEY_DISMISSED_LANDSCAPE else KEY_DISMISSED
+
+    private fun isContextLandscape(ctx: Context): Boolean =
+        ctx.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
     private fun cleanField(s: String): String = s.replace("\t", " ").replace("\n", " ").replace("\r", " ").trim()
 
@@ -101,39 +109,39 @@ object PinnedShortcutStore {
             Triple("$pkg/$id", if (uri.isEmpty()) "$pkg\t$id\t$label" else "$pkg\t$id\t$label\t$uri", Unit)
         }.distinctBy { it.first }.joinToString("\n") { it.second }
 
-    fun list(ctx: Context): List<PinnedShortcut> {
+    fun list(ctx: Context, landscape: Boolean = false): List<PinnedShortcut> {
         val raw = runCatching {
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ITEMS, "")
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(itemsKey(landscape), "")
         }.getOrNull() ?: ""
         return parseItems(raw)
     }
 
-    private fun save(ctx: Context, items: List<PinnedShortcut>) {
+    private fun save(ctx: Context, items: List<PinnedShortcut>, landscape: Boolean = false) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_ITEMS, serializeItems(items)).apply()
+            .edit().putString(itemsKey(landscape), serializeItems(items)).apply()
     }
 
-    private fun dismissedKeys(ctx: Context): Set<String> = runCatching {
+    private fun dismissedKeys(ctx: Context, landscape: Boolean = false): Set<String> = runCatching {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getStringSet(KEY_DISMISSED, emptySet())
+            .getStringSet(dismissedKey(landscape), emptySet())
             ?.toSet()
             ?: emptySet()
     }.getOrDefault(emptySet())
 
-    private fun saveDismissed(ctx: Context, keys: Set<String>) {
+    private fun saveDismissed(ctx: Context, keys: Set<String>, landscape: Boolean = false) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putStringSet(KEY_DISMISSED, keys.toSet()).apply()
+            .edit().putStringSet(dismissedKey(landscape), keys.toSet()).apply()
     }
 
-    fun add(ctx: Context, item: PinnedShortcut) {
+    fun add(ctx: Context, item: PinnedShortcut, landscape: Boolean = isContextLandscape(ctx)) {
         if (item.packageName.isBlank() || item.shortcutId.isBlank()) return
-        val cur = list(ctx).filterNot { it.key == item.key }
-        save(ctx, cur + item)
-        val dismissed = dismissedKeys(ctx)
-        if (item.key in dismissed) saveDismissed(ctx, dismissed - item.key)
+        val cur = list(ctx, landscape).filterNot { it.key == item.key }
+        save(ctx, cur + item, landscape)
+        val dismissed = dismissedKeys(ctx, landscape)
+        if (item.key in dismissed) saveDismissed(ctx, dismissed - item.key, landscape)
     }
 
-    /** OS 側の FLAG_MATCH_PINNED と同期し、未登録かつ未削除のショートカットを自動取り込みする */
+    /** OS 側の FLAG_MATCH_PINNED と同期し、縦横どちらにも未登録かつ未削除のショートカットだけ現在の向きへ取り込みする */
     fun syncFromSystem(ctx: Context): Boolean = runCatching {
         val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return@runCatching false
         if (!la.hasShortcutHostPermission()) return@runCatching false
@@ -144,10 +152,14 @@ object PinnedShortcutStore {
             val label = (info.shortLabel ?: info.longLabel ?: info.id).toString().trim().ifEmpty { info.id }
             PinnedShortcut(info.`package`, info.id, label)
         }
-        val existing = list(ctx)
-        val merged = mergeSystemPinned(existing, sysItems, dismissedKeys(ctx))
-        if (merged.size == existing.size) return@runCatching false
-        save(ctx, merged)
+        val landscape = isContextLandscape(ctx)
+        val existingHere = list(ctx, landscape)
+        val existingOther = list(ctx, !landscape)
+        val allExistingKeys = (existingHere + existingOther).mapTo(HashSet()) { it.key }
+        val allDismissed = dismissedKeys(ctx, false) + dismissedKeys(ctx, true)
+        val added = sysItems.filter { it.key !in allExistingKeys && it.key !in allDismissed }.distinctBy { it.key }
+        if (added.isEmpty()) return@runCatching false
+        save(ctx, existingHere + added, landscape)
         true
     }.getOrDefault(false)
 
@@ -168,21 +180,26 @@ object PinnedShortcutStore {
         }
     }
 
-    fun remove(ctx: Context, key: String) {
-        val cur = list(ctx)
+    fun remove(ctx: Context, key: String, landscape: Boolean = false) {
+        val cur = list(ctx, landscape)
         val removed = cur.firstOrNull { it.key == key }
         val next = cur.filterNot { it.key == key }
-        save(ctx, next)
-        saveDismissed(ctx, dismissedKeys(ctx) + key)
-        runCatching { iconFile(ctx, key).delete() }
-        if (removed != null && removed.intentUri.isEmpty()) {
-            // システム側のピン留め状態も残存ID一覧で同期解除する（レガシーショートカットIDは混入させない）
+        save(ctx, next, landscape)
+        saveDismissed(ctx, dismissedKeys(ctx, landscape) + key, landscape)
+        val otherItems = list(ctx, !landscape)
+        val stillUsedInOther = otherItems.any { it.key == key }
+        if (!stillUsedInOther) {
+            runCatching { iconFile(ctx, key).delete() }
+        }
+        if (removed != null && removed.intentUri.isEmpty() && !stillUsedInOther) {
+            // 縦横どちらにも残っていないときだけシステム側のピン留め状態を解除する
             runCatching {
                 val la = ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return@runCatching
                 if (!la.hasShortcutHostPermission()) return@runCatching
-                val remainingIds = next
+                val remainingIds = (next + otherItems)
                     .filter { it.packageName == removed.packageName && it.intentUri.isEmpty() }
                     .map { it.shortcutId }
+                    .distinct()
                 la.pinShortcuts(removed.packageName, remainingIds, Process.myUserHandle())
             }
         }

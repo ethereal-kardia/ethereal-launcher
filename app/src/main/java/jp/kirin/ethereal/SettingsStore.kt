@@ -118,8 +118,7 @@ object SettingsStore {
 
     fun clockVisible(ctx: Context, landscape: Boolean = false): Boolean {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        val key = orientedKey(KEY_CLOCK_VISIBLE, landscape)
-        return if (p.contains(key)) p.safeBool(key, true) else p.safeBool(KEY_CLOCK_VISIBLE, true)
+        return p.safeBool(orientedKey(KEY_CLOCK_VISIBLE, landscape), true)
     }
 
     fun setClockVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
@@ -135,8 +134,8 @@ object SettingsStore {
         val key = orientedKey(KEY_HOME_LABELS_VISIBLE, landscape)
         return when {
             p.contains(key) -> p.safeBool(key, true)
-            p.contains(KEY_HOME_LABELS_VISIBLE) -> p.safeBool(KEY_HOME_LABELS_VISIBLE, true)
-            else -> labelsVisible(ctx)
+            !landscape -> labelsVisible(ctx)
+            else -> true
         }
     }
 
@@ -180,8 +179,7 @@ object SettingsStore {
     /** ホームの検索バー表示（縦横独立） */
     fun searchVisible(ctx: Context, landscape: Boolean = false): Boolean {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        val key = orientedKey(KEY_SEARCH_VISIBLE, landscape)
-        return if (p.contains(key)) p.safeBool(key, true) else p.safeBool(KEY_SEARCH_VISIBLE, true)
+        return p.safeBool(orientedKey(KEY_SEARCH_VISIBLE, landscape), true)
     }
 
     fun setSearchVisible(ctx: Context, visible: Boolean, landscape: Boolean = false) {
@@ -194,9 +192,7 @@ object SettingsStore {
     /** ウィジェット左右の余白(dp) 0..32（縦横独立） */
     fun widgetPadding(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        val key = orientedKey(KEY_WIDGET_PADDING, landscape)
-        val raw = if (p.contains(key)) p.safeInt(key, DEFAULT_WIDGET_PADDING) else p.safeInt(KEY_WIDGET_PADDING, DEFAULT_WIDGET_PADDING)
-        return raw.coerceIn(0, 32)
+        return p.safeInt(orientedKey(KEY_WIDGET_PADDING, landscape), DEFAULT_WIDGET_PADDING).coerceIn(0, 32)
     }
 
     fun setWidgetPadding(ctx: Context, dp: Int, landscape: Boolean = false) {
@@ -209,8 +205,7 @@ object SettingsStore {
     /** ウィジェット配置/リサイズのスナップ単位（1=1/4セル, 2=1/2セル, 4=1セル、縃横独立） */
     fun subgridStep(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        val key = orientedKey(KEY_SUBGRID_STEP, landscape)
-        val v = if (p.contains(key)) p.safeInt(key, DEFAULT_SUBGRID_STEP) else p.safeInt(KEY_SUBGRID_STEP, DEFAULT_SUBGRID_STEP)
+        val v = p.safeInt(orientedKey(KEY_SUBGRID_STEP, landscape), DEFAULT_SUBGRID_STEP)
         return if (v == 1 || v == 2 || v == 4) v else DEFAULT_SUBGRID_STEP
     }
 
@@ -224,9 +219,7 @@ object SettingsStore {
     /** ホームの横ページ数（縃横独立） */
     fun homePages(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        val key = orientedKey(KEY_HOME_PAGES, landscape)
-        val raw = if (p.contains(key)) p.safeInt(key, DEFAULT_HOME_PAGES) else p.safeInt(KEY_HOME_PAGES, DEFAULT_HOME_PAGES)
-        return raw.coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES)
+        return p.safeInt(orientedKey(KEY_HOME_PAGES, landscape), DEFAULT_HOME_PAGES).coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES)
     }
 
     fun setHomePages(ctx: Context, n: Int, landscape: Boolean = false) {
@@ -239,9 +232,7 @@ object SettingsStore {
     /** ホームの縦ページ数（1..99、既定1、縦横独立） */
     fun homeVerticalPages(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        val key = orientedKey(KEY_HOME_VERTICAL_PAGES, landscape)
-        val raw = if (p.contains(key)) p.safeInt(key, DEFAULT_HOME_VERTICAL_PAGES) else p.safeInt(KEY_HOME_VERTICAL_PAGES, DEFAULT_HOME_VERTICAL_PAGES)
-        return raw.coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES)
+        return p.safeInt(orientedKey(KEY_HOME_VERTICAL_PAGES, landscape), DEFAULT_HOME_VERTICAL_PAGES).coerceIn(MIN_HOME_PAGES, MAX_HOME_PAGES)
     }
 
     fun setHomeVerticalPages(ctx: Context, n: Int, landscape: Boolean = false) {
@@ -254,9 +245,7 @@ object SettingsStore {
     /** ドックの段数（横ドックの行数 / 縦ドックの列数、縃横独立） */
     fun dockRows(ctx: Context, landscape: Boolean = false): Int {
         val p = ctx.getSharedPreferences("ethereal_settings", Context.MODE_PRIVATE)
-        val key = orientedKey(KEY_DOCK_ROWS, landscape)
-        val raw = if (p.contains(key)) p.safeInt(key, DEFAULT_DOCK_ROWS) else p.safeInt(KEY_DOCK_ROWS, DEFAULT_DOCK_ROWS)
-        return raw.coerceIn(MIN_DOCK_ROWS, MAX_DOCK_ROWS)
+        return p.safeInt(orientedKey(KEY_DOCK_ROWS, landscape), DEFAULT_DOCK_ROWS).coerceIn(MIN_DOCK_ROWS, MAX_DOCK_ROWS)
     }
 
     fun setDockRows(ctx: Context, n: Int, landscape: Boolean = false) {

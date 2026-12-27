@@ -132,7 +132,7 @@ fun HomeContent(
     onWidgetsChanged: () -> Unit
 ) {
     var localShortcutTick by remember { mutableIntStateOf(0) }
-    val pinnedShortcuts = remember(shortcutTick, localShortcutTick) { PinnedShortcutStore.list(ctx) }
+    val pinnedShortcuts = remember(shortcutTick, localShortcutTick, landscape) { PinnedShortcutStore.list(ctx, landscape) }
     val entries = remember(folders, linkedDrawerFolders, apps, pinnedShortcuts) {
         folders.map { GridItem.FolderItem("home", it) } +
             linkedDrawerFolders.map { GridItem.FolderItem("drawer", it) } +
@@ -411,7 +411,7 @@ fun HomeContent(
                     maxPages = SettingsStore.MAX_HOME_PAGES,
                     onRemoveHomeApp = onRemoveHomeApp,
                     onRemoveHomeFolder = onRemoveHomeFolder,
-                    onRemoveHomeShortcut = { key -> PinnedShortcutStore.remove(ctx, key); HomeLayoutStore.clearBoth(ctx, "shortcut:$key"); localShortcutTick++ },
+                    onRemoveHomeShortcut = { key -> PinnedShortcutStore.remove(ctx, key, landscape); HomeLayoutStore.clear(ctx, "shortcut:$key", landscape); localShortcutTick++ },
                     modifier = Modifier.fillMaxSize().navigationBarsPadding()
                 )
             }

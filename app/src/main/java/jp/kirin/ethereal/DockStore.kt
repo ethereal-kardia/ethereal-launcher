@@ -90,34 +90,39 @@ internal fun moveOrSwapDockSlot(slots: List<String?>, fromSlot: Int, toSlot: Int
     return out
 }
 
-/** ドックに置いたアプリ（固定スロット保持・自動整列なし） */
+/** ドックに置いたアプリ（固定スロット保持・自動整列なし・縦横完全独立） */
 object DockStore {
     private const val PREFS = "ethereal_dock"
     private const val KEY = "keys"
+    private const val KEY_LANDSCAPE = "keys_landscape"
     private const val KEY_SLOTS = "slots"
+    private const val KEY_SLOTS_LANDSCAPE = "slots_landscape"
 
-    private fun readRawSlots(ctx: Context): List<String?> {
+    internal fun keysPrefKey(landscape: Boolean): String = if (landscape) KEY_LANDSCAPE else KEY
+    internal fun slotsPrefKey(landscape: Boolean): String = if (landscape) KEY_SLOTS_LANDSCAPE else KEY_SLOTS
+
+    private fun readRawSlots(ctx: Context, landscape: Boolean): List<String?> {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val rawSlots = runCatching { prefs.getString(KEY_SLOTS, null) }.getOrNull()
+        val rawSlots = runCatching { prefs.getString(slotsPrefKey(landscape), null) }.getOrNull()
         if (rawSlots != null) {
             val lines = if (rawSlots.isEmpty()) emptyList() else rawSlots.split("\n")
             return parseSlotList(rawSlots, lines.size.coerceAtLeast(1))
         }
-        // 旧形式（keys のみ）からの初回移行: 先頭から順にスロットへ割り当て
-        return list(ctx)
+        // 旧形式（keys のみ）からの初回移行: 縦は keys を参照、横は keys_landscape のみ参照（縦へフォールバックしない）
+        return list(ctx, landscape)
     }
 
-    fun list(ctx: Context): List<String> =
-        parseKeyList(runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "") }.getOrNull())
+    fun list(ctx: Context, landscape: Boolean = false): List<String> =
+        parseKeyList(runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(keysPrefKey(landscape), "") }.getOrNull())
 
-    fun slots(ctx: Context, totalSlots: Int): List<String?> {
+    fun slots(ctx: Context, totalSlots: Int, landscape: Boolean = false): List<String?> {
         val size = totalSlots.coerceAtLeast(1)
-        val raw = readRawSlots(ctx)
+        val raw = readRawSlots(ctx, landscape)
         return if (raw.size >= size) raw.take(size) else raw + List(size - raw.size) { null }
     }
 
-    fun setSlots(ctx: Context, slots: List<String?>) {
-        val existing = readRawSlots(ctx)
+    fun setSlots(ctx: Context, slots: List<String?>, landscape: Boolean = false) {
+        val existing = readRawSlots(ctx, landscape)
         // スロット数を一時的に減らした場合でも、範囲外にあった既存スロットは後ろに温存する
         val merged = if (existing.size > slots.size) {
             val headSet = slots.filterNotNull().toSet()
@@ -127,30 +132,30 @@ object DockStore {
         }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_SLOTS, serializeSlotList(merged))
-            .putString(KEY, serializeKeyList(merged.filterNotNull()))
+            .putString(slotsPrefKey(landscape), serializeSlotList(merged))
+            .putString(keysPrefKey(landscape), serializeKeyList(merged.filterNotNull()))
             .apply()
     }
 
     /** 指定スロットまたは最近傍の空きスロットへ配置する。満杯で配置できなかった場合は false を返す */
-    fun placeAt(ctx: Context, key: String, slotIndex: Int, totalSlots: Int): Boolean {
+    fun placeAt(ctx: Context, key: String, slotIndex: Int, totalSlots: Int, landscape: Boolean = false): Boolean {
         val clean = sanitizeStoreKey(key)?.takeIf { it != EMPTY_SLOT_TOKEN } ?: return false
-        val cur = slots(ctx, totalSlots)
+        val cur = slots(ctx, totalSlots, landscape)
         val next = placeKeyInSlots(cur, clean, slotIndex, totalSlots)
         if (clean !in next.take(totalSlots.coerceAtLeast(1))) return false
-        setSlots(ctx, next)
+        setSlots(ctx, next, landscape)
         return true
     }
 
-    fun moveSlot(ctx: Context, fromSlot: Int, toSlot: Int, totalSlots: Int) {
-        val cur = slots(ctx, totalSlots)
-        setSlots(ctx, moveOrSwapDockSlot(cur, fromSlot, toSlot))
+    fun moveSlot(ctx: Context, fromSlot: Int, toSlot: Int, totalSlots: Int, landscape: Boolean = false) {
+        val cur = slots(ctx, totalSlots, landscape)
+        setSlots(ctx, moveOrSwapDockSlot(cur, fromSlot, toSlot), landscape)
     }
 
-    fun setList(ctx: Context, keys: List<String>) {
+    fun setList(ctx: Context, keys: List<String>, landscape: Boolean = false) {
         val cleanKeys = keys.mapNotNull { sanitizeStoreKey(it)?.takeIf { k -> k != EMPTY_SLOT_TOKEN } }.distinct()
         val keepSet = cleanKeys.toSet()
-        val cur = readRawSlots(ctx).toMutableList()
+        val cur = readRawSlots(ctx, landscape).toMutableList()
         // 外されたキーだけ null にして既存のスロット位置を維持（自動整列しない）
         for (i in cur.indices) {
             if (cur[i] != null && cur[i] !in keepSet) cur[i] = null
@@ -161,12 +166,12 @@ object DockStore {
             val emptyIdx = cur.indexOfFirst { it == null }
             if (emptyIdx >= 0) cur[emptyIdx] = k else cur.add(k)
         }
-        setSlots(ctx, cur)
+        setSlots(ctx, cur, landscape)
     }
 
-    fun setInDock(ctx: Context, key: String, inDock: Boolean) {
+    fun setInDock(ctx: Context, key: String, inDock: Boolean, landscape: Boolean = false) {
         val clean = sanitizeStoreKey(key)?.takeIf { it != EMPTY_SLOT_TOKEN } ?: return
-        val cur = readRawSlots(ctx).toMutableList()
+        val cur = readRawSlots(ctx, landscape).toMutableList()
         if (inDock) {
             if (cur.contains(clean)) return
             val emptyIdx = cur.indexOfFirst { it == null }
@@ -177,7 +182,7 @@ object DockStore {
                 if (cur[i] == clean) cur[i] = null
             }
         }
-        setSlots(ctx, cur)
+        setSlots(ctx, cur, landscape)
     }
 }
 

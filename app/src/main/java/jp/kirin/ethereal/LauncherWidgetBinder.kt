@@ -21,11 +21,13 @@ internal fun rememberWidgetBindStarter(
     pendingIdState: androidx.compose.runtime.MutableState<Int>,
     pendingNewWidgetState: androidx.compose.runtime.MutableState<Int?>,
     widgetTickState: androidx.compose.runtime.MutableIntState,
+    landscape: Boolean = false,
     widgetConfigureResult: Pair<Int, Int>? = null
 ): (AppWidgetProviderInfo) -> Unit {
     var pendingId by pendingIdState
     var pendingNewWidget by pendingNewWidgetState
     var widgetTick by widgetTickState
+    val currentLandscape by androidx.compose.runtime.rememberUpdatedState(landscape)
 
     // ウィジェット追加の失敗通知と、configure画面起動の安全ラッパー
     // (提供元の configure Activity が無い/起動できない場合に ActivityNotFoundException で落ちるのを防ぐ)
@@ -40,7 +42,7 @@ internal fun rememberWidgetBindStarter(
             widgetToast("先に配置中のウィジェットを置いてください")
             return
         }
-        if (widgetManager.addView(id)) {
+        if (widgetManager.addView(id, currentLandscape)) {
             pendingNewWidget = id
             widgetTick++
         } else {

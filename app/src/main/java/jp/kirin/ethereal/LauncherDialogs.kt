@@ -109,8 +109,11 @@ internal fun LauncherDialogs(
             isFavorite = favKeys.contains(key),
             onToggleFavorite = {
                 val nowFav = !favKeys.contains(key)
-                Favorites.setFavorite(activity, key, nowFav)
-                if (!nowFav) { FolderStore.removeKeyFromAll(activity, "home", key); HomeLayoutStore.clearBoth(activity, "app:$key") }
+                Favorites.setFavorite(activity, key, nowFav, settings.landscape)
+                if (!nowFav) {
+                    FolderStore.removeKeyFromAll(activity, FolderStore.homeScope(settings.landscape), key)
+                    HomeLayoutStore.clear(activity, "app:$key", settings.landscape)
+                }
                 favTick++
                 folderTick++
                 selected = null
@@ -121,7 +124,7 @@ internal fun LauncherDialogs(
             },
             inDock = dockKeys.contains(key),
             onToggleDock = {
-                DockStore.setInDock(activity, key, !dockKeys.contains(key))
+                DockStore.setInDock(activity, key, !dockKeys.contains(key), settings.landscape)
                 dockTick++
                 selected = null
             },
@@ -159,7 +162,7 @@ internal fun LauncherDialogs(
         val pageSubCols = settings.columns * GRID_SUB
         val startSub = page * pageSubCols
         val endSub = startSub + pageSubCols
-        return widgetManager.views().any {
+        return widgetManager.views(settings.landscape).any {
             val r = widgetManager.gridRect(it.appWidgetId, settings.landscape)
             r != null && r.col < endSub && r.col + r.spanX > startSub
         }
@@ -176,7 +179,7 @@ internal fun LauncherDialogs(
             return hasItemsInVerticalPageFrom(last * rpp, snap.sub, snap.items, snap.widgets)
         }
         val minSubRow = last * settings.gridRows.coerceAtLeast(1) * GRID_SUB
-        return widgetManager.views().any {
+        return widgetManager.views(settings.landscape).any {
             val r = widgetManager.gridRect(it.appWidgetId, settings.landscape)
             r != null && (r.row + r.spanY) > minSubRow
         }
@@ -216,8 +219,8 @@ internal fun LauncherDialogs(
                 if (key in favKeys) {
                     android.widget.Toast.makeText(activity, "「アプリ一覧」はすでにホームにあるよ", android.widget.Toast.LENGTH_SHORT).show()
                 } else {
-                    Favorites.setFavorite(activity, key, true)
-                    HomeLayoutStore.clearBoth(activity, "app:$key")
+                    Favorites.setFavorite(activity, key, true, settings.landscape)
+                    HomeLayoutStore.clear(activity, "app:$key", settings.landscape)
                     favTick++
                     android.widget.Toast.makeText(activity, "「アプリ一覧」をホームに追加した", android.widget.Toast.LENGTH_SHORT).show()
                 }
@@ -312,7 +315,7 @@ internal fun LauncherDialogs(
             onConfirm = { keys ->
                 // 既存の並び順を保ちつつ、新規は選択順（集合なので末尾）
                 val ordered = dockKeys.filter { it in keys } + keys.filter { it !in dockKeys }
-                DockStore.setList(activity, ordered)
+                DockStore.setList(activity, ordered, settings.landscape)
                 dockTick++
                 dockPickerOpen = false
             },
@@ -495,6 +498,7 @@ internal fun LauncherDialogs(
         visibleApps = visibleApps,
         homeFolders = homeFolders,
         drawerFolders = drawerFolders,
+        landscape = settings.landscape,
         dState = dState
     )
 }
