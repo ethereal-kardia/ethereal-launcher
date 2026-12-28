@@ -22,6 +22,20 @@ class OrientationIndependenceTest {
     }
 
     @Test
+    fun resolvePendingWidgetLandscape_prefersStartOrientationOverCurrent() {
+        // 横で開始→縦固定設定画面から復帰しても横所属になる
+        assertTrue(resolvePendingWidgetLandscape(pendingLandscape = true, currentLandscape = false))
+        // 縦で開始→横復帰でも縦所属になる
+        assertFalse(resolvePendingWidgetLandscape(pendingLandscape = false, currentLandscape = true))
+    }
+
+    @Test
+    fun resolvePendingWidgetLandscape_fallsBackToCurrentWhenNoPending() {
+        assertTrue(resolvePendingWidgetLandscape(pendingLandscape = null, currentLandscape = true))
+        assertFalse(resolvePendingWidgetLandscape(pendingLandscape = null, currentLandscape = false))
+    }
+
+    @Test
     fun favoritesKeys_areOrientationIndependent() {
         assertEquals("keys", Favorites.prefKey(false))
         assertEquals("keys_landscape", Favorites.prefKey(true))

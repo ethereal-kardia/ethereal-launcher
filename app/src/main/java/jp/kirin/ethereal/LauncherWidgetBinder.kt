@@ -28,6 +28,7 @@ internal fun rememberWidgetBindStarter(
     var pendingNewWidget by pendingNewWidgetState
     var widgetTick by widgetTickState
     val currentLandscape by androidx.compose.runtime.rememberUpdatedState(landscape)
+    var pendingLandscape by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
 
     // ウィジェット追加の失敗通知と、configure画面起動の安全ラッパー
     // (提供元の configure Activity が無い/起動できない場合に ActivityNotFoundException で落ちるのを防ぐ)
@@ -42,7 +43,13 @@ internal fun rememberWidgetBindStarter(
             widgetToast("先に配置中のウィジェットを置いてください")
             return
         }
-        if (widgetManager.addView(id, currentLandscape)) {
+        val targetLandscape = resolvePendingWidgetLandscape(
+            pendingLandscape ?: widgetManager.pendingConfigureLandscape(),
+            currentLandscape
+        )
+        pendingLandscape = null
+        widgetManager.clearPendingConfigure()
+        if (widgetManager.addView(id, targetLandscape)) {
             pendingNewWidget = id
             widgetTick++
         } else {
@@ -54,12 +61,14 @@ internal fun rememberWidgetBindStarter(
     // AppWidgetHost.startAppWidgetConfigureActivityForResult からの結果待ち
     LaunchedEffect(widgetConfigureResult) {
         val res = widgetConfigureResult ?: return@LaunchedEffect
-        val id = pendingId
+        val id = if (pendingId >= 0) pendingId else widgetManager.pendingConfigureId()
         pendingId = -1
         if (id >= 0) {
             if (res.second == android.app.Activity.RESULT_OK) {
                 addWidgetOrToast(id)
             } else {
+                pendingLandscape = null
+                widgetManager.clearPendingConfigure()
                 widgetManager.discard(id)
             }
         }
@@ -67,12 +76,14 @@ internal fun rememberWidgetBindStarter(
 
     // フォールバック用（Activity でない Context や startConfigure 失敗時の直接起動）
     val configureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val id = pendingId
+        val id = if (pendingId >= 0) pendingId else widgetManager.pendingConfigureId()
         pendingId = -1
         if (id >= 0) {
             if (res.resultCode == android.app.Activity.RESULT_OK) {
                 addWidgetOrToast(id)
             } else {
+                pendingLandscape = null
+                widgetManager.clearPendingConfigure()
                 widgetManager.discard(id)
             }
         }
@@ -95,9 +106,11 @@ internal fun rememberWidgetBindStarter(
 
     // ウィジェットbind許可ダイアログの結果待ち
     val bindLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val id = pendingId
+        val id = if (pendingId >= 0) pendingId else widgetManager.pendingConfigureId()
         if (id >= 0) {
             if (res.resultCode != android.app.Activity.RESULT_OK) {
+                pendingLandscape = null
+                widgetManager.clearPendingConfigure()
                 widgetManager.discard(id)
                 pendingId = -1
                 widgetToast("ウィジェットを追加できなかった")
@@ -123,6 +136,9 @@ internal fun rememberWidgetBindStarter(
             widgetToast("このウィジェットは追加できなかった")
             return
         }
+        val startLandscape = currentLandscape
+        pendingLandscape = startLandscape
+        widgetManager.savePendingConfigure(id, startLandscape)
         val bound = runCatching { widgetManager.tryBind(id, info) }.getOrDefault(false)
         if (bound) {
             if (!launchConfigureOrFalse(id)) {

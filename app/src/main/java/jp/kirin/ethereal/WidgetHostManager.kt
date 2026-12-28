@@ -10,28 +10,6 @@ import android.content.SharedPreferences
 import android.os.Bundle
 import kotlin.math.max
 
-/** 1セルを4サブ単位に分割した座標系（1/4グリッド配置用）。WidgetGrid の col/row/spanX/spanY はこの単位。 */
-const val GRID_SUB = 4
-
-data class WidgetGrid(val col: Int, val row: Int, val spanX: Int, val spanY: Int)
-
-/**
- * ウィジェットIDが横画面所属かを判定する純粋関数。
- * 明示保存された land_<id> があればそれを優先し、旧バージョンからの移行時は
- * 縦座標(grid_<id>)があれば縦専用(false)、横座標(grid_L_<id>)のみなら横専用(true)、どちらも無ければ縦(false)とする。
- */
-internal fun resolveWidgetLandscape(
-    savedLand: Boolean?,
-    hasPortraitGrid: Boolean,
-    hasLandscapeGrid: Boolean
-): Boolean = when {
-    savedLand != null -> savedLand
-    hasPortraitGrid -> false
-    hasLandscapeGrid -> true
-    else -> false
-}
-
-
 /**
  * システム既定のウィジェット外周パディング（getDefaultPaddingForWidget）を除去し、
  * ランチャー側の widgetPadding 設定だけで正確に余白（0dp＝完全隙間なし）を制御するための HostView。
@@ -142,6 +120,26 @@ class WidgetHostManager(private val context: Context) {
     }
 
     private fun landKey(id: Int) = "land_$id"
+
+    private val pendingCfgIdKey = "pending_cfg_id"
+    private val pendingCfgLandKey = "pending_cfg_land"
+
+    /** バインド/設定画面起動前のウィジェットIDと開始時の画面向きを永続化する（回転再生成・縦固定設定画面対策） */
+    fun savePendingConfigure(id: Int, landscape: Boolean) {
+        prefs.edit()
+            .putInt(pendingCfgIdKey, id)
+            .putBoolean(pendingCfgLandKey, landscape)
+            .apply()
+    }
+
+    fun pendingConfigureId(): Int = prefs.getInt(pendingCfgIdKey, -1)
+
+    fun pendingConfigureLandscape(): Boolean? =
+        if (prefs.contains(pendingCfgLandKey)) prefs.getBoolean(pendingCfgLandKey, false) else null
+
+    fun clearPendingConfigure() {
+        prefs.edit().remove(pendingCfgIdKey).remove(pendingCfgLandKey).apply()
+    }
 
     /** このウィジェットIDが横画面所属か（縦横完全独立） */
     fun isLandscapeWidget(id: Int): Boolean {
