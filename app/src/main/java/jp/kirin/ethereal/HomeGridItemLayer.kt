@@ -80,6 +80,7 @@ internal fun HomeGridItemLayer(
     overTrash: (Float, Float) -> Boolean,
     onAppClick: (AppEntry) -> Unit,
     onAppLongPress: (AppEntry) -> Unit,
+    onShortcutLongPress: (PinnedShortcut) -> Unit = {},
     onFolderClick: (String, AppFolder) -> Unit,
     onDockHover: (Boolean) -> Unit,
     onAddToDock: (String, Offset) -> Unit,
@@ -111,6 +112,7 @@ internal fun HomeGridItemLayer(
     val onPressedKeyChangeState = rememberUpdatedState(onPressedKeyChange)
     val onAppClickState = rememberUpdatedState(onAppClick)
     val onAppLongPressState = rememberUpdatedState(onAppLongPress)
+    val onShortcutLongPressState = rememberUpdatedState(onShortcutLongPress)
     val onFolderClickState = rememberUpdatedState(onFolderClick)
     val onDockHoverState = rememberUpdatedState(onDockHover)
     val onAddToDockState = rememberUpdatedState(onAddToDock)
@@ -141,7 +143,7 @@ internal fun HomeGridItemLayer(
             when (val curItem = itemState.value) {
                 is GridItem.AppItem -> onAppLongPressState.value(curItem.app)
                 is GridItem.FolderItem -> onFolderClickState.value(curItem.scope, curItem.folder)
-                is GridItem.ShortcutItem -> android.widget.Toast.makeText(ctx, "ゴミ箱へドラッグするとホームから外せるよ", android.widget.Toast.LENGTH_SHORT).show()
+                is GridItem.ShortcutItem -> onShortcutLongPressState.value(curItem.shortcut)
             }
         }
         val lifted = dragPositions.containsKey(itemKey)

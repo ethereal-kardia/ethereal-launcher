@@ -254,6 +254,7 @@ fun EtherealApp(
             drawerSwipeEnabled = settings.drawerSwipeEnabled,
             homeDrop = homeDrop,
             onLongPress = { selected = SelectedApp(it, "home") },
+            onItemCustomChanged = { refreshTick++ },
             columns = settings.columns,
             rows = settings.gridRows,
             pages = settings.homePages,

@@ -11,6 +11,7 @@ import android.os.Process
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,16 +19,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -139,6 +149,29 @@ object PinnedShortcutStore {
         save(ctx, cur + item, landscape)
         val dismissed = dismissedKeys(ctx, landscape)
         if (item.key in dismissed) saveDismissed(ctx, dismissed - item.key, landscape)
+    }
+
+    internal fun renameItem(items: List<PinnedShortcut>, key: String, newLabel: String): List<PinnedShortcut> {
+        val cleaned = cleanField(newLabel)
+        if (cleaned.isEmpty()) return items
+        var changed = false
+        val updated = items.map { item ->
+            if (item.key == key && item.label != cleaned) {
+                changed = true
+                item.copy(label = cleaned)
+            } else item
+        }
+        return if (changed) updated else items
+    }
+
+    fun rename(ctx: Context, key: String, newLabel: String, landscape: Boolean = false): Boolean {
+        val cleaned = cleanField(newLabel)
+        if (cleaned.isEmpty()) return false
+        val cur = list(ctx, landscape)
+        val next = renameItem(cur, key, cleaned)
+        if (next === cur) return false
+        save(ctx, next, landscape)
+        return true
     }
 
     /** OS 側の FLAG_MATCH_PINNED と同期し、縦横どちらにも未登録かつ未削除のショートカットだけ現在の向きへ取り込みする */
@@ -278,7 +311,8 @@ fun PinnedShortcutCell(
                 Icon(Icons.Default.Public, contentDescription = shortcut.label, tint = Color.White, modifier = Modifier.size((iconDp * 0.65f).dp))
             }
         }
-        if (showLabel) {
+        val effectiveShowLabel = LocalItemCustom.current.isLabelVisible("shortcut:${shortcut.key}", showLabel)
+        if (effectiveShowLabel) {
             Text(
                 text = shortcut.label,
                 color = Color.White,
@@ -348,6 +382,90 @@ fun PinShortcutConfirmDialog(
                 Text(label, color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (pkg.isNotEmpty()) {
                     Text(pkg, color = DDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PinnedShortcutDialog(
+    shortcut: PinnedShortcut,
+    ctx: Context,
+    onSave: (newLabel: String, labelMode: Int) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val customKey = "shortcut:${shortcut.key}"
+    val custom = LocalItemCustom.current
+    var nameInput by remember(shortcut.key, shortcut.label) { mutableStateOf(shortcut.label) }
+    var modeInput by remember(shortcut.key) { mutableIntStateOf(custom.labelMode(customKey)) }
+    val bmp by produceState<ImageBitmap?>(initialValue = null, shortcut.key) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { PinnedShortcutStore.resolveIcon(ctx, shortcut)?.toBitmap(128, 128)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    val commitSave: () -> Unit = {
+        val trimmed = nameInput.trim()
+        onSave(if (trimmed.isNotEmpty()) trimmed else shortcut.label, modeInput)
+    }
+    DarkDialog(
+        title = "ショートカット設定",
+        onDismiss = onDismiss,
+        buttons = {
+            DialogTextButton("ホームから外す", color = Color(0xFFE57373), onClick = onRemove)
+            DialogTextButton("キャンセル", onClick = onDismiss)
+            DialogPrimaryButton("保存", enabled = nameInput.trim().isNotEmpty(), onClick = commitSave)
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val loadedBmp = bmp
+                if (loadedBmp != null) {
+                    Image(bitmap = loadedBmp, contentDescription = shortcut.label, modifier = Modifier.size(40.dp))
+                } else {
+                    Icon(Icons.Default.Public, contentDescription = null, tint = DAccent, modifier = Modifier.size(36.dp))
+                }
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(shortcut.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (shortcut.packageName.isNotEmpty()) {
+                        Text(shortcut.packageName, color = DDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Text("表示名", color = DAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = nameInput,
+                onValueChange = { nameInput = it },
+                placeholder = { Text(shortcut.label, color = Color.White.copy(alpha = 0.45f)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (nameInput.trim().isNotEmpty()) commitSave() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = DAccent,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
+                    cursorColor = DAccent
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("ラベル表示（このアイコン個別）", color = DAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    ItemCustomStore.LABEL_DEFAULT to "既定",
+                    ItemCustomStore.LABEL_SHOW to "表示",
+                    ItemCustomStore.LABEL_HIDE to "非表示"
+                ).forEach { (m, text) ->
+                    val sel = modeInput == m
+                    OutlinedButton(
+                        onClick = { modeInput = m },
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (sel) DAccent.copy(alpha = 0.25f) else Color.Transparent,
+                            contentColor = if (sel) Color(0xFF7FE3EE) else Color.White.copy(alpha = 0.8f)
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) { Text(text, fontSize = 13.sp, maxLines = 1) }
                 }
             }
         }

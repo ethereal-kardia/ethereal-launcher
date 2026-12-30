@@ -129,9 +129,11 @@ fun HomeContent(
     layoutResetTick: Int = 0,
     onAddWidget: () -> Unit,
     onRemoveWidget: (Int) -> Unit,
-    onWidgetsChanged: () -> Unit
+    onWidgetsChanged: () -> Unit,
+    onItemCustomChanged: () -> Unit = {}
 ) {
     var localShortcutTick by remember { mutableIntStateOf(0) }
+    var editingShortcut by remember { mutableStateOf<PinnedShortcut?>(null) }
     val pinnedShortcuts = remember(shortcutTick, localShortcutTick, landscape) { PinnedShortcutStore.list(ctx, landscape) }
     val entries = remember(folders, linkedDrawerFolders, apps, pinnedShortcuts) {
         folders.map { GridItem.FolderItem("home", it) } +
@@ -396,6 +398,7 @@ fun HomeContent(
                     layoutResetTick = layoutResetTick,
                     onAppClick = { if (AppRepository.isDrawerAction(it)) onOpenDrawer() else AppRepository.launch(ctx, it) },
                     onAppLongPress = onLongPress,
+                    onShortcutLongPress = { editingShortcut = it },
                     onFolderClick = { sc, f -> onOpenFolder(sc, f) },
                     onRemoveWidget = onRemoveWidget,
                     onWidgetsChanged = onWidgetsChanged,
@@ -479,6 +482,26 @@ fun HomeContent(
             darkIcons = darkNavIcons,
             onHomeFallback = { HomeOverviewBus.jumpRequest = 0; HomeOverviewBus.verticalJumpRequest = 0 },
             modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+    editingShortcut?.let { sc ->
+        PinnedShortcutDialog(
+            shortcut = sc,
+            ctx = ctx,
+            onSave = { newLabel, labelMode ->
+                PinnedShortcutStore.rename(ctx, sc.key, newLabel, landscape)
+                ItemCustomStore.setLabelMode(ctx, "shortcut:${sc.key}", labelMode)
+                localShortcutTick++
+                onItemCustomChanged()
+                editingShortcut = null
+            },
+            onRemove = {
+                PinnedShortcutStore.remove(ctx, sc.key, landscape)
+                HomeLayoutStore.clear(ctx, "shortcut:${sc.key}", landscape)
+                localShortcutTick++
+                editingShortcut = null
+            },
+            onDismiss = { editingShortcut = null }
         )
     }
     }

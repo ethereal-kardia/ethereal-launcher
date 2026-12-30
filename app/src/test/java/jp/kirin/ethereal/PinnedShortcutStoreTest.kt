@@ -120,4 +120,27 @@ class PinnedShortcutStoreTest {
         val merged = PinnedShortcutStore.mergeSystemPinned(existing, system, setOf("com.microsoft.emmx/e1"))
         assertEquals(listOf(PinnedShortcut("com.microsoft.emmx", "e2", "Keep")), merged)
     }
+
+    @Test
+    fun renameItem_updatesMatchingShortcutLabelAndPreservesIntentUri() {
+        val items = listOf(
+            PinnedShortcut("com.android.chrome", "c1", "Example Domain", "https://example.com"),
+            PinnedShortcut("com.microsoft.emmx", "e1", "GitHub")
+        )
+        val renamed = PinnedShortcutStore.renameItem(items, "com.android.chrome/c1", "  マイサイト\n2 ")
+        assertEquals(
+            listOf(
+                PinnedShortcut("com.android.chrome", "c1", "マイサイト 2", "https://example.com"),
+                PinnedShortcut("com.microsoft.emmx", "e1", "GitHub")
+            ),
+            renamed
+        )
+    }
+
+    @Test
+    fun renameItem_ignoresBlankLabelOrUnknownKey() {
+        val items = listOf(PinnedShortcut("com.android.chrome", "c1", "Example"))
+        assertEquals(items, PinnedShortcutStore.renameItem(items, "com.android.chrome/c1", "   \t\n "))
+        assertEquals(items, PinnedShortcutStore.renameItem(items, "com.android.chrome/unknown", "New"))
+    }
 }
