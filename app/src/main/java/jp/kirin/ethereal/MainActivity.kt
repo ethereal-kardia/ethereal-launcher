@@ -17,7 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     companion object {
         const val REQ_WIDGET_CONFIGURE = 0x4575
         const val REQ_WIDGET_RECONFIGURE = 0x4576
@@ -142,5 +142,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         homeResetState++
+    }
+}
+
+/**
+ * Samsung DeX やアプリ一覧から通常ウィンドウとして起動するための Activity。
+ * ホーム用の MainActivity（壁紙透過・Recents除外）と分離し、
+ * DeX タスクバー表示と不透明の黒背景を両立する。
+ */
+class DexMainActivity : MainActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setBackgroundDrawableResource(android.R.color.black)
     }
 }

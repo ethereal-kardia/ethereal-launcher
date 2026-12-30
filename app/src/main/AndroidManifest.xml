@@ -52,6 +52,19 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- DeX / アプリ一覧からの通常ウィンドウ起動用（タスクバー表示＋黒背景不透明） -->
+        <activity
+            android:name=".DexMainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="false"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.Ethereal.Dex">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
