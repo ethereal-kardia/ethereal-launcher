@@ -108,6 +108,8 @@ internal fun HomeGridWidgetLayer(
     val latestColumns = wState.latestColumns
     val iconCells = wState.iconCells
     val hScrollScope = rememberCoroutineScope()
+    val metricsState = androidx.compose.runtime.rememberUpdatedState(metrics)
+    val viewportHpxState = androidx.compose.runtime.rememberUpdatedState(viewportHpx)
 
     androidx.compose.runtime.LaunchedEffect(widgetViews) {
         val active = widgetViews.mapTo(HashSet()) { it.appWidgetId }
@@ -272,7 +274,7 @@ internal fun HomeGridWidgetLayer(
                                 widgetRootOrigin[id] = it.localToRoot(Offset.Zero)
                                 widgetCoords[id] = it
                             }
-                            .pointerInput(id, metrics, subgridStep, landscape) {
+                            .pointerInput(id, landscape) {
                                 var start: WidgetGrid? = null
                                 var accX = 0f
                                 var accY = 0f
@@ -310,9 +312,10 @@ internal fun HomeGridWidgetLayer(
                                         accY += drag.y
                                     }
                                     // 画面端に近づいたら縦・横ページを自動スクロール（3系統共通ヘルパー）
+                                    val mNow = metricsState.value
                                     val rOrigin = getRootOrigin()
                                     val vpY = rc?.let { it.y - rOrigin.y }
-                                        ?: (((latestRects[id]?.row ?: st.row) * unitHpx) + startOff.y + accY - scrollState.value)
+                                        ?: (((latestRects[id]?.row ?: st.row) * mNow.unitHpx) + startOff.y + accY - scrollState.value)
                                     val overNow = if (rc != null) overTrash(rc.x, rc.y)
                                         else overTrash(startRoot.x + startOff.x + accX, startRoot.y + startOff.y + accY)
                                     if (overNow && !dragOverTrash) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -320,10 +323,10 @@ internal fun HomeGridWidgetLayer(
                                     autoScrollOnEdge(
                                         vx = rc?.let { it.x - rOrigin.x },
                                         vy = vpY,
-                                        pageWpx = pageWpx,
-                                        viewportHpx = viewportHpx,
-                                        density = density,
-                                        pageCount = pageCount,
+                                        pageWpx = mNow.pageWpx,
+                                        viewportHpx = viewportHpxState.value,
+                                        density = mNow.density,
+                                        pageCount = pageCountState.value,
                                         scrollState = scrollState,
                                         hScroll = hScroll
                                     )
@@ -331,8 +334,8 @@ internal fun HomeGridWidgetLayer(
                                     val dxCanvas = accX + (hScroll.value - hscroll0)
                                     val dyCanvas = accY + (scrollState.value - scroll0)
                                     dragFreeW[id] = Offset(dxCanvas, dyCanvas)
-                                    val cand = metrics.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
-                                    val cRes = evaluateWidgetConflict(cand, id, latestRects, iconCells, sub)
+                                    val cand = mNow.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
+                                    val cRes = evaluateWidgetConflict(cand, id, latestRects, iconCells, mNow.sub)
                                     if (cand != lastCand) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     lastCand = cand
                                     wState.dragPreviewCandState.value = cand

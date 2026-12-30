@@ -297,7 +297,8 @@ fun HomeGrid(
             val vPageFling = remember(vPageCount, scrollState, viewportHpx, density) {
                 if (vPageCount > 1) PageSnapFlingBehavior(scrollState, viewportHpx, vPageCount, density) else null
             }
-            val canScroll = !widgetTouchActive && draggingWidget == null && wState.resizingWidgetState.value == null && pendingNewWidget == null && pendingLocal == null
+            val metricsState = rememberUpdatedState(metrics)
+            val canScroll = !widgetTouchActive && dragPositions.isEmpty() && draggingWidget == null && wState.resizingWidgetState.value == null && pendingNewWidget == null && pendingLocal == null
             Box(
                 Modifier.fillMaxSize().clipToBounds().horizontalScroll(
                     state = hScroll,
@@ -312,9 +313,8 @@ fun HomeGrid(
                         .homeGridCanvasGestures(
                             ctx = ctx,
                             widgetManager = widgetManager,
-                            metrics = metrics,
+                            metricsState = metricsState,
                             landscape = landscape,
-                            subgridStep = subgridStep,
                             getViewportHpx = { viewportHpxState.value },
                             getVpOrigin = { vpOrigin },
                             scrollState = scrollState,

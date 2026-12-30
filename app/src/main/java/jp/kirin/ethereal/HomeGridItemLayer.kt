@@ -15,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +100,8 @@ internal fun HomeGridItemLayer(
     fun cellColXdp(col: Int): Float = metrics.cellColXdp(col)
     fun cellColXpx(col: Int): Float = metrics.cellColXpx(col)
 
+    val metricsState = rememberUpdatedState(metrics)
+    val dragStartScroll = remember(landscape) { mutableStateMapOf<String, Offset>() }
     val rootOriginState = rememberUpdatedState(rootOrigin)
     val rootSizeState = rememberUpdatedState(rootSize)
     val dockBoundsState = rememberUpdatedState(dockBounds)
@@ -154,7 +158,14 @@ internal fun HomeGridItemLayer(
             )
             (homeDrop.pos - cellRoot) * dropAnim.value
         } else Offset.Zero
-        val freeOff = dragFree[itemKey] ?: landOff
+        val rawFree = dragFree[itemKey]
+        val startScr = dragStartScroll[itemKey]
+        val freeOff = if (lifted && rawFree != null && startScr != null) {
+            Offset(
+                rawFree.x + (hScroll.value - startScr.x),
+                rawFree.y + (scrollState.value - startScr.y)
+            )
+        } else rawFree ?: landOff
         val targetIconXdp = cellColXdp(col) + freeOff.x / density
         val targetIconYdp = cellHdp * row + freeOff.y / density
         val animIconXdp by animateFloatAsState(
@@ -184,7 +195,7 @@ internal fun HomeGridItemLayer(
                     if (dragPositions.containsKey(itemKey)) Color.White.copy(alpha = 0.18f) else Color.Transparent,
                     RoundedCornerShape(12.dp)
                 )
-                .pointerInput(itemKey, landscape, metrics) {
+                .pointerInput(itemKey, landscape) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         onPressedKeyChangeState.value(itemKey)
@@ -196,11 +207,13 @@ internal fun HomeGridItemLayer(
                             val stillPressed = currentEvent.changes.any { it.id == down.id && it.pressed }
                             if (!stillPressed) onTap()
                         } else {
+                            val initMetrics = metricsState.value
                             val startPos = dragPositions[itemKey] ?: latestItemPositions[itemKey]
-                            if (startPos == null || cellWpx <= 0f || cellHpx <= 0f) return@awaitEachGesture
+                            if (startPos == null || initMetrics.cellWpx <= 0f || initMetrics.cellHpx <= 0f) return@awaitEachGesture
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                             onDragOverTrashChangeState.value(false)
                             dragPositions[itemKey] = startPos
+                            dragStartScroll[itemKey] = Offset(hScroll.value.toFloat(), scrollState.value.toFloat())
                             var accX = 0f
                             var accY = 0f
                             // ドラッグ開始時の指のルート座標（アイコンのセルが動いても座標がブレない基準）
@@ -209,14 +222,14 @@ internal fun HomeGridItemLayer(
                             val startRootX = startRootPt.x
                             val startRootY = startRootPt.y
                             var moved = false
-                            var shownPage = if (pageWpx > 0f) (hScroll.value / pageWpx).roundToInt().coerceAtLeast(0) else 0
+                            var shownPage = if (initMetrics.pageWpx > 0f) (hScroll.value / initMetrics.pageWpx).roundToInt().coerceAtLeast(0) else 0
                             var lastAnimatedPage = shownPage
                             var pageShift = 0
                             val startScrollY = scrollState.value
                             val initVpHpx = viewportHpxState.value
                             var shownVPage = if (vPageCountState.value > 1 && initVpHpx > 0f) (startScrollY / initVpHpx).roundToInt().coerceAtLeast(0) else 0
                             var lastAnimatedVPage = shownVPage
-                            val edgePx = EDGE_PAGE_TURN_ZONE_DP * density
+                            val edgePx = EDGE_PAGE_TURN_ZONE_DP * initMetrics.density
                             val initOrigin = rootOriginState.value
                             val initSize = rootSizeState.value
                             // 端の列から掴んだ直後に勝手にページが飛ばないよう、開始位置で武装状態を初期化
@@ -283,13 +296,16 @@ internal fun HomeGridItemLayer(
                                     shownPage += turnStep.pageDelta
                                     pageShift += turnStep.pageDelta
                                 }
-                                if (pageWpx > 0f && shownPage != lastAnimatedPage) {
+                                val mNow = metricsState.value
+                                val curPageWpx = mNow.pageWpx
+                                if (curPageWpx > 0f && shownPage != lastAnimatedPage) {
                                     lastAnimatedPage = shownPage
                                     val targetPg = shownPage
                                     val waitForAdd = turnStep.shouldAddPage
                                     dotScope.launch {
                                         if (waitForAdd) kotlinx.coroutines.delay(80)
-                                        val want = (targetPg * pageWpx).toInt().coerceIn(0, hScroll.maxValue)
+                                        val pw = metricsState.value.pageWpx
+                                        val want = (targetPg * pw).toInt().coerceIn(0, hScroll.maxValue)
                                         hScroll.animateScrollTo(want)
                                     }
                                 }
@@ -318,30 +334,32 @@ internal fun HomeGridItemLayer(
                                     }
                                 }
                                 val scrollDeltaY = (scrollState.value - startScrollY).toFloat()
-                                val safeCellW = cellWpx.coerceAtLeast(1f)
-                                val safeCellH = cellHpx.coerceAtLeast(1f)
-                                val rawCol = startPos.first + (accX / safeCellW).roundToInt() + pageShift * columns
-                                val nc = rawCol.coerceIn(0, (columns * pageCountState.value - 1).coerceAtLeast(0))
-                                val maxRowIdx = if (vPagesNow > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage * vPagesNow - 1 else Int.MAX_VALUE
+                                val safeCellW = mNow.cellWpx.coerceAtLeast(1f)
+                                val safeCellH = mNow.cellHpx.coerceAtLeast(1f)
+                                val rawCol = startPos.first + (accX / safeCellW).roundToInt() + pageShift * mNow.columns
+                                val nc = rawCol.coerceIn(0, (mNow.columns * pageCountState.value - 1).coerceAtLeast(0))
+                                val maxRowIdx = if (vPagesNow > 1 && mNow.rowsPerVPage > 0) mNow.rowsPerVPage * vPagesNow - 1 else Int.MAX_VALUE
                                 val nr = (startPos.second + ((accY + scrollDeltaY) / safeCellH).roundToInt()).coerceIn(0, maxRowIdx)
                                 if (abs(accX) > safeCellW * 0.25f || abs(accY + scrollDeltaY) > safeCellH * 0.25f) moved = true
                                 if (nc != startPos.first || nr != startPos.second) moved = true
-                                // グリッドにスナップさせず指に自由に追従（横/縦ページを跨いだ分はオフセットで補正）
-                                dragFree[itemKey] = Offset(accX + pageShift * pageWpx, accY + scrollDeltaY)
+                                // グリッドにスナップさせず指に自由に追従（スクロール差分は描画側でリアルタイム加算）
+                                dragFree[itemKey] = Offset(accX, accY)
                             }
                             if (!released) return@awaitEachGesture
+                            val mEnd = metricsState.value
                             val finalScrollDeltaY = (scrollState.value - startScrollY).toFloat()
                             val cur = run {
-                                val safeCellW = cellWpx.coerceAtLeast(1f)
-                                val safeCellH = cellHpx.coerceAtLeast(1f)
-                                val rawCol = startPos.first + (accX / safeCellW).roundToInt() + pageShift * columns
-                                val c0 = rawCol.coerceIn(0, (columns * pageCountState.value - 1).coerceAtLeast(0))
+                                val safeCellW = mEnd.cellWpx.coerceAtLeast(1f)
+                                val safeCellH = mEnd.cellHpx.coerceAtLeast(1f)
+                                val rawCol = startPos.first + (accX / safeCellW).roundToInt() + pageShift * mEnd.columns
+                                val c0 = rawCol.coerceIn(0, (mEnd.columns * pageCountState.value - 1).coerceAtLeast(0))
                                 val vPagesEnd = vPageCountState.value
-                                val maxRowEnd = if (vPagesEnd > 1 && metrics.rowsPerVPage > 0) metrics.rowsPerVPage * vPagesEnd - 1 else Int.MAX_VALUE
+                                val maxRowEnd = if (vPagesEnd > 1 && mEnd.rowsPerVPage > 0) mEnd.rowsPerVPage * vPagesEnd - 1 else Int.MAX_VALUE
                                 val r0 = (startPos.second + ((accY + finalScrollDeltaY) / safeCellH).roundToInt()).coerceIn(0, maxRowEnd)
                                 c0 to r0
                             }
                             dragFree.remove(itemKey)
+                            dragStartScroll.remove(itemKey)
                             val curItemEnd = itemState.value
                             val droppedOnTrash = getDragOverTrashState.value()
                             onDragOverTrashChangeState.value(false)
@@ -371,10 +389,12 @@ internal fun HomeGridItemLayer(
                                 onDropOnItemState.value(curItemEnd.app.component.flattenToString(), target)
                             } else {
                                 // アイコンはセル単位位置。ウィジェットのサブ単位矩形と重なるか（セルが矩形に重なるか）
+                                val endSub = mEnd.sub
+                                val endCols = mEnd.columns
                                 val isBusy: (Pair<Int, Int>) -> Boolean = { cc ->
                                     latestRects.any { (_, o) ->
-                                        o.col < (cc.first + 1) * sub && o.col + o.spanX > cc.first * sub &&
-                                            o.row < (cc.second + 1) * sub && o.row + o.spanY > cc.second * sub
+                                        o.col < (cc.first + 1) * endSub && o.col + o.spanX > cc.first * endSub &&
+                                            o.row < (cc.second + 1) * endSub && o.row + o.spanY > cc.second * endSub
                                     } || latestItemPositions.any { (k, p) ->
                                         k != itemKey && p.first == cc.first && p.second == cc.second
                                     }
@@ -384,16 +404,16 @@ internal fun HomeGridItemLayer(
                                     HomeLayoutStore.setPosition(ctx, itemKey, cur.first, cur.second, landscape)
                                 } else {
                                     // 重なったら同じページ内の一番近い空きマスへ（縦複数ページ時は総行数の範囲内に制限）
-                                    val pageStart = (cur.first / columns) * columns
+                                    val pageStart = (cur.first / endCols) * endCols
                                     val vPagesEnd = vPageCountState.value
-                                    val maxSearchRow = if (vPagesEnd > 1 && metrics.rowsPerVPage > 0) {
-                                        (metrics.rowsPerVPage * vPagesEnd - 1).coerceAtLeast(0)
+                                    val maxSearchRow = if (vPagesEnd > 1 && mEnd.rowsPerVPage > 0) {
+                                        (mEnd.rowsPerVPage * vPagesEnd - 1).coerceAtLeast(0)
                                     } else 39
                                     var bestC = -1
                                     var bestR = -1
                                     var bestD = Int.MAX_VALUE
                                     for (r in 0..maxSearchRow) {
-                                        for (c in pageStart until pageStart + columns) {
+                                        for (c in pageStart until pageStart + endCols) {
                                             if (!isBusy(c to r)) {
                                                 val d = kotlin.math.abs(c - cur.first) + kotlin.math.abs(r - cur.second)
                                                 if (d < bestD) { bestD = d; bestC = c; bestR = r }
@@ -410,6 +430,7 @@ internal fun HomeGridItemLayer(
                             onPressedKeyChangeState.value(null)
                             dragPositions.remove(itemKey)
                             dragFree.remove(itemKey)
+                            dragStartScroll.remove(itemKey)
                             onDragOverTrashChangeState.value(false)
                             if (overDockNow) onDockHoverState.value(false)
                         }

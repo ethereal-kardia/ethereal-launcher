@@ -82,6 +82,8 @@ internal fun HomeGridPendingWidgetLayer(
     val latestRects = wState.latestRects
     val latestColumns = wState.latestColumns
     val iconCells = wState.iconCells
+    val metricsState = androidx.compose.runtime.rememberUpdatedState(metrics)
+    val viewportHpxState = androidx.compose.runtime.rememberUpdatedState(viewportHpx)
 
     // 追加直後の未配置ウィジェット: 浮かせて「長押し→ドラッグ」で置き場所を決めてもらう。
     // 置くまではグリッドを占有しないので、他のアイコンやウィジェットは動かない。
@@ -153,7 +155,7 @@ internal fun HomeGridPendingWidgetLayer(
                                 if (pConflict) Color(0xFFFF5252) else Color(0xFF7FE3EE),
                                 RoundedCornerShape(12.dp)
                             )
-                            .pointerInput(pendId, unitWpx, unitHpx, subgridStep, density, landscape, metrics) {
+                            .pointerInput(pendId, landscape) {
                                 var startRect: WidgetGrid? = null
                                 var startRootPt: Offset? = null
                                 var scroll0 = 0
@@ -181,6 +183,7 @@ internal fun HomeGridPendingWidgetLayer(
                                     onDrag = { change, drag ->
                                         val st = startRect ?: return@detectDragGesturesAfterLongPress
                                         change.consume()
+                                        val mNow = metricsState.value
                                         val rc = pendingCoords?.takeIf { it.isAttached }?.localToRoot(change.position)
                                         val sr = startRootPt
                                         if (rc != null && sr != null) {
@@ -194,9 +197,9 @@ internal fun HomeGridPendingWidgetLayer(
                                             autoScrollOnEdge(
                                                 vx = rc.x - rOrigin.x,
                                                 vy = rc.y - rOrigin.y,
-                                                pageWpx = pageWpx,
-                                                viewportHpx = viewportHpx,
-                                                density = density,
+                                                pageWpx = mNow.pageWpx,
+                                                viewportHpx = viewportHpxState.value,
+                                                density = mNow.density,
                                                 pageCount = pageCountState.value,
                                                 scrollState = scrollState,
                                                 hScroll = hScroll
@@ -209,8 +212,8 @@ internal fun HomeGridPendingWidgetLayer(
                                         val dxCanvas = accX + (hScroll.value - hscroll0)
                                         val dyCanvas = accY + (scrollState.value - scroll0)
                                         pendingFree = Offset(dxCanvas, dyCanvas)
-                                        val cand = metrics.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
-                                        val cRes = evaluateWidgetConflict(cand, pendId, latestRects, iconCells, sub)
+                                        val cand = mNow.computeWidgetDragCandidate(st, dxCanvas, dyCanvas, latestColumns[0])
+                                        val cRes = evaluateWidgetConflict(cand, pendId, latestRects, iconCells, mNow.sub)
                                         if (cand != lastCand) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         lastCand = cand
                                         pendingCand = cand
